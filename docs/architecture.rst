@@ -86,11 +86,13 @@ accurate in it:
   codes; the new part is its use in single precision for the field of a
   hologram.
 
-For the Metal kernel, against the double-precision Numba calculator, the
+The Triton kernels (CUDA) make the same two choices.  Against the
+double-precision Numba calculator, the
 error of a hologram is 3e-6 in the median and 1e-3 at worst (a sphere
 nearly touching the focal plane) for radii of 0.5 to 5 um at heights of 100
 to 700 pixels; for a sphere of 5 um at 400 pixels it is 1e-4, where it was
-3e-2.  The error grows as the sphere approaches the focal plane.
+3e-2.  On a CUDA GPU the median of the worst error is 7e-6 and the worst is
+3e-3.  The error grows as the sphere approaches the focal plane.
 ``test_single_precision_is_accurate`` in ``tests/test_torchlorenzmie.py``
 checks it.
 

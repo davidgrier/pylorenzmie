@@ -8,15 +8,22 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
-* `TorchLorenzMie` on Apple GPUs is more accurate in single precision: the
-  Metal kernel factors the propagation phase out of the Riccati-Bessel
+* `TorchLorenzMie` is more accurate in single precision, on Apple GPUs and,
+  with the same changes in its Triton kernels, on CUDA: the kernel factors the propagation phase out of the Riccati-Bessel
   recurrence and recurs the angular functions on `1 - cos(theta)`, which
   `cos(theta)` loses near the axis.  Against the double-precision NumPy
   calculator, over radii of 0.5 to 5 um and heights of 100 to 700 pixels,
   the median error of a hologram falls from 1.6e-4 to 3.4e-6 and the worst
   from 0.12 to 1.2e-3 (a sphere nearly touching the focal plane); for a
-  sphere of 5 um at 400 pixels it falls from 3e-2 to 1e-4.  The Triton
-  kernel is unchanged.
+  sphere of 5 um at 400 pixels it falls from 3e-2 to 1e-4.  On CUDA (TITAN
+  RTX) the median of the worst error is 7e-6 over the same range, and
+  2.7e-3 at worst.  `TorchLorenzMie.lorenzmie` takes an optional `phase_z`.
+
+### Fixed
+
+* `TorchLorenzMieBatch.batch_hologram` returned NaN at a few pixels when the
+  lists of particles had different numbers of particles or sizes: the
+  recurrence overflowed in the padded orders, whose coefficients are zero.
 
 ## [3.13.0] - 2026-11-28
 

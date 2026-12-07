@@ -34,6 +34,7 @@ logger.setLevel(logging.WARNING)
 def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
                             ky_ptr,
                             kz_ptr,
+                            phz_ptr,                # [npts] float32
                             a_re_ptr,               # [N, norders] float32
                             a_im_ptr,
                             b_re_ptr,               # [N, norders] float32
@@ -99,19 +100,30 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
     off_axis  = krho > 0.0
     cos_phi   = tl.where(off_axis, kx / krho, 1.0)
     sin_phi   = tl.where(off_axis, ky / krho, 0.0)
-    sinkr     = tl.sin(kr)
-    coskr     = tl.cos(kr)
+    phz       = tl.load(phz_ptr + idx, mask=mask, other=0.0)
+    # u = 1 - cos(theta), kept accurate near the axis
+    u = tl.where(kz > 0, krho * krho / (kr * (kr + kz)), 1.0 - cos_theta)
 
-    sign_kz = tl.where(kz > 0, 1.0, tl.where(kz < 0, -1.0, 0.0))
-    factor_im = sign_kz if bohren else -sign_kz
+    # sign of Im(factor) selects h_n^(1) (kz >= 0) or h_n^(2) (kz < 0)
+    sgn = tl.where(kz >= 0, 1.0, -1.0)
+    # A Triton kernel keeps the statement form: bohren is a constexpr.
+    if bohren:  # noqa: SIM108
+        factor_im = sgn
+    else:
+        factor_im = -sgn
 
-    xi_nm2_re = coskr
-    xi_nm2_im = factor_im * sinkr
-    xi_nm1_re = sinkr
-    xi_nm1_im = -factor_im * coskr
+    # xi_{-1} and xi_0 without the factor exp(i factor_im kr), which is
+    # applied at the end: the sine and cosine of an argument of hundreds of
+    # radians would carry an error of 1e-4 in single precision
+    xi_nm2_re = tl.full([BLOCK], 1.0, dtype=tl.float32)
+    xi_nm2_im = tl.zeros([BLOCK], dtype=tl.float32)
+    xi_nm1_re = tl.zeros([BLOCK], dtype=tl.float32)
+    xi_nm1_im = -factor_im
 
-    pi_nm1 = tl.zeros([BLOCK], dtype=tl.float32)
+    # pi_n and d = pi_n - pi_{n-1}; recurring on u and d keeps the angle
+    # near the axis, where cos(theta) rounds to a float32 that has lost it
     pi_n   = tl.full([BLOCK], 1.0, dtype=tl.float32)
+    d_n    = tl.full([BLOCK], 1.0, dtype=tl.float32)
 
     esr_re = tl.zeros([BLOCK], dtype=tl.float32)
     esr_im = tl.zeros([BLOCK], dtype=tl.float32)
@@ -128,9 +140,8 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
     for n in range(1, norders):
         En_i_re, En_i_im = -En_i_im, En_i_re
 
-        swisc = pi_n * cos_theta
-        twisc = swisc - pi_nm1
-        tau_n = pi_nm1 - n * twisc
+        twisc = d_n - u * pi_n
+        tau_n = (pi_n - d_n) - n * twisc
 
         c       = (2.0 * n - 1.0) / kr
         xi_n_re = c * xi_nm1_re - xi_nm2_re
@@ -157,14 +168,22 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
         iEn_a_re = -En_a_im
         iEn_a_im =  En_a_re
 
-        pi_xi_re  = pi_n  * xi_n_re
-        pi_xi_im  = pi_n  * xi_n_im
-        tau_xi_re = tau_n * xi_n_re
-        tau_xi_im = tau_n * xi_n_im
-        tau_Dn_re = tau_n * Dn_re
-        tau_Dn_im = tau_n * Dn_im
-        pi_Dn_re  = pi_n  * Dn_re
-        pi_Dn_im  = pi_n  * Dn_im
+        # padded orders have a = b = 0, and xi may have overflowed there;
+        # keep the overflow out of the sums, but not out of the recurrence
+        live = (a_re != 0) | (a_im != 0) | (b_re != 0) | (b_im != 0)
+        xv_re = tl.where(live, xi_n_re, 0.0)
+        xv_im = tl.where(live, xi_n_im, 0.0)
+        Dv_re = tl.where(live, Dn_re, 0.0)
+        Dv_im = tl.where(live, Dn_im, 0.0)
+
+        pi_xi_re  = pi_n  * xv_re
+        pi_xi_im  = pi_n  * xv_im
+        tau_xi_re = tau_n * xv_re
+        tau_xi_im = tau_n * xv_im
+        tau_Dn_re = tau_n * Dv_re
+        tau_Dn_im = tau_n * Dv_im
+        pi_Dn_re  = pi_n  * Dv_re
+        pi_Dn_im  = pi_n  * Dv_im
 
         nn = n * n + n
 
@@ -181,8 +200,8 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
         esp_im += (iEn_a_re * pi_Dn_im + iEn_a_im * pi_Dn_re
                    - En_b_re * tau_xi_im - En_b_im * tau_xi_re)
 
-        pi_nm1 = pi_n
-        pi_n   = swisc + (1.0 + 1.0 / n) * twisc
+        d_n    = (1.0 + 1.0 / n) * twisc - u * pi_n
+        pi_n   = pi_n + d_n
 
         xi_nm2_re, xi_nm1_re = xi_nm1_re, xi_n_re
         xi_nm2_im, xi_nm1_im = xi_nm1_im, xi_n_im
@@ -194,6 +213,17 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
     est_im *= cos_phi * inv_kr
     esp_re *= sin_phi * inv_kr
     esp_im *= sin_phi * inv_kr
+
+    # the phase factor_im k r - k z_p of the field, without the part that
+    # the host applies (-2 k z_p for bohren=False).  phz is -k z (bohren) or
+    # k z of the pixel, so that nothing large is subtracted from anything
+    # large: factor_im (kr - |kz|) = factor_im krho^2 / (kr + |kz|)
+    phi = factor_im * krho * krho / (kr + tl.abs(kz)) + phz
+    cph = tl.cos(phi)
+    sph = tl.sin(phi)
+    esr_re, esr_im = esr_re * cph - esr_im * sph, esr_re * sph + esr_im * cph
+    est_re, est_im = est_re * cph - est_im * sph, est_re * sph + est_im * cph
+    esp_re, esp_im = esp_re * cph - esp_im * sph, esp_re * sph + esp_im * cph
 
     if cartesian:
         ec1_re = (esr_re * sin_theta * cos_phi
@@ -374,11 +404,17 @@ class TorchLorenzMieBatch(TorchLorenzMie):
             dr  = self._coords.unsqueeze(0) - r_p_p.unsqueeze(-1)  # [B,3,npts]
             kdr = k * dr
 
+            kz_pix = k * self._coords[2]
             particle_field = self._batch_lorenzmie(
-                ab_p, kdr, cartesian=cartesian, bohren=bohren)
-            z_p = r_p_p[:, 2].to(torch.complex64)
-            phases = torch.exp(-1j * k * z_p)  # [B]
-            particle_field = particle_field * phases.reshape(B, 1, 1)
+                ab_p,
+                kdr,
+                cartesian=cartesian,
+                bohren=bohren,
+                phase_z=-kz_pix if bohren else kz_pix)
+            if not bohren:
+                z_p = r_p_p[:, 2].to(torch.complex64)
+                phases = torch.exp(-2j * k * z_p)  # [B]
+                particle_field = particle_field * phases.reshape(B, 1, 1)
             if aberration is not None:
                 masks = [aberration(r) for r in r_p_p.cpu().numpy()]
                 if not isinstance(masks[0], float):  # 1. if spherical == 0
@@ -394,7 +430,9 @@ class TorchLorenzMieBatch(TorchLorenzMie):
                          ab: torch.Tensor,
                          kdr: torch.Tensor,
                          cartesian: bool = True,
-                         bohren: bool = True) -> torch.Tensor:
+                         bohren: bool = True,
+                         phase_z: torch.Tensor | None = None
+                         ) -> torch.Tensor:
         '''Batched lorenzmie computation via a 2-D Triton grid.
 
         Axis-0 iterates over pixel blocks, axis-1 over batch slots. The
@@ -411,6 +449,12 @@ class TorchLorenzMieBatch(TorchLorenzMie):
             If True (default), return field in Cartesian coordinates.
         bohren : bool
             If True (default), use Bohren sign convention.
+        phase_z : torch.Tensor, shape (npts,), optional
+            The part of the phase that is linear in the height of the
+            pixel, the same for every particle; see
+            :meth:`TorchLorenzMie.lorenzmie`.  The default is ``-k z``
+            (``k z`` if `bohren` is False) of the pixel relative to the
+            first particle, from ``kdr``.
 
         Returns
         -------
@@ -424,6 +468,8 @@ class TorchLorenzMieBatch(TorchLorenzMie):
         if self._batch_N != N:
             self._allocate_batch(N)
 
+        if phase_z is None:
+            phase_z = -kdr[0, 2] if bohren else kdr[0, 2]
         a = ab[:, :, 0].contiguous()   # [N, norders] complex64
         b = ab[:, :, 1].contiguous()   # [N, norders] complex64
 
@@ -435,6 +481,7 @@ class TorchLorenzMieBatch(TorchLorenzMie):
         _batch_lorenzmie_kernel[grid](kdr[:, 0, :].contiguous(),
                                       kdr[:, 1, :].contiguous(),
                                       kdr[:, 2, :].contiguous(),
+                                      phase_z.contiguous(),
                                       a.real.contiguous(),
                                       a.imag.contiguous(),
                                       b.real.contiguous(),

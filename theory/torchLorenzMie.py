@@ -281,7 +281,8 @@ class TorchLorenzMie(LorenzMie):
     no double precision.  Compared with the double-precision NumPy
     calculator the hologram differs by less than 1e-6 for a sphere of 0.5 um
     radius at heights above 200 pixels, and by less than about 1e-4 for
-    radii up to 5 um at heights above 200 pixels, far below camera noise.
+    radii up to 5 um at heights above 200 pixels, far below camera noise
+    (the Triton kernels of CUDA GPUs make the same choices).
     Closer to the focal plane the errors grow, to about 1e-3 for a sphere
     whose surface is within a radius of it.
     The returned hologram is a float64 NumPy array.  A fit differences it
@@ -424,11 +425,22 @@ class TorchLorenzMie(LorenzMie):
             dtype=torch.complex64,
             device=self._device)
         kdr = k * (self._coords - r_p[:, None])
+        # The kernel supplies the phase factor_im k r - k z_p of the field
+        # except for the part that does not depend on the pixel: it is
+        # given k z of the pixel, and the host adds -2 k z_p if bohren is
+        # False (see the kernel).
+        kz_pix = k * self._coords[2]
+        field = self.lorenzmie(ab,
+                               kdr,
+                               cartesian=cartesian,
+                               bohren=bohren,
+                               phase_z=-kz_pix if bohren else kz_pix)
+        if bohren:
+            return field
         phase = torch.exp(torch.tensor(
-            -1j * k * float(r_p[2]),
+            -2j * k * float(r_p[2]),
             dtype=torch.complex64,
             device=self._device))
-        field = self.lorenzmie(ab, kdr, cartesian=cartesian, bohren=bohren)
         return field * phase
 
     def _hologram_metal(self, cartesian: bool, bohren: bool) -> Image:
@@ -561,7 +573,8 @@ class TorchLorenzMie(LorenzMie):
                   ab: torch.Tensor,
                   kdr: torch.Tensor,
                   cartesian: bool = True,
-                  bohren: bool = True) -> torch.Tensor:
+                  bohren: bool = True,
+                  phase_z: torch.Tensor | None = None) -> torch.Tensor:
         '''Scattered field for given Mie coefficients and geometry.
 
         Parameters
@@ -577,6 +590,14 @@ class TorchLorenzMie(LorenzMie):
         bohren : bool
             If True, use sign convention from Bohren and Huffman.
             Default: True.
+        phase_z : torch.Tensor, shape (npts,), optional
+            The part of the phase of the field that is linear in the
+            height of the pixel, ``-k z`` (``k z`` if `bohren` is False),
+            which a caller forms from the coordinates, because ``kdr``
+            has lost it to rounding.  The default is the one that follows
+            from ``kdr``, ``-kdr[2]`` (``kdr[2]``), which leaves the field
+            as it would be for a particle at ``z_p = 0``, without the
+            factor ``exp(-i k z_p)``.
 
         Returns
         -------
@@ -596,12 +617,15 @@ class TorchLorenzMie(LorenzMie):
 
         a = ab[:, 0].contiguous()
         b = ab[:, 1].contiguous()
+        if phase_z is None:
+            phase_z = -kdr[2] if bohren else kdr[2]
 
         BLOCK = 512
         grid  = (triton.cdiv(npts, BLOCK),)
         _lorenzmie_kernel[grid](kdr[0].contiguous(),
                                 kdr[1].contiguous(),
                                 kdr[2].contiguous(),
+                                phase_z.contiguous(),
                                 a.real.contiguous(),
                                 a.imag.contiguous(),
                                 b.real.contiguous(),
