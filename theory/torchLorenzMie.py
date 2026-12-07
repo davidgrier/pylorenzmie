@@ -280,10 +280,10 @@ class TorchLorenzMie(LorenzMie):
     The calculation is done in single precision, because Apple GPUs have
     no double precision.  Compared with the double-precision NumPy
     calculator the hologram differs by less than 1e-6 for a sphere of 0.5 um
-    radius at heights above 200 pixels, and by less than about 1e-4 for
+    radius at heights above 100 pixels, and by less than about 2e-4 for
     radii up to 5 um at heights above 200 pixels, far below camera noise
     (the Triton kernels of CUDA GPUs make the same choices).
-    Closer to the focal plane the errors grow, to about 1e-3 for a sphere
+    Closer to the focal plane the errors grow, to about 3e-3 for a sphere
     whose surface is within a radius of it.
     The returned hologram is a float64 NumPy array.  A fit differences it
     with the steps of ``diff_steps``, which single precision resolves.

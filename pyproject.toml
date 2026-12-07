@@ -50,7 +50,10 @@ Documentation = "https://pylorenzmie.readthedocs.io"
 lmtool = "pylorenzmie.lmtool.launch:lmtool"
 
 [project.optional-dependencies]
-gpu     = ["cupy-cuda12x"]
+# CuPy has one package for each major version of CUDA: ``gpu`` is the one
+# for CUDA 13 (the first release that has it is 13.6.0), ``gpu12`` for CUDA 12
+gpu     = ["cupy-cuda13x>=13.6.0"]
+gpu12   = ["cupy-cuda12x"]
 jax     = ["jax[cpu]"]
 numba   = ["numba"]
 torch   = ["torch", "triton; sys_platform == 'linux'"]

@@ -12,7 +12,8 @@ Optional accelerated calculators are installed as extras::
 
     pip install pylorenzmie[numba]   # fast CPU calculator, recommended
     pip install pylorenzmie[torch]   # GPU: CUDA, ROCm, Intel, or Apple Metal
-    pip install pylorenzmie[gpu]     # GPU: CuPy (requires CUDA 12)
+    pip install pylorenzmie[gpu]     # GPU: CuPy for CUDA 13
+    pip install pylorenzmie[gpu12]   # GPU: CuPy for CUDA 12
     pip install pylorenzmie[jax]     # JAX, with automatic differentiation
 
 Extras can be combined, as in ``pip install pylorenzmie[numba,torch]``.

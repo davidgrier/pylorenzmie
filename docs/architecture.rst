@@ -66,10 +66,11 @@ theory page of the API reference.
 Single precision
 ~~~~~~~~~~~~~~~~
 
-The NumPy, Numba and JAX calculators work in double precision.  The GPU
-calculators work in single precision, which is native on consumer GPUs and
-the only precision of Apple's.  Two choices keep the partial-wave sum
-accurate in it:
+The NumPy, Numba and JAX calculators work in double precision.  The Torch
+calculator works in single precision, which is native on consumer GPUs and
+the only precision of Apple's; the CuPy calculator works in double precision
+unless it is given ``double_precision=False``.  Two choices keep the
+partial-wave sum accurate in single precision:
 
 * The recurrence of the Riccati-Bessel functions starts from
   :math:`\xi_{-1} = 1` and :math:`\xi_0 = -i`, with the factor

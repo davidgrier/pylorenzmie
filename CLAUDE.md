@@ -268,15 +268,19 @@ model does not have raises a `ValueError` and sets nothing.
 
 **Accelerated subclasses** all inherit `LorenzMie` and override `_allocate()`
 and `lorenzmie()`:
-- `cupyLorenzMie` — CuPy (CUDA GPU), `method = 'cupy numpy'`
+- `cupyLorenzMie` — CuPy (CUDA GPU), `method = 'cupy numpy'`; double
+  precision by default, and single precision (`double_precision=False`) as
+  accurate as the Torch kernels and about ten times faster on a TITAN RTX
 - `numbaLorenzMie` — Numba JIT, CPU; pointwise kernel, multi-threaded by
   default (`parallel = True`; fall back with `parallel = False` when the
   calling code is already parallel, see its docstring)
 - `TorchLorenzMie` — GPU via PyTorch, `method = 'torch numpy'`: a Triton
   kernel on CUDA, a Metal kernel on Apple GPUs (MPS); single precision
-  (hologram error about 1e-5 for a 0.5 um sphere, up to about 1e-3 for
-  radii of a few um). On an M1 Pro it matches Numba for fits of 4,000
-  pixels and is 2 to 3 times faster above about 25,000 pixels. The Metal
+  (hologram error below 1e-6 for a 0.5 um sphere and about 1e-4 for radii
+  of a few um at heights above 200 pixels, up to 3e-3 for a large sphere
+  that nearly touches the focal plane). On an M1 Pro it matches Numba for
+  fits of 4,000 pixels and is 2 to 3 times faster above about 25,000
+  pixels. The Metal
   kernel applies the `Aberrated` phase itself (the Triton path still
   multiplies by the mask in Python).  It declares `diff_steps`, absolute
   finite-difference steps that single precision resolves, which

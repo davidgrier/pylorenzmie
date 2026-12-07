@@ -123,16 +123,20 @@
       Triton kernel on CUDA, ROCm and Intel (XPU) GPUs; single precision.
       On an M1 Pro it matches Numba for fits of a few thousand pixels and is 2-3
       times faster above about 25,000.
-- [ ] `torchLorenzMie`: run `pytest tests/test_torchlorenzmie.py` on CUDA, ROCm and
-      Intel hardware (only Metal has been run; the Triton kernel and its
-      move to `_tritonkernel.py` are untested), and give `TorchLorenzMieBatch`
-      the same treatment
+- [ ] `torchLorenzMie`: run `pytest tests/test_torchlorenzmie.py` on ROCm and
+      Intel hardware.  Metal and CUDA (a TITAN RTX, torch 2.15, Triton 3.9)
+      pass, `TorchLorenzMieBatch` included
 - [x] `torchLorenzMie`: the Metal kernel applies the aberration phase of
       `Aberrated` itself (aberrated fits: 3 times faster than Numba at 90,000
       pixels)
 - [ ] `torchLorenzMie`: speed up the Triton kernel as the Metal one was
       (precomputed partial-wave constants, displacement formed in the kernel,
-      intensity formed in the kernel, aberration phase in the kernel)
+      intensity formed in the kernel, aberration phase in the kernel).
+      Measured on a TITAN RTX after the single-precision port: `field()`
+      takes 0.4 ms for 201 x 201 pixels and 0.5 ms for 512 x 512, and
+      `hologram()` 0.6 and 0.8 ms; a call is bound by launch and host
+      overhead, not by the kernel, so these constants would not help until a
+      call does more per launch (a batch does)
 - [x] `Distorted`: the exact geometric-flow counterpart of `Aberrated`, with a
       fused Numba warp kernel; `lmtool --distorted` and `--backend`
 - [x] Explicit saturation handling (`Hologram.saturated`,
@@ -184,13 +188,17 @@
       float64. Single precision halves memory bandwidth and is natively fast on
       consumer GPUs (and on Apple Silicon). Key questions: does LM convergence
       degrade? Are Mie coefficient accumulation errors acceptable at float32?
-      The torch backend already uses float32/complex64 internally; the numpy/cupy
-      paths use float64 throughout. A natural starting point is to add a
+      The torch backend already uses float32/complex64 internally; the numpy
+      path uses float64 throughout, and cupy has both. A natural starting point is to add a
       `dtype` parameter to `LorenzMie` and benchmark fit quality vs. speed.
-      Data so far (torch/Metal against float64 NumPy): hologram error 1e-5 for
-      a 0.5 um sphere, 6e-4 at 1.5 um and 3e-3 at 3 um, which is below typical
-      camera noise but not for the largest spheres; fits agree with Numba to
-      the noise.
+      Data so far (Metal, Triton and CuPy against float64 NumPy, radii of 0.5
+      to 5 um at heights of 100 to 700 pixels): the median of the worst error
+      of a hologram is 3e-6 to 6e-6, below 1e-6 for 0.5 um, about 1e-4 for a
+      few um above 200 pixels, and 3e-3 at worst (a sphere that nearly
+      touches the focal plane).  Before the phase was factored out of the
+      recurrence and the angular functions recurred on 1 - cos(theta), it was
+      1e-5 for 0.5 um, 6e-4 at 1.5 um and 3e-3 at 3 um, up to 0.1 at 5 um;
+      fits agree with Numba to the noise.
 
 ## optimizer
 
@@ -430,17 +438,15 @@ Open findings of the review of the code base; the notes behind them are in
       `torchLorenzMieBatch.py`, about 100 lines); unify with CUDA hardware to
       test it.  The two kernels have no type annotations (`@triton.jit` reads
       them).
-- [ ] **`TorchLorenzMieBatch` disagrees with the NumPy calculator on CUDA**
+- [x] **`TorchLorenzMieBatch` disagreed with the NumPy calculator on CUDA**
       (found 2026-11-25 on a TITAN RTX with torch 2.15 and Triton 3.9;
-      `tests/test_torchlorenzmie.py::test_batch_hologram_positive` fails,
-      and CI cannot run it).  For the four test spheres, `batch_hologram`
-      gives NaN at four pixels of two holograms, and one sphere
-      (`a_p` 0.5, `n_p` 1.5, `z_p` 100) is wrong by up to 2.4 even as a batch
-      of one, while `TorchLorenzMie` matches NumPy to 1e-5 for all of them.
-      The failure is the same at v3.2.0, v3.3.2, v3.5.1, v3.8.0 and v3.9.0,
-      so it is the batch kernel on this stack and not a recent change;
-      `TRITON_DEFAULT_FP_FUSION` makes no difference.  Not yet tried: an
-      older Triton or another GPU.
+      fixed 2026-12-07).  `batch_hologram` gave NaN at four pixels of two
+      holograms of the four test spheres, and one sphere (`a_p` 0.5, `n_p`
+      1.5, `z_p` 100) was wrong by up to 2.4 even as a batch of one.  The
+      Triton kernels now factor the phase out of the recurrence and recur on
+      `1 - cos(theta)` as the Metal kernel does, and the batched kernel
+      keeps the overflow of its padded orders (whose coefficients are zero)
+      out of the sums; every sphere agrees with NumPy to 2e-6.
 - [ ] The macOS GUI job hung once (the stack was in `LMTool._onCurrentParticle`
       during the event loop) and has not since; a stuck test now ends the run
       after five minutes with the stacks of its threads.  Watch the next runs; the `TaskRunner` fix
