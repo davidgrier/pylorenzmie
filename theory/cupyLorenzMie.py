@@ -66,6 +66,14 @@ class cupyLorenzMie(LorenzMie):
 
     @property
     def double_precision(self) -> bool:
+        '''Whether the GPU calculation is in double precision.
+
+        Setting it to True falls back to single precision, with a warning,
+        if the GPU is not capable of double precision.  Single precision is
+        about ten times faster on a consumer GPU, with an error of a
+        hologram of about 1e-5 (3e-3 at worst, for a large sphere near the
+        focal plane).  Default: True.
+        '''
         return self._double_precision
 
     @double_precision.setter

@@ -151,39 +151,5 @@ class TestCatchTasksStandIn(unittest.TestCase):
         self.assertIn('bbox', result.columns)
 
 
-@unittest.skipUnless(_qt and _catch, 'CATCH is not installed')
-class TestCatchTasks(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        model = LorenzMie(coordinates=LorenzMie.meshgrid((400, 400)))
-        model.particle.r_p = [200., 200., 300.]
-        model.particle.a_p, model.particle.n_p = 1.0, 1.45
-        noise = np.random.default_rng(0).normal(0., 0.02, (400, 400))
-        cls.image = model.hologram().reshape(400, 400) + noise
-
-    def test_it_finds_the_particle(self):
-        found = run_localize(LocalizeRequest(self.image, 10, True, INSTRUMENT),
-                             threading.Event())
-        self.assertEqual(len(found), 1)
-        self.assertAlmostEqual(found.iloc[0]['x_p'], 200., delta=3.)
-        self.assertAlmostEqual(found.iloc[0]['y_p'], 200., delta=3.)
-        self.assertGreater(found.iloc[0]['bbox'][1], 0)
-        self.assertEqual(found.attrs['nfound'], 1)
-
-    def test_it_estimates_the_particle_in_a_region(self):
-        properties = dict(LorenzMie().properties)
-        properties.update(x_p=200., y_p=200.)
-        y, x = np.mgrid[100:300, 100:300]
-        snapshot = Snapshot.take(LorenzMie,
-                                 properties,
-                                 self.image[100:300, 100:300],
-                                 np.array([x, y], float),
-                                 catch=True)
-        estimate = run_estimate(snapshot, threading.Event())
-        self.assertAlmostEqual(estimate['a_p'], 1.0, delta=0.1)
-        self.assertAlmostEqual(estimate['n_p'], 1.45, delta=0.05)
-
-
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

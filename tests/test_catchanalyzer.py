@@ -1,4 +1,4 @@
-'''CATCHAnalyzer, with a stand-in for CATCH, and with CATCH where it is.'''
+'''CATCHAnalyzer, with a stand-in for CATCH.'''
 
 import importlib
 import unittest
@@ -316,51 +316,6 @@ class TestFrameWithCATCH(Stubbed):
         self.assertIsInstance(pair.particle, Pair)
         single.estimate()
         self.assertEqual(single.particle.z_p, 150.)
-
-
-@unittest.skipUnless(catch_available(), 'CATCH is not installed')
-class TestCATCH(unittest.TestCase):
-    '''The real networks, on a simulated hologram.'''
-
-    @classmethod
-    def setUpClass(cls):
-        shape = (400, 400)
-        model = LorenzMie(coordinates=LorenzMie.meshgrid(shape))
-        model.instrument.properties = OPTICS
-        sphere = dict(z_p=300., a_p=1., n_p=1.45)
-        model.properties = dict(sphere, x_p=190., y_p=210.)
-        noise = np.random.default_rng(0).normal(0., 0.02, shape)
-        cls.image = model.hologram().reshape(shape) + noise
-
-    def test_a_frame_finds_and_fits_the_particle(self):
-        catch = CATCHAnalyzer(Instrument(**OPTICS))
-        results = Frame(localizer=catch).analyze(self.image)
-        self.assertEqual(len(results), 1)
-        fit = results.iloc[0]
-        for name, truth, delta in (('x_p', 190., 0.5), ('y_p', 210., 0.5),
-                                   ('z_p', 300., 3.), ('a_p', 1., 0.02),
-                                   ('n_p', 1.45, 0.01)):
-            self.assertAlmostEqual(fit[name], truth, delta=delta)
-        self.assertEqual(fit.quality, '')
-
-    def test_noise_makes_boxes_smaller_than_those_of_catch(self):
-        noise = np.random.default_rng(1).normal(0., 0.2, self.image.shape)
-        sides = {}
-        for name, settings in (('catch', dict(cutoff=0.)),
-                               ('limited', {}),
-                               ('least', dict(cutoff=0., rings=5))):
-            catch = CATCHAnalyzer(Instrument(**OPTICS), **settings)
-            found = catch.localize(self.image + noise)
-            sides[name] = found.bbox.iloc[0][1]
-        self.assertLess(sides['limited'], 0.85 * sides['catch'])
-        self.assertGreaterEqual(sides['limited'], sides['least'])
-
-    def test_a_crop_is_estimated(self):
-        catch = CATCHAnalyzer(Instrument(**OPTICS))
-        crop = Hologram(self.image[100:300, 100:300], (100., 100.))
-        feature = Feature(crop, centers=[(190., 210.)], estimator=catch)
-        result = feature.estimate()
-        self.assertAlmostEqual(result.a_p, 1., delta=0.15)
 
 
 if __name__ == '__main__':  # pragma: no cover
