@@ -6,6 +6,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+## [3.14.0] - 2026-12-07
+
 ### Changed
 
 * `TorchLorenzMie` is more accurate in single precision, on Apple GPUs and,
