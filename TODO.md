@@ -199,7 +199,10 @@
       kernels (`theory/_tritonkernel.py` and the batch kernel in
       `theory/torchLorenzMieBatch.py`, with the phase handled in
       `torchLorenzMie.scattered_field` and
-      `torchLorenzMieBatch.batch_field`).  It was written and checked
+      `torchLorenzMieBatch.batch_field`) and the CUDA kernel of
+      `cupyLorenzMie` (checked by compiling it on a CPU with stand-in
+      headers: single precision 9.8e-3 -> 1.6e-4; also run its
+      `test_single_precision_is_accurate` and the double-precision tests).  It was written and checked
       without a GPU, by running the kernel source in NumPy float32 (against
       the Numba calculator: field error 1.4e-3 -> 1.1e-5, hologram error for
       5 um at 400 px 2.2e-2 -> 1.4e-4).  To do on a CUDA machine: run

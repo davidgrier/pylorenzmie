@@ -30,6 +30,25 @@ class TestCupyLorenzMie(unittest.TestCase):
         self.method.double_precision = True
         self.assertTrue(self.method.double_precision)
 
+    def test_single_precision_is_accurate(self):
+        '''Large spheres need cos(theta) near 1; small ones, a large phase.'''
+        self.method.double_precision = False
+        c = LMObject.meshgrid([201, 201])
+        cases = ((0.5, 400., 2e-6),
+                 (3., 200., 1e-3),
+                 (5., 400., 1e-3))
+        for a_p, z_p, atol in cases:
+            with self.subTest(a_p=a_p, z_p=z_p):
+                for model in (self.method, self.nmethod):
+                    model.particle.r_p = [100., 100., z_p]
+                    model.particle.a_p = a_p
+                    model.particle.n_p = 1.45
+                    model.coordinates = c
+                np.testing.assert_allclose(self.method.hologram(),
+                                           self.nmethod.hologram(),
+                                           rtol=0.,
+                                           atol=atol)
+
     def test_field_nocoordinates(self):
         self.method.coordinates = None
         field = self.method.field()

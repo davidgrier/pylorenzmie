@@ -20,6 +20,16 @@ All notable changes to pylorenzmie are recorded here. The format follows
   worst field error from 1.4e-3 to 1.1e-5 for radii of 0.5 to 5 um at 200
   and 400 pixels.  `lorenzmie()` still returns the raw field; the factored
   kernels serve `scattered_field()` and `batch_field()`.
+* `cupyLorenzMie` gets the same two changes in its CUDA kernel, which also
+  folds the Mie coefficients with the prefactors of the sum on the host and
+  works in real arithmetic (the kernel divided complex numbers by real
+  ones).  Compiled and run on a CPU with stand-in CUDA headers, the single-
+  precision hologram error for radii of 0.5 to 5 um at 200 and 400 pixels
+  falls from 9.8e-3 to 1.6e-4 in the worst case; the double-precision kernel,
+  built from the same source with `REAL` and `COMPLEX` defined as `double`
+  types instead of by rewriting the text, agrees with Numba to 6e-11.  The old kernel used
+  CUDA's fast `__sincosf` on arguments of hundreds of radians, which is less
+  accurate than the CPU's sine, so its error on a GPU is probably larger.
 
 ## [3.13.0] - 2026-11-28
 
