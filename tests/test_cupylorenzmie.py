@@ -90,23 +90,26 @@ class TestCupyLorenzMie(unittest.TestCase):
                                            rtol=0.,
                                            atol=atol)
 
-    def test_single_precision_field_conventions(self):
-        '''The single-precision field agrees with the double-precision
-        field in every convention.'''
-        from pylorenzmie.theory.cupyLorenzMie import cupyLorenzMie
-        single = cupyLorenzMie(double_precision=False)
-        double = cupyLorenzMie(double_precision=True)
+    def test_field_conventions_match_numpy(self):
+        '''The field agrees with NumPy in every convention, in double and
+        in single precision (the flags once reached the kernel in the
+        wrong order, which only a test of a mixed pair of them can see).'''
         c = LMObject.meshgrid([64, 64])
-        for model in (single, double):
+        for model in (self.method, self.nmethod):
             model.particle.r_p = [30., 34., 150.]
             model.particle.a_p = 1.
             model.coordinates = c
-        for kwargs in (dict(), dict(cartesian=False), dict(bohren=False),
-                       dict(cartesian=False, bohren=False)):
-            with self.subTest(**kwargs):
-                np.testing.assert_allclose(single.field(**kwargs),
-                                           double.field(**kwargs),
-                                           atol=1e-4)
+        for double, atol in ((True, 1e-10), (False, 1e-4)):
+            self.method.double_precision = double
+            for kwargs in (dict(), dict(cartesian=False),
+                           dict(bohren=False),
+                           dict(cartesian=False, bohren=False)):
+                with self.subTest(double_precision=double, **kwargs):
+                    np.testing.assert_allclose(
+                        self.method.field(**kwargs),
+                        self.nmethod.field(**kwargs),
+                        rtol=0.,
+                        atol=atol)
 
     def test_compare_methods_aberrated(self):
         '''Aberrated CUDA and numpy pipelines must agree.'''

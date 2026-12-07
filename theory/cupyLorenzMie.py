@@ -3,8 +3,9 @@
 :class:`cupyLorenzMie` replaces the partial-wave sum of
 :class:`~pylorenzmie.theory.LorenzMie.LorenzMie` with a CUDA kernel, in single
 or double precision, and keeps the field on the GPU if asked to.  It needs the
-``cupy`` package for a CUDA 12 GPU (``pip install pylorenzmie[gpu]``) and
-raises :exc:`ImportError` if it is missing.  It is used with
+``cupy`` package of the version of CUDA that is installed (``pip install
+pylorenzmie[gpu]`` for CUDA 13, ``[gpu12]`` for CUDA 12) and raises
+:exc:`ImportError` if it is missing.  It is used with
 :class:`~pylorenzmie.analysis.cupyOptimizer.cupyOptimizer`, which keeps the
 residual of a fit on the GPU.  The class attribute ``method`` is
 ``'cupy numpy'``.
@@ -56,6 +57,7 @@ class cupyLorenzMie(LorenzMie):
     method: str = 'cupy numpy'
     fork_safe: bool = False     # the device holds its memory
     warpable: bool = False      # the field is formed on the device
+    _ready: bool = False        # the buffers exist; see double_precision
 
     def __init__(self,
                  *args: Any,
@@ -63,6 +65,7 @@ class cupyLorenzMie(LorenzMie):
                  **kwargs: Any) -> None:
         self.double_precision = double_precision
         super().__init__(*args, **kwargs)
+        self._ready = True
 
     @property
     def double_precision(self) -> bool:
@@ -70,9 +73,10 @@ class cupyLorenzMie(LorenzMie):
 
         Setting it to True falls back to single precision, with a warning,
         if the GPU is not capable of double precision.  Single precision is
-        about ten times faster on a consumer GPU, with an error of a
-        hologram of about 1e-5 (3e-3 at worst, for a large sphere near the
-        focal plane).  Default: True.
+        faster on a consumer GPU, whose double-precision rate is low (ten
+        times on a TITAN RTX), with an error of a hologram of about 6e-6
+        (3e-3 at worst, for a large sphere near the focal plane).
+        Default: True.
         '''
         return self._double_precision
 
@@ -92,6 +96,8 @@ class cupyLorenzMie(LorenzMie):
             self.dtype = cp.float32
             self.ctype = cp.complex64
         self._double_precision = double_precision
+        if self._ready:     # the buffers have the other precision
+            self._allocate()
 
     def _allocate(self) -> None:
         '''Allocate buffers for calculation'''
@@ -236,7 +242,7 @@ void lorenzmie(const float * __restrict__ x,
                int norders,
                float x_p, float y_p, float z_p, float k,
                float phre, float phim,
-               bool bohren, bool cartesian,
+               bool cartesian, bool bohren,
                cuFloatComplex * __restrict__ e1,
                cuFloatComplex * __restrict__ e2,
                cuFloatComplex * __restrict__ e3) {
