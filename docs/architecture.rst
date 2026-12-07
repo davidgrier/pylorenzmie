@@ -63,6 +63,37 @@ distortions of the operator formalism (NumPy and Numba calculators).  Which calc
 exports as ``LorenzMie`` is decided when the package is imported; see the
 theory page of the API reference.
 
+Single precision
+~~~~~~~~~~~~~~~~
+
+The NumPy, Numba and JAX calculators work in double precision.  The GPU
+calculators work in single precision, which is native on consumer GPUs and
+the only precision of Apple's.  Two choices keep the partial-wave sum
+accurate in it:
+
+* The recurrence of the Riccati-Bessel functions starts from
+  :math:`\xi_{-1} = 1` and :math:`\xi_0 = -i`, with the factor
+  :math:`e^{ikr}` taken out, and the rest of the phase is formed as
+  :math:`k\rho^2 / (r + |z|)` without the cancellation of two large numbers.
+  The sine of an argument of hundreds of radians would carry an error of
+  1e-4.
+* The angular functions are recurred on :math:`u = 1 - \cos\theta` and on
+  :math:`d_n = \pi_n - \pi_{n-1}`.  Near the axis :math:`\cos\theta`
+  rounds to a single-precision number that has lost the angle, and the
+  recurrence amplifies the error over the many orders of a large sphere.
+  This was the dominant error for spheres of 2 um and more.  Recurring on a
+  difference to avoid cancellation at small angles is an old idea in Mie
+  codes; the new part is its use in single precision for the field of a
+  hologram.
+
+For the Metal kernel, against the double-precision Numba calculator, the
+error of a hologram is 3e-6 in the median and 1e-3 at worst (a sphere
+nearly touching the focal plane) for radii of 0.5 to 5 um at heights of 100
+to 700 pixels; for a sphere of 5 um at 400 pixels it is 1e-4, where it was
+3e-2.  The error grows as the sphere approaches the focal plane.
+``test_single_precision_is_accurate`` in ``tests/test_torchlorenzmie.py``
+checks it.
+
 Analysis
 --------
 
