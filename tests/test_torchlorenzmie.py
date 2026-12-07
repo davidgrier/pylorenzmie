@@ -68,6 +68,24 @@ class TestTorchLorenzMie(unittest.TestCase):
         h_np = self.ref.hologram()
         np.testing.assert_allclose(h_torch, h_np, rtol=1e-4, atol=ATOL)
 
+    def test_single_precision_is_accurate(self) -> None:
+        '''Large spheres, whose angular functions need cos(theta) near 1,
+        and small ones at large heights, whose phase is large.'''
+        shape = (201, 201)
+        cases = ((0.5, 400., 2e-6),
+                 (3., 200., 1e-3),
+                 (5., 400., 1e-3))
+        for a_p, z_p, atol in cases:
+            with self.subTest(a_p=a_p, z_p=z_p):
+                for model in (self.model, self.ref):
+                    model.particle.r_p = [100., 100., z_p]
+                    model.particle.a_p = a_p
+                    model.coordinates = self.model.meshgrid(shape)
+                np.testing.assert_allclose(self.model.hologram(),
+                                           self.ref.hologram(),
+                                           rtol=0.,
+                                           atol=atol)
+
     def test_device(self) -> None:
         self.assertEqual(self.model.device.type, _device)
 

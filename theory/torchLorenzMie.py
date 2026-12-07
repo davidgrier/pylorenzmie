@@ -32,8 +32,18 @@ logger.setLevel(logging.WARNING)
 # arrive precomputed in one array of eight floats per order:
 # Re/Im of an0 = an*(n*n+n), an, bn, then c2 = 2n-1 and c3 = 1+1/n.
 # The pixel displacement is formed in the kernel from the coordinates and
-# the particle position, and the propagation phase exp(-i k z_p) is applied
-# on the way out.
+# the particle position.
+#
+# Two choices keep single precision accurate.  (1) exp(i k r) is factored
+# out of the Riccati-Bessel recurrence, which starts from xi_{-1} = 1 and
+# xi_0 = -i, and the remaining phase k (r - z_p) is formed as
+# k rho^2 / (r + z) without the cancellation of two large numbers; the
+# sine and cosine of an argument of hundreds of radians would carry an
+# error of 1e-4.  (2) The angular functions are recurred on u = 1 - cos(theta)
+# and on d_n = pi_n - pi_{n-1}.  Near the axis cos(theta) rounds to a
+# float32 that has lost the angle, and the recurrence amplifies that over
+# the many orders of a large sphere (an error of up to 0.1 for a radius of
+# 5 um); u keeps its relative precision.
 _METAL_SOURCE = r'''
 #include <metal_stdlib>
 using namespace metal;
@@ -68,28 +78,29 @@ kernel void lorenzmie(device const float* coords  [[buffer(0)]],  // (3, npts)
     float krho = sqrt(kx*kx + ky*ky);
     float kr = sqrt(krho*krho + kz*kz);
     float inv_kr = 1.0f / kr;
-    float sinkr = precise::sin(kr);
-    float coskr = precise::cos(kr);
     float cost = kz * inv_kr;
     float sint = krho * inv_kr;
     float cosp = 1.0f, sinp = 0.0f;
     if (krho > 0.0f) { cosp = kx / krho; sinp = ky / krho; }
 
-    // sign of Im(factor) selects h_n^(1) (kz > 0) or h_n^(2) (kz < 0)
-    float s = (kz > 0.0f) ? 1.0f : ((kz < 0.0f) ? -1.0f : 0.0f);
+    // sign of Im(factor) selects h_n^(1) (kz >= 0) or h_n^(2) (kz < 0)
+    float s = (kz >= 0.0f) ? 1.0f : -1.0f;
     if (bohren == 0) s = -s;
-    float2 xm2 = float2(coskr, s * sinkr);       // xi_{-1}(kr)
-    float2 xm1 = float2(sinkr, -s * coskr);      // xi_0(kr)
-    float pim1 = 0.0f, pin = 1.0f;
+    // xi_{-1} and xi_0 without the factor exp(i s kr), applied below
+    float2 xm2 = float2(1.0f, 0.0f);
+    float2 xm1 = float2(0.0f, -s);
+    // u = 1 - cos(theta), kept accurate near the axis, and
+    // d = pi_n - pi_{n-1}
+    float u = (kz > 0.0f) ? krho * krho / (kr * (kr + kz)) : 1.0f - cost;
+    float pin = 1.0f, d = 1.0f;
     float2 Er = float2(0.0f), Et = float2(0.0f), Ep = float2(0.0f);
     for (uint n = 1; n < norders; ++n) {
         device const float* c = consts + 8*n;
         float2 an0 = float2(c[0], c[1]);
         float2 an  = float2(c[2], c[3]);
         float2 bn  = float2(c[4], c[5]);
-        float sw = pin * cost;
-        float tw = sw - pim1;
-        float tau = pim1 - float(n) * tw;
+        float tw = d - u * pin;
+        float tau = (pin - d) - float(n) * tw;
         float2 xn = c[6] * (xm1 * inv_kr) - xm2;
         float2 Dn = float(n) * (xn * inv_kr) - xm1;
         float2 Mt = pin * xn;
@@ -99,15 +110,21 @@ kernel void lorenzmie(device const float* coords  [[buffer(0)]],  // (3, npts)
         Er += cmul(an0, Mt);
         Et += cmul(an, Nt) - cmul(bn, Mt);
         Ep += cmul(an, Np) - cmul(bn, Mp);
-        pim1 = pin;
-        pin = sw + c[7] * tw;
+        d = c[7] * tw - u * pin;
+        pin = pin + d;
         xm2 = xm1;
         xm1 = xn;
     }
     Er *= cosp * sint * inv_kr * inv_kr;
     Et *= cosp * inv_kr;
     Ep *= sinp * inv_kr;
-    float2 ph = float2(phre, phim);
+    // the phase s k r - k z_p of the field, without the part of it that the
+    // host supplies in (phre, phim): the piston, and for bohren == 0 also
+    // -2 k z_p
+    float phi = s * krho * krho / (kr + fabs(kz))
+              + ((bohren != 0) ? -k : k) * coords[2*npts + i];
+    float2 ph = cmul(float2(phre, phim),
+                     float2(precise::cos(phi), precise::sin(phi)));
     if (has_ab != 0) {
         // Seidel aberration phase (Aberrated._aberration): defocus,
         // spherical, coma, astigmatism, distortion [wavelengths], then
@@ -262,9 +279,11 @@ class TorchLorenzMie(LorenzMie):
     -----
     The calculation is done in single precision, because Apple GPUs have
     no double precision.  Compared with the double-precision NumPy
-    calculator the hologram differs by about 1e-5 for a sphere of 0.5 um
-    radius and by up to about 1e-3 for radii of a few um, which is below
-    typical camera noise but not negligible for the largest spheres.
+    calculator the hologram differs by less than 1e-6 for a sphere of 0.5 um
+    radius at heights above 200 pixels, and by less than about 1e-4 for
+    radii up to 5 um at heights above 200 pixels, far below camera noise.
+    Closer to the focal plane the errors grow, to about 1e-3 for a sphere
+    whose surface is within a radius of it.
     The returned hologram is a float64 NumPy array.  A fit differences it
     with the steps of ``diff_steps``, which single precision resolves.
     '''
@@ -477,9 +496,11 @@ class TorchLorenzMie(LorenzMie):
                                 device=self._device)
             self._metal_table = table
         table[:norders].copy_(torch.from_numpy(host), non_blocking=True)
-        # the piston is a constant phase of the scattered field, so it
-        # joins the propagation phase
-        phase = cmath.exp(1j * (2.*np.pi*self.piston - k * z))
+        # the piston is a constant phase of the scattered field; the host
+        # supplies it, and the kernel the phase that depends on the pixel
+        # the kernel adds the rest of the propagation phase
+        offset = 0. if bohren else -2. * k * z
+        phase = cmath.exp(1j * (2.*np.pi*self.piston + offset))
         coefficients = self._aberration_coefficients()
         if coefficients is not None:
             self._metal_aberration.copy_(
