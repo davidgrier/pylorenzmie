@@ -16,7 +16,7 @@ TorchLorenzMieBatch
     holograms in a single GPU call.
 '''
 
-from typing import Any
+from typing import Any, Union
 import logging
 
 import numpy as np
@@ -431,7 +431,7 @@ class TorchLorenzMieBatch(TorchLorenzMie):
                          kdr: torch.Tensor,
                          cartesian: bool = True,
                          bohren: bool = True,
-                         phase_z: torch.Tensor | None = None
+                         phase_z: Union[torch.Tensor, None] = None
                          ) -> torch.Tensor:
         '''Batched lorenzmie computation via a 2-D Triton grid.
 

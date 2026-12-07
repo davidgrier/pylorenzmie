@@ -26,8 +26,19 @@ All notable changes to pylorenzmie are recorded here. The format follows
   than the double-precision default on a TITAN RTX.  The double-precision
   kernel, which is made from the same source, is unchanged in its results.
 
+* The extra `gpu` installs `cupy-cuda13x` (13.6.0 or later), the CuPy of
+  CUDA 13; the new extra `gpu12` installs `cupy-cuda12x` for CUDA 12, which
+  `gpu` used to install.
+
 ### Fixed
 
+* `cupyLorenzMie` ran the wrong convention when `cartesian` and `bohren`
+  differed: the kernel took the two flags in the opposite order from the one
+  in which the host passed them, and the phase of `bohren=False` did not
+  match.  All four combinations agree with the NumPy calculator now.
+* Setting `cupyLorenzMie.double_precision` after the coordinates left
+  buffers of the other precision under the kernel and gave a meaningless
+  field; the buffers are allocated again.
 * `TorchLorenzMieBatch.batch_hologram` returned NaN at a few pixels when the
   lists of particles had different numbers of particles or sizes: the
   recurrence overflowed in the padded orders, whose coefficients are zero.

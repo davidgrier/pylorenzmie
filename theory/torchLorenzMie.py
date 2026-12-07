@@ -574,7 +574,8 @@ class TorchLorenzMie(LorenzMie):
                   kdr: torch.Tensor,
                   cartesian: bool = True,
                   bohren: bool = True,
-                  phase_z: torch.Tensor | None = None) -> torch.Tensor:
+                  phase_z: Union[torch.Tensor, None] = None
+                  ) -> torch.Tensor:
         '''Scattered field for given Mie coefficients and geometry.
 
         Parameters
