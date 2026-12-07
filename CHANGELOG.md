@@ -19,6 +19,13 @@ All notable changes to pylorenzmie are recorded here. The format follows
   RTX) the median of the worst error is 7e-6 over the same range, and
   2.7e-3 at worst.  `TorchLorenzMie.lorenzmie` takes an optional `phase_z`.
 
+* `cupyLorenzMie(double_precision=False)` is as accurate in single precision
+  as the Torch kernels, from the same two changes: against the NumPy
+  calculator the median of the worst error of a hologram falls from 2.7e-4
+  to 6e-6 and the worst from 0.16 to 2.7e-3.  It is about ten times faster
+  than the double-precision default on a TITAN RTX.  The double-precision
+  kernel, which is made from the same source, is unchanged in its results.
+
 ### Fixed
 
 * `TorchLorenzMieBatch.batch_hologram` returned NaN at a few pixels when the

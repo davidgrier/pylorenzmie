@@ -71,6 +71,43 @@ class TestCupyLorenzMie(unittest.TestCase):
         nholo = self.nmethod.hologram().reshape(shape)
         self.assertTrue(np.allclose(holo, nholo, rtol=1e-5))
 
+    def test_single_precision_is_accurate(self):
+        '''Large spheres, whose angular functions need cos(theta) near 1,
+        and small ones at large heights, whose phase is large.'''
+        self.method.double_precision = False
+        c = LMObject.meshgrid([201, 201])
+        cases = ((0.5, 400., 2e-6),
+                 (3., 200., 1e-3),
+                 (5., 400., 1e-3))
+        for a_p, z_p, atol in cases:
+            with self.subTest(a_p=a_p, z_p=z_p):
+                for model in (self.method, self.nmethod):
+                    model.particle.r_p = [100., 100., z_p]
+                    model.particle.a_p = a_p
+                    model.coordinates = c
+                np.testing.assert_allclose(self.method.hologram(),
+                                           self.nmethod.hologram(),
+                                           rtol=0.,
+                                           atol=atol)
+
+    def test_single_precision_field_conventions(self):
+        '''The single-precision field agrees with the double-precision
+        field in every convention.'''
+        from pylorenzmie.theory.cupyLorenzMie import cupyLorenzMie
+        single = cupyLorenzMie(double_precision=False)
+        double = cupyLorenzMie(double_precision=True)
+        c = LMObject.meshgrid([64, 64])
+        for model in (single, double):
+            model.particle.r_p = [30., 34., 150.]
+            model.particle.a_p = 1.
+            model.coordinates = c
+        for kwargs in (dict(), dict(cartesian=False), dict(bohren=False),
+                       dict(cartesian=False, bohren=False)):
+            with self.subTest(**kwargs):
+                np.testing.assert_allclose(single.field(**kwargs),
+                                           double.field(**kwargs),
+                                           atol=1e-4)
+
     def test_compare_methods_aberrated(self):
         '''Aberrated CUDA and numpy pipelines must agree.'''
         from pylorenzmie.theory.cupyLorenzMie import cupyLorenzMie

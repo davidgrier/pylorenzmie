@@ -86,7 +86,7 @@ accurate in it:
   codes; the new part is its use in single precision for the field of a
   hologram.
 
-The Triton kernels (CUDA) make the same two choices.  Against the
+The Triton kernels (CUDA) and the CuPy kernel make the same two choices.  Against the
 double-precision Numba calculator, the
 error of a hologram is 3e-6 in the median and 1e-3 at worst (a sphere
 nearly touching the focal plane) for radii of 0.5 to 5 um at heights of 100

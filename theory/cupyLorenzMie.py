@@ -14,6 +14,7 @@ For a GPU on Apple silicon, or for an AMD or Intel GPU, see
 '''
 
 from typing import Any
+import cmath
 import logging
 
 import cupy as cp
@@ -139,8 +140,13 @@ class cupyLorenzMie(LorenzMie):
             r_p = (particle.r_p + particle.r_0).astype(self.dtype)
             grid = (self.blockspergrid,)
             block = (self.threadsperblock,)
+            # the kernel forms the phase of the field except for the part
+            # that is constant: -2 k z_p if bohren is False
+            offset = 0. if bohren else -2. * float(k) * float(r_p[2])
+            ph = cmath.exp(1j * offset)
             args = (*self.coords, self.coords.shape[1], a, b, ab.shape[0],
-                    *r_p, k, cartesian, bohren, *self.buffer)
+                    *r_p, k, self.dtype(ph.real), self.dtype(ph.imag),
+                    cartesian, bohren, *self.buffer)
             self.lorenzmie(grid, block, args)
             if aberration is not None:
                 mask = aberration(r_p)
@@ -193,8 +199,25 @@ static __device__ __inline__ cuFloatComplex cdiv(const cuFloatComplex &a,
                                (a.y*b.x - a.x*b.y) / denom);
 }
 
-// kernel parameters marked __restrict__/const and read with __ldg where
-// appropriate to help the optimizer and use the read‑only cache.
+static __device__ __inline__ cuFloatComplex cscale(const float s,
+                                                   const cuFloatComplex &a) {
+    return make_cuFloatComplex(s*a.x, s*a.y);
+}
+
+// Two choices keep single precision accurate (the double precision kernel
+// is made from this text by cupyLorenzMie.culorenzmie()).  (1) exp(i s k r)
+// is factored out of the Riccati-Bessel recurrence, which starts from
+// xi_{-1} = 1 and xi_0 = -i s, and the phase s k r - k z_p of the field is
+// formed as s k rho^2 / (r + |z|) plus a term that is linear in the height
+// of the pixel, without the cancellation of two large numbers; the sine
+// and cosine of an argument of hundreds of radians would carry an error
+// of 1e-4.  (2) The angular functions are recurred on u = 1 - cos(theta)
+// and on d_n = pi_n - pi_{n-1}.  Near the axis cos(theta) rounds to a
+// float that has lost the angle, and the recurrence amplifies that over
+// the many orders of a large sphere.
+//
+// (phre, phim) is the part of the phase that the host supplies:
+// exp(-2 i k z_p) if bohren is false, and 1 otherwise.
 extern "C" __global__
 void lorenzmie(const float * __restrict__ x,
                const float * __restrict__ y,
@@ -204,6 +227,7 @@ void lorenzmie(const float * __restrict__ x,
                const cuFloatComplex * __restrict__ b,
                int norders,
                float x_p, float y_p, float z_p, float k,
+               float phre, float phim,
                bool bohren, bool cartesian,
                cuFloatComplex * __restrict__ e1,
                cuFloatComplex * __restrict__ e2,
@@ -211,126 +235,106 @@ void lorenzmie(const float * __restrict__ x,
 
     // constant values reused by every thread
     const cuFloatComplex i = make_cuFloatComplex(0.f, 1.f);
-    const cuFloatComplex one = make_cuFloatComplex(1.f, 0.f);
-    const cuFloatComplex two = make_cuFloatComplex(2.f, 0.f);
-    const cuFloatComplex phase =
-        make_cuFloatComplex(cosf(k*z_p), -sinf(k*z_p));
-
-    // sign factor for 'bohren' does not depend on the particle index,
-    // compute it once per kernel invocation.
-    const cuFloatComplex bohrenSign = bohren ? make_cuFloatComplex(0.f, 1.f)
-                                             : make_cuFloatComplex(0.f, -1.f);
+    const cuFloatComplex hostphase = make_cuFloatComplex(phre, phim);
 
     // thread index and stride for strided loop
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     const int stride = blockDim.x * gridDim.x;
 
-    // iterate over particles with a simple strided loop
     for (; idx < length; idx += stride) {
         // read coordinate values through __ldg so they may be cached
+        const float zpix = __ldg(&z[idx]);
         float kx = k * (__ldg(&x[idx]) - x_p);
         float ky = k * (__ldg(&y[idx]) - y_p);
-        float kz = -k * (__ldg(&z[idx]) - z_p);
+        float kz = -k * (zpix - z_p);
 
         float krho = hypotf(kx, ky);
         float kr = hypotf(krho, kz);
+        float inv_kr = 1.f / kr;
 
-        float phi = atan2f(ky, kx);
-        float theta = atan2f(krho, kz);
-        float sinphi, cosphi, sintheta, costheta, sinkr, coskr;
-        __sincosf(phi, &sinphi, &cosphi);
-        __sincosf(theta, &sintheta, &costheta);
-        __sincosf(kr, &sinkr, &coskr);
+        // direction cosines from ratios; on the axis the azimuth is
+        // undefined and any value will do
+        float costheta = kz * inv_kr;
+        float sintheta = krho * inv_kr;
+        float cosphi = 1.f, sinphi = 0.f;
+        if (krho > 0.f) {
+            cosphi = kx / krho;
+            sinphi = ky / krho;
+        }
 
-        cuFloatComplex sinp = make_cuFloatComplex(sinphi, 0.f);
-        cuFloatComplex cosp = make_cuFloatComplex(cosphi, 0.f);
-        cuFloatComplex sint = make_cuFloatComplex(sintheta, 0.f);
-        cuFloatComplex cost = make_cuFloatComplex(costheta, 0.f);
-        cuFloatComplex sinkrc = make_cuFloatComplex(sinkr, 0.f);
-        cuFloatComplex coskrc = make_cuFloatComplex(coskr, 0.f);
-        cuFloatComplex krc = make_cuFloatComplex(kr, 0.f);
-        cuFloatComplex inv_kr = make_cuFloatComplex(1.f/kr, 0.f);
+        // sign of Im(factor) selects h_n^(1) (kz >= 0) or h_n^(2) (kz < 0)
+        float s = (kz >= 0.f) ? 1.f : -1.f;
+        if (!bohren) s = -s;
 
-        // sign depending only on kz and bohren flag
-        cuFloatComplex factor = make_cuFloatComplex((kz > 0) - (kz < 0), 0.f);
-        factor = cmul(factor, bohrenSign);
+        // u = 1 - cos(theta), kept accurate near the axis
+        float u = (kz > 0.f) ? krho*krho / (kr*(kr + kz)) : 1.f - costheta;
 
-        cuFloatComplex xi_nm2 = cadd(coskrc, cmul(factor, sinkrc));
-        cuFloatComplex xi_nm1 = csub(sinkrc, cmul(factor, coskrc));
-        cuFloatComplex xi_n;
+        cuFloatComplex xi_nm2 = make_cuFloatComplex(1.f, 0.f);
+        cuFloatComplex xi_nm1 = make_cuFloatComplex(0.f, -s);
+        cuFloatComplex xi_n, dn;
 
-        cuFloatComplex pi_nm1 = make_cuFloatComplex(0.f,0.f);
-        cuFloatComplex pi_n   = make_cuFloatComplex(1.f,0.f);
+        float pi_n = 1.f;
+        float d_n = 1.f;
 
-        cuFloatComplex mo1nr = make_cuFloatComplex(0.f,0.f);
-        cuFloatComplex mo1nt = make_cuFloatComplex(0.f,0.f);
-        cuFloatComplex mo1np = make_cuFloatComplex(0.f,0.f);
-        cuFloatComplex ne1nr = make_cuFloatComplex(0.f,0.f);
-        cuFloatComplex ne1nt = make_cuFloatComplex(0.f,0.f);
-        cuFloatComplex ne1np = make_cuFloatComplex(0.f,0.f);
-        cuFloatComplex esr    = make_cuFloatComplex(0.f,0.f);
-        cuFloatComplex est    = make_cuFloatComplex(0.f,0.f);
-        cuFloatComplex esp    = make_cuFloatComplex(0.f,0.f);
+        cuFloatComplex esr = make_cuFloatComplex(0.f, 0.f);
+        cuFloatComplex est = make_cuFloatComplex(0.f, 0.f);
+        cuFloatComplex esp = make_cuFloatComplex(0.f, 0.f);
 
-        cuFloatComplex imagFactor = one;      // (-i)^j accumulator
+        cuFloatComplex imagFactor = make_cuFloatComplex(1.f, 0.f);  // i^j
 
         #pragma unroll 8
         for (int j = 1; j < norders; ++j) {
-            cuFloatComplex n = make_cuFloatComplex((float)j, 0.f);
+            float n = (float) j;
 
-            cuFloatComplex swisc = cmul(pi_n, cost);
-            cuFloatComplex twisc = csub(swisc, pi_nm1);
-            cuFloatComplex tau_n = csub(pi_nm1, cmul(n, twisc));
+            float twisc = d_n - u*pi_n;
+            float tau_n = (pi_n - d_n) - n*twisc;
 
-            xi_n = csub(cmul(csub(cmul(two, n), one),
-                              cdiv(xi_nm1, krc)), xi_nm2);
-
-            cuFloatComplex dn = csub(cdiv(cmul(n, xi_n), krc), xi_nm1);
-
-            mo1nt = cmul(pi_n, xi_n);
-            mo1np = cmul(tau_n, xi_n);
-
-            ne1nr = cmul(cmul(cmul(n, cadd(n, one)), pi_n), xi_n);
-            ne1nt = cmul(tau_n, dn);
-            ne1np = cmul(pi_n, dn);
+            xi_n = csub(cscale((2.f*n - 1.f)*inv_kr, xi_nm1), xi_nm2);
+            dn = csub(cscale(n*inv_kr, xi_n), xi_nm1);
 
             imagFactor = cmul(imagFactor, i);
-            cuFloatComplex en = cdiv(cdiv(cmul(imagFactor,
-                                  cadd(cmul(two, n), one)), n),
-                                     cadd(n, one));
+            cuFloatComplex en = cscale((2.f*n + 1.f) / (n*(n + 1.f)),
+                                       imagFactor);
 
-            cuFloatComplex aj = a[j];
-            cuFloatComplex bj = b[j];
+            cuFloatComplex ena = cmul(cmul(i, en), a[j]);
+            cuFloatComplex enb = cmul(en, b[j]);
+            cuFloatComplex pixi = cscale(pi_n, xi_n);
+            cuFloatComplex tauxi = cscale(tau_n, xi_n);
 
-            esr = cadd(esr, cmul(cmul(cmul(i, en), aj), ne1nr));
-            est = cadd(est, cmul(cmul(cmul(i, en), aj), ne1nt));
-            esp = cadd(esp, cmul(cmul(cmul(i, en), aj), ne1np));
-            esr = csub(esr, cmul(cmul(en, bj), mo1nr));
-            est = csub(est, cmul(cmul(en, bj), mo1nt));
-            esp = csub(esp, cmul(cmul(en, bj), mo1np));
+            esr = cadd(esr, cscale(n*(n + 1.f), cmul(ena, pixi)));
+            est = csub(cadd(est, cscale(tau_n, cmul(ena, dn))),
+                       cmul(enb, pixi));
+            esp = csub(cadd(esp, cscale(pi_n, cmul(ena, dn))),
+                       cmul(enb, tauxi));
 
             // update recursion variables
-            pi_nm1 = pi_n;
-            pi_n   = cadd(swisc,
-                         cmul(cdiv(cadd(n, one), n), twisc));
+            d_n = (1.f + 1.f/n)*twisc - u*pi_n;
+            pi_n = pi_n + d_n;
 
             xi_nm2 = xi_nm1;
             xi_nm1 = xi_n;
         }
 
-        esr = cmul(esr, cmul(cosp, inv_kr));
-        esr = cmul(esr, cmul(sint, inv_kr));
-        est = cmul(est, cmul(cosp, inv_kr));
-        esp = cmul(esp, cmul(sinp, inv_kr));
+        esr = cscale(cosphi*sintheta*inv_kr*inv_kr, esr);
+        est = cscale(cosphi*inv_kr, est);
+        esp = cscale(sinphi*inv_kr, esp);
+
+        // the phase s k r - k z_p of the field, less what the host supplies
+        float sinph, cosph;
+        sincosf(s*krho*krho / (kr + fabsf(kz)) +
+                (bohren ? -k*zpix : k*zpix), &sinph, &cosph);
+        cuFloatComplex phase = cmul(hostphase,
+                                    make_cuFloatComplex(cosph, sinph));
 
         if (cartesian) {
-            cuFloatComplex ecx = csub(cadd(cmul(esr, cmul(sint, cosp)),
-                                          cmul(est, cmul(cost, cosp))),
-                                      cmul(esp, sinp));
-            cuFloatComplex ecy = cadd(cmul(esr, cmul(sint, sinp)),
-                                      cadd(cmul(est, cmul(cost, sinp)),
-                                           cmul(esp, cosp)));
-            cuFloatComplex ecz = csub(cmul(esr, cost), cmul(est, sint));
+            cuFloatComplex ecx = csub(cadd(cscale(sintheta*cosphi, esr),
+                                           cscale(costheta*cosphi, est)),
+                                      cscale(sinphi, esp));
+            cuFloatComplex ecy = cadd(cscale(sintheta*sinphi, esr),
+                                      cadd(cscale(costheta*sinphi, est),
+                                           cscale(cosphi, esp)));
+            cuFloatComplex ecz = csub(cscale(costheta, esr),
+                                      cscale(sintheta, est));
 
             e1[idx] = cmul(ecx, phase);
             e2[idx] = cmul(ecy, phase);
