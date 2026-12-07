@@ -191,6 +191,22 @@
       a 0.5 um sphere, 6e-4 at 1.5 um and 3e-3 at 3 um, which is below typical
       camera noise but not for the largest spheres; fits agree with Numba to
       the noise.
+      (2026-12: the Metal kernel now factors out the phase and recurs on
+      `1 - cos(theta)`; hologram error for 0.5 to 5 um at 100 to 700 px is
+      3e-6 median, 1e-3 worst; see CHANGELOG.)
+- [ ] **Merge `cuda_singleprecision` into master if it passes on a CUDA
+      machine.**  The branch applies the same two changes to the Triton
+      kernels (`theory/_tritonkernel.py` and the batch kernel in
+      `theory/torchLorenzMieBatch.py`, with the phase handled in
+      `torchLorenzMie.scattered_field` and
+      `torchLorenzMieBatch.batch_field`).  It was written and checked
+      without a GPU, by running the kernel source in NumPy float32 (against
+      the Numba calculator: field error 1.4e-3 -> 1.1e-5, hologram error for
+      5 um at 400 px 2.2e-2 -> 1.4e-4).  To do on a CUDA machine: run
+      `pytest tests/test_torchlorenzmie.py` (including the batch tests and
+      the new `test_single_precision_is_accurate`), check that Triton
+      compiles the `factored` branch, and that the errors above hold; then
+      merge.  If it fails, the Metal change on master stands alone.
 
 ## optimizer
 

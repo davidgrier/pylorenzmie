@@ -32,6 +32,7 @@ def _lorenzmie_kernel(kx_ptr,                 # [npts] float32, k-scaled
                       npts,
                       bohren: tl.constexpr,
                       cartesian: tl.constexpr,
+                      factored: tl.constexpr,
                       BLOCK: tl.constexpr):
 
     pid = tl.program_id(0)
@@ -52,23 +53,43 @@ def _lorenzmie_kernel(kx_ptr,                 # [npts] float32, k-scaled
     off_axis  = krho > 0.0
     cos_phi   = tl.where(off_axis, kx / krho, 1.0)
     sin_phi   = tl.where(off_axis, ky / krho, 0.0)
-    sinkr     = tl.sin(kr)
-    coskr     = tl.cos(kr)
 
-    sign_kz = tl.where(kz > 0, 1.0, tl.where(kz < 0, -1.0, 0.0))
+    # h_n^(1) for kz >= 0 and h_n^(2) for kz < 0 (the sign of Im of the
+    # Riccati-Hankel function)
+    sign_kz = tl.where(kz >= 0, 1.0, -1.0)
     # A Triton kernel keeps the statement form: bohren is a constexpr.
     if bohren:  # noqa: SIM108
         factor_im = sign_kz
     else:
         factor_im = -sign_kz
 
-    xi_nm2_re = coskr
-    xi_nm2_im = factor_im * sinkr
-    xi_nm1_re = sinkr
-    xi_nm1_im = -factor_im * coskr
+    # With ``factored`` the recurrence starts from xi_{-1} = 1 and
+    # xi_0 = -i, and the field is multiplied at the end by exp(i phi) with
+    # phi = factor_im k rho^2 / (kr + |kz|), the part of exp(i factor_im kr)
+    # that does not cancel against the propagation phase.  The sine and
+    # cosine of kr itself, an argument of hundreds of radians, would carry
+    # an error of 1e-4 in single precision.  Otherwise the recurrence starts
+    # from the Riccati-Bessel functions of kr, and the field is the raw one.
+    if factored:
+        xi_nm2_re = tl.full([BLOCK], 1.0, dtype=tl.float32)
+        xi_nm2_im = tl.zeros([BLOCK], dtype=tl.float32)
+        xi_nm1_re = tl.zeros([BLOCK], dtype=tl.float32)
+        xi_nm1_im = -factor_im
+    else:
+        sinkr     = tl.sin(kr)
+        coskr     = tl.cos(kr)
+        xi_nm2_re = coskr
+        xi_nm2_im = factor_im * sinkr
+        xi_nm1_re = sinkr
+        xi_nm1_im = -factor_im * coskr
 
-    pi_nm1 = tl.zeros([BLOCK], dtype=tl.float32)
-    pi_n   = tl.full([BLOCK], 1.0, dtype=tl.float32)
+    # The angular functions are recurred on u = 1 - cos(theta) and on
+    # d_n = pi_n - pi_{n-1}: near the axis cos(theta) rounds to a float32
+    # that has lost the angle, and the recurrence amplifies the error over
+    # the many orders of a large sphere.
+    u   = tl.where(kz > 0, krho * krho / (kr * (kr + kz)), 1.0 - cos_theta)
+    d_n = tl.full([BLOCK], 1.0, dtype=tl.float32)
+    pi_n = tl.full([BLOCK], 1.0, dtype=tl.float32)
 
     esr_re = tl.zeros([BLOCK], dtype=tl.float32)
     esr_im = tl.zeros([BLOCK], dtype=tl.float32)
@@ -83,9 +104,8 @@ def _lorenzmie_kernel(kx_ptr,                 # [npts] float32, k-scaled
     for n in range(1, norders):
         En_i_re, En_i_im = -En_i_im, En_i_re
 
-        swisc = pi_n * cos_theta
-        twisc = swisc - pi_nm1
-        tau_n = pi_nm1 - n * twisc
+        twisc = d_n - u * pi_n
+        tau_n = (pi_n - d_n) - n * twisc
 
         c       = (2.0 * n - 1.0) / kr
         xi_n_re = c * xi_nm1_re - xi_nm2_re
@@ -136,8 +156,8 @@ def _lorenzmie_kernel(kx_ptr,                 # [npts] float32, k-scaled
         esp_im += (iEn_a_re * pi_Dn_im + iEn_a_im * pi_Dn_re
                    - En_b_re * tau_xi_im - En_b_im * tau_xi_re)
 
-        pi_nm1 = pi_n
-        pi_n   = swisc + (1.0 + 1.0 / n) * twisc
+        d_n  = (1.0 + 1.0 / n) * twisc - u * pi_n
+        pi_n = pi_n + d_n
 
         xi_nm2_re, xi_nm1_re = xi_nm1_re, xi_n_re
         xi_nm2_im, xi_nm1_im = xi_nm1_im, xi_n_im
@@ -149,6 +169,17 @@ def _lorenzmie_kernel(kx_ptr,                 # [npts] float32, k-scaled
     est_im *= cos_phi * inv_kr
     esp_re *= sin_phi * inv_kr
     esp_im *= sin_phi * inv_kr
+
+    if factored:
+        phase   = factor_im * krho * krho / (kr + tl.abs(kz))
+        ph_re   = tl.cos(phase)
+        ph_im   = tl.sin(phase)
+        esr_re, esr_im = (esr_re * ph_re - esr_im * ph_im,
+                          esr_re * ph_im + esr_im * ph_re)
+        est_re, est_im = (est_re * ph_re - est_im * ph_im,
+                          est_re * ph_im + est_im * ph_re)
+        esp_re, esp_im = (esp_re * ph_re - esp_im * ph_im,
+                          esp_re * ph_im + esp_im * ph_re)
 
     if cartesian:
         ec1_re = (esr_re * sin_theta * cos_phi

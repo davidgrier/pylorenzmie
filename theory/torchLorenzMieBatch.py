@@ -48,6 +48,7 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
                             npts,
                             bohren: tl.constexpr,
                             cartesian: tl.constexpr,
+                            factored: tl.constexpr,
                             BLOCK: tl.constexpr):
     '''Triton kernel: batched Lorenz-Mie scattered field for N particles.
 
@@ -75,6 +76,11 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
         Sign convention (see :func:`_lorenzmie_kernel`).
     cartesian : tl.constexpr bool
         Coordinate system for the output field.
+    factored : tl.constexpr bool
+        If True, the field is returned without the factor ``exp(i s k r)``
+        (``s`` the sign of ``kz``) except for the part of its phase that does
+        not cancel against the propagation phase (see
+        :func:`_lorenzmie_kernel`).
     BLOCK : tl.constexpr int
         Pixel tile size per program instance.
     '''
@@ -99,19 +105,42 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
     off_axis  = krho > 0.0
     cos_phi   = tl.where(off_axis, kx / krho, 1.0)
     sin_phi   = tl.where(off_axis, ky / krho, 0.0)
-    sinkr     = tl.sin(kr)
-    coskr     = tl.cos(kr)
+    # h_n^(1) for kz >= 0 and h_n^(2) for kz < 0 (the sign of Im of the
+    # Riccati-Hankel function)
+    sign_kz = tl.where(kz >= 0, 1.0, -1.0)
+    # A Triton kernel keeps the statement form: bohren is a constexpr.
+    if bohren:  # noqa: SIM108
+        factor_im = sign_kz
+    else:
+        factor_im = -sign_kz
 
-    sign_kz = tl.where(kz > 0, 1.0, tl.where(kz < 0, -1.0, 0.0))
-    factor_im = sign_kz if bohren else -sign_kz
+    # With ``factored`` the recurrence starts from xi_{-1} = 1 and
+    # xi_0 = -i, and the field is multiplied at the end by exp(i phi) with
+    # phi = factor_im k rho^2 / (kr + |kz|), the part of exp(i factor_im kr)
+    # that does not cancel against the propagation phase.  The sine and
+    # cosine of kr itself, an argument of hundreds of radians, would carry
+    # an error of 1e-4 in single precision.  Otherwise the recurrence starts
+    # from the Riccati-Bessel functions of kr, and the field is the raw one.
+    if factored:
+        xi_nm2_re = tl.full([BLOCK], 1.0, dtype=tl.float32)
+        xi_nm2_im = tl.zeros([BLOCK], dtype=tl.float32)
+        xi_nm1_re = tl.zeros([BLOCK], dtype=tl.float32)
+        xi_nm1_im = -factor_im
+    else:
+        sinkr     = tl.sin(kr)
+        coskr     = tl.cos(kr)
+        xi_nm2_re = coskr
+        xi_nm2_im = factor_im * sinkr
+        xi_nm1_re = sinkr
+        xi_nm1_im = -factor_im * coskr
 
-    xi_nm2_re = coskr
-    xi_nm2_im = factor_im * sinkr
-    xi_nm1_re = sinkr
-    xi_nm1_im = -factor_im * coskr
-
-    pi_nm1 = tl.zeros([BLOCK], dtype=tl.float32)
-    pi_n   = tl.full([BLOCK], 1.0, dtype=tl.float32)
+    # The angular functions are recurred on u = 1 - cos(theta) and on
+    # d_n = pi_n - pi_{n-1}: near the axis cos(theta) rounds to a float32
+    # that has lost the angle, and the recurrence amplifies the error over
+    # the many orders of a large sphere.
+    u   = tl.where(kz > 0, krho * krho / (kr * (kr + kz)), 1.0 - cos_theta)
+    d_n = tl.full([BLOCK], 1.0, dtype=tl.float32)
+    pi_n = tl.full([BLOCK], 1.0, dtype=tl.float32)
 
     esr_re = tl.zeros([BLOCK], dtype=tl.float32)
     esr_im = tl.zeros([BLOCK], dtype=tl.float32)
@@ -128,9 +157,8 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
     for n in range(1, norders):
         En_i_re, En_i_im = -En_i_im, En_i_re
 
-        swisc = pi_n * cos_theta
-        twisc = swisc - pi_nm1
-        tau_n = pi_nm1 - n * twisc
+        twisc = d_n - u * pi_n
+        tau_n = (pi_n - d_n) - n * twisc
 
         c       = (2.0 * n - 1.0) / kr
         xi_n_re = c * xi_nm1_re - xi_nm2_re
@@ -181,8 +209,8 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
         esp_im += (iEn_a_re * pi_Dn_im + iEn_a_im * pi_Dn_re
                    - En_b_re * tau_xi_im - En_b_im * tau_xi_re)
 
-        pi_nm1 = pi_n
-        pi_n   = swisc + (1.0 + 1.0 / n) * twisc
+        d_n  = (1.0 + 1.0 / n) * twisc - u * pi_n
+        pi_n = pi_n + d_n
 
         xi_nm2_re, xi_nm1_re = xi_nm1_re, xi_n_re
         xi_nm2_im, xi_nm1_im = xi_nm1_im, xi_n_im
@@ -194,6 +222,17 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
     est_im *= cos_phi * inv_kr
     esp_re *= sin_phi * inv_kr
     esp_im *= sin_phi * inv_kr
+
+    if factored:
+        phase   = factor_im * krho * krho / (kr + tl.abs(kz))
+        ph_re   = tl.cos(phase)
+        ph_im   = tl.sin(phase)
+        esr_re, esr_im = (esr_re * ph_re - esr_im * ph_im,
+                          esr_re * ph_im + esr_im * ph_re)
+        est_re, est_im = (est_re * ph_re - est_im * ph_im,
+                          est_re * ph_im + est_im * ph_re)
+        esp_re, esp_im = (esp_re * ph_re - esp_im * ph_im,
+                          esp_re * ph_im + esp_im * ph_re)
 
     if cartesian:
         ec1_re = (esr_re * sin_theta * cos_phi
@@ -375,10 +414,9 @@ class TorchLorenzMieBatch(TorchLorenzMie):
             kdr = k * dr
 
             particle_field = self._batch_lorenzmie(
-                ab_p, kdr, cartesian=cartesian, bohren=bohren)
-            z_p = r_p_p[:, 2].to(torch.complex64)
-            phases = torch.exp(-1j * k * z_p)  # [B]
-            particle_field = particle_field * phases.reshape(B, 1, 1)
+                ab_p, kdr, cartesian=cartesian, bohren=bohren, factored=True)
+            particle_field = particle_field * self._residual_phase(
+                r_p_p[:, 2], k, bohren)
             if aberration is not None:
                 masks = [aberration(r) for r in r_p_p.cpu().numpy()]
                 if not isinstance(masks[0], float):  # 1. if spherical == 0
@@ -390,11 +428,48 @@ class TorchLorenzMieBatch(TorchLorenzMie):
 
         return field
 
+    def _residual_phase(self,
+                        z_p: torch.Tensor,
+                        k: float,
+                        bohren: bool) -> torch.Tensor:
+        '''Propagation phase that the kernel leaves out, for ``factored``.
+
+        The kernel returns the field times ``exp(i s k (r - |z|))``; of the
+        propagation phase ``exp(i s k r - i k z_p)`` what remains is
+        ``exp(-i k z)`` of each pixel, or for ``bohren=False``
+        ``exp(i k z) exp(-2 i k z_p)``, the second factor of each particle
+        evaluated in double precision on the host.
+
+        Parameters
+        ----------
+        z_p : torch.Tensor, shape (B,)
+            Heights of the particles of the slot.
+        k : float
+            Wavenumber in the medium [radians/pixel].
+        bohren : bool
+            Sign convention.
+
+        Returns
+        -------
+        phase : torch.Tensor, shape (B, 1, npts) or (1, 1, npts)
+            Factor to multiply the field of shape (B, 3, npts) with.
+        '''
+        kz_pixel = k * self._coords[2]
+        ones = torch.ones_like(kz_pixel)
+        if bohren:
+            return torch.polar(ones, -kz_pixel).reshape(1, 1, -1)
+        scalar = torch.as_tensor(np.exp(-2j * k * z_p.cpu().double().numpy()),
+                                 dtype=torch.complex64,
+                                 device=self._device)
+        return (scalar.reshape(-1, 1, 1)
+                * torch.polar(ones, kz_pixel).reshape(1, 1, -1))
+
     def _batch_lorenzmie(self,
                          ab: torch.Tensor,
                          kdr: torch.Tensor,
                          cartesian: bool = True,
-                         bohren: bool = True) -> torch.Tensor:
+                         bohren: bool = True,
+                         factored: bool = False) -> torch.Tensor:
         '''Batched lorenzmie computation via a 2-D Triton grid.
 
         Axis-0 iterates over pixel blocks, axis-1 over batch slots. The
@@ -411,6 +486,11 @@ class TorchLorenzMieBatch(TorchLorenzMie):
             If True (default), return field in Cartesian coordinates.
         bohren : bool
             If True (default), use Bohren sign convention.
+        factored : bool
+            If True, leave out the factor ``exp(i s k r)`` of the field
+            except for the part of its phase that does not cancel against
+            the propagation phase (see :meth:`_residual_phase`).
+            Default: False.
 
         Returns
         -------
@@ -449,6 +529,7 @@ class TorchLorenzMieBatch(TorchLorenzMie):
                                       npts,
                                       bohren=bohren,
                                       cartesian=cartesian,
+                                      factored=factored,
                                       BLOCK=BLOCK)
         # [3, N, npts] → [N, 3, npts] to match the expected output shape
         return torch.complex(e_re, e_im).permute(1, 0, 2)

@@ -424,12 +424,23 @@ class TorchLorenzMie(LorenzMie):
             dtype=torch.complex64,
             device=self._device)
         kdr = k * (self._coords - r_p[:, None])
-        phase = torch.exp(torch.tensor(
-            -1j * k * float(r_p[2]),
-            dtype=torch.complex64,
-            device=self._device))
-        field = self.lorenzmie(ab, kdr, cartesian=cartesian, bohren=bohren)
-        return field * phase
+        # The kernel factors the phase out of the recurrence (single
+        # precision cannot resolve the sine of hundreds of radians) and
+        # returns the field times exp(i s k (r - |z|)); what remains of the
+        # propagation phase exp(i s k r - i k z_p) is exp(-i k z) of each
+        # pixel, or for bohren=False exp(i k z) exp(-2 i k z_p).
+        field = self._lorenzmie(ab,
+                                kdr,
+                                cartesian=cartesian,
+                                bohren=bohren,
+                                factored=True)
+        kz_pixel = k * self._coords[2]
+        if bohren:
+            return field * torch.polar(torch.ones_like(kz_pixel), -kz_pixel)
+        phase = torch.tensor(cmath.exp(-2j * k * float(r_p[2])),
+                             dtype=torch.complex64,
+                             device=self._device)
+        return field * torch.polar(torch.ones_like(kz_pixel), kz_pixel) * phase
 
     def _hologram_metal(self, cartesian: bool, bohren: bool) -> Image:
         '''Hologram of a single particle, intensity formed in the kernel.
@@ -588,6 +599,24 @@ class TorchLorenzMie(LorenzMie):
                 'lorenzmie() takes precomputed displacements and is '
                 'implemented for Triton devices only; on Apple GPUs use '
                 'scattered_field(), hologram() or field()')
+        return self._lorenzmie(ab,
+                               kdr,
+                               cartesian=cartesian,
+                               bohren=bohren,
+                               factored=False)
+
+    def _lorenzmie(self,
+                   ab: torch.Tensor,
+                   kdr: torch.Tensor,
+                   cartesian: bool,
+                   bohren: bool,
+                   factored: bool) -> torch.Tensor:
+        '''Launch the Triton kernel.
+
+        With ``factored`` the field lacks the factor ``exp(i s k r)`` except
+        for the part of its phase, ``s k rho^2 / (r + |z|)``, that does not
+        cancel against the propagation phase; the caller applies the rest.
+        '''
         import triton
         from pylorenzmie.theory._tritonkernel import _lorenzmie_kernel
 
@@ -616,6 +645,7 @@ class TorchLorenzMie(LorenzMie):
                                 npts,
                                 bohren=bohren,
                                 cartesian=cartesian,
+                                factored=factored,
                                 BLOCK=BLOCK)
         return torch.complex(self._tri_e_re, self._tri_e_im)
 
