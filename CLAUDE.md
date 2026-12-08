@@ -268,9 +268,9 @@ model does not have raises a `ValueError` and sets nothing.
 
 **Accelerated subclasses** all inherit `LorenzMie` and override `_allocate()`
 and `lorenzmie()`:
-- `cupyLorenzMie` — CuPy (CUDA GPU), `method = 'cupy numpy'`; double
-  precision by default, and single precision (`double_precision=False`) as
-  accurate as the Torch kernels and about ten times faster on a TITAN RTX
+- `cupyLorenzMie` — CuPy (CUDA GPU), `method = 'cupy numpy'`; single
+  precision by default, as accurate as the Torch kernels and about ten times
+  faster on a TITAN RTX than double precision (`double_precision=True`)
 - `numbaLorenzMie` — Numba JIT, CPU; pointwise kernel, multi-threaded by
   default (`parallel = True`; fall back with `parallel = False` when the
   calling code is already parallel, see its docstring)

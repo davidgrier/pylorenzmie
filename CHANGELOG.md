@@ -6,13 +6,27 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+* `cupyLorenzMie` and `cupyOptimizer` compute in single precision by
+  default (`double_precision=False`), about ten times faster on a TITAN RTX;
+  the error of a hologram is 6e-6 at the median and 3e-3 at worst.  Pass
+  `double_precision=True` for the former default.
+
+### Removed
+
+* `cupyLorenzMie.double_precision` no longer claims to fall back to single
+  precision on a GPU without double precision: the kernel compiles at its
+  first launch, so the fallback never ran, and every CUDA GPU has double
+  precision.
+
 ## [3.14.0] - 2026-12-07
 
 ### Changed
 
 * `TorchLorenzMie` is more accurate in single precision, on Apple GPUs and,
-  with the same changes in its Triton kernels, on CUDA: the kernel factors the propagation phase out of the Riccati-Bessel
-  recurrence and recurs the angular functions on `1 - cos(theta)`, which
+  with the same changes in its Triton kernels, on CUDA: the kernel factors
+  the propagation phase out of the Riccati-Bessel recurrence and recurs the angular functions on `1 - cos(theta)`, which
   `cos(theta)` loses near the axis.  Against the double-precision NumPy
   calculator, over radii of 0.5 to 5 um and heights of 100 to 700 pixels,
   the median error of a hologram falls from 1.6e-4 to 3.4e-6 and the worst

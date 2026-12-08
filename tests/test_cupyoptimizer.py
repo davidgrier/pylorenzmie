@@ -94,6 +94,13 @@ class TestCupyOptimizer(unittest.TestCase):
         residuals = optimizer._residuals(np.array(values))
         self.assertTrue(np.all(residuals == 1e6))
 
+    def test_single_precision_is_the_default(self):
+        optimizer = self.cupyOptimizer(model=StandIn())
+        self.assertFalse(optimizer.model.double_precision)
+        optimizer = self.cupyOptimizer(model=StandIn(),
+                                       double_precision=True)
+        self.assertTrue(optimizer.model.double_precision)
+
     def test_setting_the_data_copies_them(self):
         optimizer = self.cupyOptimizer(model=StandIn())
         optimizer.data = np.ones(5)

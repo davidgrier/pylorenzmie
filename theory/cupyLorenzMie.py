@@ -16,15 +16,12 @@ For a GPU on Apple silicon, or for an AMD or Intel GPU, see
 
 from typing import Any
 import cmath
-import logging
 
 import cupy as cp
 
 from pylorenzmie.theory.LorenzMie import LorenzMie
 
 
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.WARNING)
 
 
 class cupyLorenzMie(LorenzMie):
@@ -41,7 +38,7 @@ class cupyLorenzMie(LorenzMie):
     ----------
     double_precision : bool
         If True, perform GPU calculations in double precision.
-        Default: True
+        Default: False
 
     Methods
     -------
@@ -61,7 +58,7 @@ class cupyLorenzMie(LorenzMie):
 
     def __init__(self,
                  *args: Any,
-                 double_precision: bool = True,
+                 double_precision: bool = False,
                  **kwargs: Any) -> None:
         self.double_precision = double_precision
         super().__init__(*args, **kwargs)
@@ -71,31 +68,25 @@ class cupyLorenzMie(LorenzMie):
     def double_precision(self) -> bool:
         '''Whether the GPU calculation is in double precision.
 
-        Setting it to True falls back to single precision, with a warning,
-        if the GPU is not capable of double precision.  Single precision is
-        faster on a consumer GPU, whose double-precision rate is low (ten
-        times on a TITAN RTX), with an error of a hologram of about 6e-6
-        (3e-3 at worst, for a large sphere near the focal plane).
-        Default: True.
+        Single precision is faster on a consumer GPU, whose
+        double-precision rate is low (ten times on a TITAN RTX), with an
+        error of a hologram of about 6e-6 (3e-3 at worst, for a large
+        sphere near the focal plane).  Setting it reallocates the buffers.
+        Default: False.
         '''
         return self._double_precision
 
     @double_precision.setter
     def double_precision(self, double_precision: bool) -> None:
         if double_precision:
-            try:
-                self.lorenzmie = self.culorenzmie()
-                self.dtype = cp.float64
-                self.ctype = cp.complex128
-            except cp.cuda.runtime.CUDARuntimeError:
-                logger.warning('GPU not capable of double precision. '
-                               'Falling back to single precision.')
-                double_precision = False
-        if not double_precision:
+            self.lorenzmie = self.culorenzmie()
+            self.dtype = cp.float64
+            self.ctype = cp.complex128
+        else:
             self.lorenzmie = self.culorenzmief()
             self.dtype = cp.float32
             self.ctype = cp.complex64
-        self._double_precision = double_precision
+        self._double_precision = bool(double_precision)
         if self._ready:     # the buffers have the other precision
             self._allocate()
 
@@ -128,6 +119,9 @@ class cupyLorenzMie(LorenzMie):
         bohren : bool
             If True, use Bohren's convention for the field.
             Default: True
+        device : bool
+            If True, return the hologram on the GPU.
+            Default: False
         '''
         field = self.field(cartesian=cartesian, bohren=bohren, device=True)
         field[0, :] += 1.
@@ -138,7 +132,22 @@ class cupyLorenzMie(LorenzMie):
               cartesian: bool = True,
               bohren: bool = True,
               device: bool = False) -> cp.ndarray:
-        '''Returns the field scattered by a particle'''
+        '''Returns the field scattered by a particle
+
+        Keywords
+        --------
+        cartesian : bool
+            If True, compute the field in cartesian coordinates.
+            Default: True
+        bohren : bool
+            If True, use Bohren's convention for the field.
+            Default: True
+        device : bool
+            If True, return the field on the GPU, as the buffer that the
+            next call overwrites (copy it to keep it).  Otherwise return a
+            NumPy array.
+            Default: False
+        '''
         k = self.dtype(self.instrument.wavenumber())
         n_m = self.instrument.n_m
         wavelength = self.instrument.wavelength
@@ -364,4 +373,5 @@ void lorenzmie(const float * __restrict__ x,
 
 
 if __name__ == '__main__':
+    cupyLorenzMie.example(double_precision=False)
     cupyLorenzMie.example(double_precision=True)

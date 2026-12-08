@@ -24,11 +24,19 @@ class TestCupyLorenzMie(unittest.TestCase):
         self.assertIn('cupy', self.method.method)
         self.assertEqual(self.nmethod.method, 'numpy')
 
+    def test_single_precision_is_the_default(self):
+        self.assertFalse(self.method.double_precision)
+        self.assertEqual(self.method.dtype, cupy.float32)
+        self.assertEqual(self.method.ctype, cupy.complex64)
+
     def test_doubleprecision(self):
         self.method.double_precision = False
         self.assertFalse(self.method.double_precision)
+        self.assertEqual(self.method.dtype, cupy.float32)
         self.method.double_precision = True
         self.assertTrue(self.method.double_precision)
+        self.assertEqual(self.method.dtype, cupy.float64)
+        self.assertEqual(self.method.ctype, cupy.complex128)
 
     def test_field_nocoordinates(self):
         self.method.coordinates = None
@@ -56,6 +64,7 @@ class TestCupyLorenzMie(unittest.TestCase):
 
     def test_compare_methods(self):
         '''CUDA and numpy pipelines must produce identical holograms.'''
+        self.method.double_precision = True
         shape = [128, 128]
         c = LMObject.meshgrid(shape)
         self.method.coordinates = c
@@ -95,21 +104,24 @@ class TestCupyLorenzMie(unittest.TestCase):
         in single precision (the flags once reached the kernel in the
         wrong order, which only a test of a mixed pair of them can see).'''
         c = LMObject.meshgrid([64, 64])
-        for model in (self.method, self.nmethod):
-            model.particle.r_p = [30., 34., 150.]
-            model.particle.a_p = 1.
-            model.coordinates = c
-        for double, atol in ((True, 1e-10), (False, 1e-4)):
-            self.method.double_precision = double
-            for kwargs in (dict(), dict(cartesian=False),
-                           dict(bohren=False),
-                           dict(cartesian=False, bohren=False)):
-                with self.subTest(double_precision=double, **kwargs):
-                    np.testing.assert_allclose(
-                        self.method.field(**kwargs),
-                        self.nmethod.field(**kwargs),
-                        rtol=0.,
-                        atol=atol)
+        for z_p in (150., -150.):   # above and below the focal plane
+            for model in (self.method, self.nmethod):
+                model.particle.r_p = [30., 34., z_p]
+                model.particle.a_p = 1.
+                model.coordinates = c
+            for double, atol in ((True, 1e-10), (False, 1e-4)):
+                self.method.double_precision = double
+                for kwargs in (dict(), dict(cartesian=False),
+                               dict(bohren=False),
+                               dict(cartesian=False, bohren=False)):
+                    with self.subTest(z_p=z_p,
+                                      double_precision=double,
+                                      **kwargs):
+                        np.testing.assert_allclose(
+                            self.method.field(**kwargs),
+                            self.nmethod.field(**kwargs),
+                            rtol=0.,
+                            atol=atol)
 
     def test_compare_methods_aberrated(self):
         '''Aberrated CUDA and numpy pipelines must agree.'''
@@ -118,6 +130,7 @@ class TestCupyLorenzMie(unittest.TestCase):
 
         c = LMObject.meshgrid([128, 128])
         method = Aberrated(cupyLorenzMie)(coordinates=c)
+        method.double_precision = True
         nmethod = Aberrated(numpyLorenzMie)(coordinates=c)
 
         p = method.particle

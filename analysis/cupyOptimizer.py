@@ -27,7 +27,9 @@ class cupyOptimizer(Optimizer):
     Parameters
     ----------
     double_precision : bool, optional
-        If True (default), use double-precision arithmetic on the GPU.
+        If True, use double-precision arithmetic on the GPU.
+        Default: False (single precision, about ten times faster on a
+        consumer GPU).
     *args, **kwargs
         Passed to :class:`~pylorenzmie.analysis.Optimizer.Optimizer`.
 
@@ -41,7 +43,7 @@ class cupyOptimizer(Optimizer):
     method: str = 'cupy'
 
     def __init__(self, *args: Any,
-                 double_precision: bool = True,
+                 double_precision: bool = False,
                  **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.model.double_precision = double_precision
@@ -70,6 +72,6 @@ class cupyOptimizer(Optimizer):
 
 if __name__ == '__main__':  # pragma: no cover
     print('SINGLE PRECISION')
-    cupyOptimizer.example(double_precision=False)
-    print('\nDOUBLE PRECISION')
     cupyOptimizer.example()
+    print('\nDOUBLE PRECISION')
+    cupyOptimizer.example(double_precision=True)
