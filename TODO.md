@@ -202,6 +202,37 @@
 
 ## optimizer
 
+- [ ] **Fits of large spheres end in a local minimum** (measured 2026-12-08,
+      scripts in `devel/fit-failures/`).  Simulated holograms of 201 x 201
+      pixels (noise 0.02, `z_p` 150 to 600 pixels, n_p 1.59, 0.447 um, 0.048
+      um/pixel), Numba calculator, `Optimizer` with the default `lm`.  A fit
+      fails when it ends more than 5 uncertainties from the true values; the
+      failures have a reduced chi-squared of 2 to 8 where the true values give
+      1.0, so they are local minima, not early stops.  The solver, the
+      Jacobian and the conditioning are not the cause (the normalized
+      Jacobian has a condition number of 3 to 5, and a device
+      Levenberg-Marquardt and scipy end in the same minima).
+      * From starting values that are 0.2% to 2% off in `z_p`, `a_p` and
+        `n_p`: radii of 0.5 and 1 um always fit; 2 um fits 12 of 12 at 0.5%
+        and 6 of 12 at 2%; 3 um fits 6 of 12 at 0.2% and 0 of 12 at 1%.
+      * The cost along `a_p` of a 3 um sphere has local minima at -0.46% and
+        +0.38% of the radius with chi-squared about 10, and the basin of the
+        true minimum is about 0.3% (10 nm) wide; a 2 um sphere has none
+        within 6% on that line but fails at 1% in the plane of `a_p` and
+        `n_p`.  At 0.2% a fit fails when the offsets of `a_p` and `n_p` have
+        the same sign (across the valley of constant `a_p (n_p - n_m)`)
+        and succeeds when they differ; `z_p` does not matter.
+      * From the estimators (8 holograms per radius): `Estimator` gives
+        8/8, 3/8, 0/8 and 0/8 good fits for 0.5, 1, 2 and 3 um;
+        `RadialEstimator` 6/8, 6/8, 3/8 and 0/8.  `Estimator` cannot
+        estimate `n_p` (5.7% off here), and its radius is 14% to 56% off.
+      * Not yet understood: why `RadialEstimator` fails for 2 of 8 holograms
+        of 0.5 and 1 um spheres, whose starting values are within 1%.  Open
+        questions: a start from a coarse grid in `a_p` and `n_p`, a fit that
+        begins with a smoothed or low-pass-filtered image, `DEEstimator` on
+        the whole image for large spheres, and a warning when the reduced
+        chi-squared of a fit is far above 1.
+
 - [ ] Backend-native Optimizer: implement an `Optimizer` subclass that works
       natively with CuPy (and Torch, and any future backend) so that residuals
       and Jacobians never leave the GPU. Enable `cupyLorenzMie` to return CuPy

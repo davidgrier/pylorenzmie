@@ -115,6 +115,22 @@ bounds:
 See :class:`~pylorenzmie.analysis.Optimizer.Optimizer` for all of the
 settings.
 
+Starting values and large spheres
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A fit improves the starting values; it does not search.  The hologram of a
+sphere of a few micrometers has ripples in its dependence on the radius and
+the index, and a fit that starts in the wrong ripple ends in a local minimum,
+with a reduced chi-squared (``redchi``) well above 1.  On simulated holograms
+of 201 by 201 pixels with 2% noise, starting values that were 2% off led to
+the right fit every time for a radius of 1 um or less, in half of the fits
+for 2 um, and almost never for 3 um, whose basin of attraction is about 0.3%
+of the radius wide.  The estimators of ``pylorenzmie.analysis`` do not always
+start close enough either: ``Estimator`` started none of the fits of 2 and
+3 um spheres in the basin, and ``RadialEstimator`` 3 of 8 and none.  Check
+``redchi`` of a fit of a large sphere, and do not trust its uncertainties
+when ``redchi`` is far above 1.
+
 Analyzing a full frame
 ----------------------
 
