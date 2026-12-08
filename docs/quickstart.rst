@@ -223,8 +223,14 @@ On a TITAN RTX (Intel i7-6700K, 8 threads; torch 2.15, Triton 3.9, CuPy
 image takes the same time with CuPy, Torch and Numba at 4,000 pixels
 (20 to 30 ms), and is faster on the GPU as the image grows: CuPy takes 84
 ms at 90,000 pixels (Numba 350 ms) and 0.94 s at a megapixel (Numba 3.6
-s).  Torch takes 165 ms and 1.1 s.  The holograms of both agree with
-the double-precision ones to 2e-6 or better.  JAX is slower than Numba.
+s).  Torch takes 165 ms and 1.1 s.  CuPy in double precision
+(``double_precision=True``) computes a hologram of a megapixel in 15 ms,
+nine times longer than in single precision (1.6 ms), but a fit takes only
+1.2 to 1.7 times longer (145 ms at 90,000 pixels, 1.1 s at a megapixel),
+and it is still 3 times faster than Numba at a megapixel.  The
+single-precision holograms of CuPy and Torch agree with the double-precision
+ones to 2e-6 or better (NumPy, Numba and JAX work in double precision).
+JAX is slower than Numba.
 To use one, set the environment variable ``PYLORENZMIE_BACKEND`` to
 ``numpy``, ``numba``, ``torch``, ``jax`` or ``cupy`` (an unavailable choice
 raises ``ImportError``), or import the class from its module, for example
