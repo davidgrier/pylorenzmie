@@ -137,6 +137,26 @@ uncertainties, and takes neither bounds nor the other settings of scipy:
    optimizer.settings['method'] = 'device'
    result = optimizer.optimize(Hologram(data))
 
+The same method is in
+:class:`~pylorenzmie.analysis.torchOptimizer.torchOptimizer`, for the
+:class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie` calculator on CUDA
+(and, untested, Intel and Apple GPUs).  Import it from its module, because
+``pylorenzmie.analysis`` does not load torch.  On a TITAN RTX it is 4 to 6
+times faster than the same optimizer with the solver of scipy for 40,000 pixels
+or more (9 times for the robust loss), 7 to 23 times faster than Numba (11 to
+23 for the robust loss), and no faster for 10,000 pixels or fewer.  Its
+uncertainties come from a Jacobian in single precision, and agree with those of
+the double-precision fit to 0.1% in the tests:
+
+.. code-block:: python
+
+   from pylorenzmie.analysis.torchOptimizer import torchOptimizer
+   from pylorenzmie.theory.torchLorenzMie import torchLorenzMie
+
+   model = torchLorenzMie()
+   optimizer = torchOptimizer(model=model)
+   optimizer.settings['method'] = 'device'
+
 See :class:`~pylorenzmie.analysis.Optimizer.Optimizer` for all of the
 settings.
 

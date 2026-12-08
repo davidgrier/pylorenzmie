@@ -222,6 +222,18 @@ class TestCupyOptimizer(unittest.TestCase):
             self.assertTrue(model.double_precision)
         self.assertTrue(model.double_precision)
 
+    def test_a_backend_gives_what_the_device_optimizer_needs(self):
+        from pylorenzmie.analysis.DeviceOptimizer import DeviceOptimizer
+        optimizer = DeviceOptimizer(model=StandIn())
+        for hook in (lambda: optimizer.ops,
+                     lambda: optimizer._to_device(np.ones(3)),
+                     lambda: optimizer._hologram(),
+                     lambda: optimizer._full((3,), 0.),
+                     lambda: optimizer._all_finite(np.ones(3))):
+            with self.assertRaises(NotImplementedError):
+                hook()
+        self.assertIsNone(optimizer._refine())
+
     def test_single_precision_is_the_default(self):
         optimizer = self.cupyOptimizer(model=StandIn())
         self.assertFalse(optimizer.model.double_precision)

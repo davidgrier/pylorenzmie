@@ -344,12 +344,16 @@ attribute must be compatible with the model's `method`. Properties `fixed` and
 optimized. Returns a `pandas.Series` with fitted values, uncertainties, and
 reduced χ².  A subclass puts another solver in `Optimizer._solve` (which
 returns an `OptimizeResult`) and, if it does not keep the Jacobian, overrides
-`_covariance`.  `cupyOptimizer` does so for `settings['method'] = 'device'`:
+`_covariance`.  `DeviceOptimizer` does so for `settings['method'] = 'device'`:
 `analysis.devicelm.device_least_squares` runs the fit on the GPU (least
-squares or the Cauchy loss, no bounds; the same uncertainties, from a Jacobian
-in double precision), 2 to 3 times faster than scipy for 40,000 pixels or
-more and no faster for 10,000 or fewer.  It is opt-in, and `Feature` makes an
-`Optimizer` of its own, so only a direct use of `cupyOptimizer` reaches it.
+squares or the Cauchy loss, no bounds; the same uncertainties), 2 to 6 times
+faster than scipy for 40,000 pixels or more and no faster for 10,000 or fewer.
+Its subclasses `cupyOptimizer` (Jacobian recomputed in double precision for the
+covariance) and `torchOptimizer` (no double precision; import it from its
+module, because torch is slow to import) give the library: `devicelm.ArrayOps`
+holds the few operations that the solver needs.  It is opt-in, and `Feature`
+makes an `Optimizer` of its own, so only a direct use of the GPU optimizers
+reaches it.
 
 **`Feature`** — bundles a data array, coordinates, `Mask`, `LorenzMie` model,
 `Estimator`, and `Optimizer` for a single particle. Call `estimate()` then

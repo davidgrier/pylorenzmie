@@ -9,10 +9,13 @@ import unittest
 import numpy as np
 from scipy.optimize import least_squares
 
-from pylorenzmie.analysis.devicelm import device_least_squares, matched_scale
+from pylorenzmie.analysis.devicelm import (ArrayOps, NumpyOps,
+                                           device_least_squares,
+                                           matched_scale)
 
 START = np.array([1.5, 0.8, 0.2])
 STEPS = np.array([1e-6, 1e-6, 1e-6])
+OPS = NumpyOps(np)
 TIGHT = dict(xtol=1e-12, ftol=1e-12, gtol=1e-12)
 
 
@@ -43,8 +46,7 @@ def solve(problem, **kwargs):
     return device_least_squares(problem.fun,
                                 kwargs.pop('start', START),
                                 STEPS,
-                                xp=np,
-                                to_host=np.asarray,
+                                ops=OPS,
                                 **kwargs)
 
 
@@ -138,8 +140,7 @@ class TestDeviceLeastSquares(unittest.TestCase):
         fit = device_least_squares(guarded,
                                    np.array([1.5, 0.9, 0.2]),
                                    STEPS,
-                                   xp=np,
-                                   to_host=np.asarray)
+                                   ops=OPS)
         self.assertTrue(np.isfinite(fit.cost))
         np.testing.assert_allclose(fit.x, solve(problem).x, rtol=1e-4)
 
@@ -158,8 +159,7 @@ class TestTheStepsOfTheFit(unittest.TestCase):
         fit = device_least_squares(rosenbrock,
                                    start,
                                    np.array([1e-7, 1e-7]),
-                                   xp=np,
-                                   to_host=np.asarray,
+                                   ops=OPS,
                                    **TIGHT)
         reference = least_squares(rosenbrock, start, method='lm', **TIGHT)
         self.assertTrue(fit.success)
@@ -183,8 +183,7 @@ class TestTheStepsOfTheFit(unittest.TestCase):
         fit = device_least_squares(broken,
                                    START,
                                    STEPS,
-                                   xp=np,
-                                   to_host=np.asarray)
+                                   ops=OPS)
         self.assertEqual(fit.status, -1)
         self.assertFalse(fit.success)
 
@@ -199,8 +198,7 @@ class TestTheStepsOfTheFit(unittest.TestCase):
         fit = device_least_squares(only_the_first_jacobian,
                                    START,
                                    STEPS,
-                                   xp=np,
-                                   to_host=np.asarray,
+                                   ops=OPS,
                                    xtol=0.)
         self.assertEqual(fit.status, 2)
         np.testing.assert_allclose(fit.x, START)
@@ -213,15 +211,42 @@ class TestTheStepsOfTheFit(unittest.TestCase):
         self.assertIn(fit.status, (1, 2))
 
 
+class TestTheOperations(unittest.TestCase):
+
+    def test_a_library_gives_the_operations(self):
+        ops = ArrayOps()
+        for name in ('wide', 'sum', 'log1p', 'sqrt', 'abs', 'median',
+                     'to_host'):
+            with self.subTest(name):
+                with self.assertRaises(NotImplementedError):
+                    getattr(ops, name)(np.ones(3))
+        with self.assertRaises(NotImplementedError):
+            ops.stack([np.ones(3)])
+        with self.assertRaises(NotImplementedError):
+            ops.maximum(np.ones(3), 0.)
+
+    def test_numpy_gives_them(self):
+        ops = NumpyOps()
+        a = np.array([1., -4., 9.])
+        np.testing.assert_allclose(ops.sqrt(ops.abs(a)), [1., 2., 3.])
+        self.assertEqual(ops.sum(a), 6.)
+        self.assertEqual(ops.median(a), 1.)
+        np.testing.assert_allclose(ops.maximum(a, 0.), [1., 0., 9.])
+        np.testing.assert_allclose(ops.log1p(np.zeros(2)), [0., 0.])
+        self.assertEqual(ops.stack([a, a]).shape, (3, 2))
+        self.assertEqual(ops.wide(a.astype(np.float32)).dtype, np.float64)
+        self.assertEqual(ops.to_host(a.astype(np.float32)).dtype, np.float64)
+
+
 class TestMatchedScale(unittest.TestCase):
 
     def test_the_scale_follows_the_spread(self):
         residuals = np.random.default_rng(1).normal(0., 3., 100000)
-        scale = matched_scale(residuals, np, 1.5, 0.01)
+        scale = matched_scale(residuals, OPS, 1.5, 0.01)
         self.assertAlmostEqual(scale, 4.5, delta=0.1)
 
     def test_data_without_noise_have_the_smallest_spread(self):
-        self.assertAlmostEqual(matched_scale(np.zeros(10), np, 1.5, 0.01),
+        self.assertAlmostEqual(matched_scale(np.zeros(10), OPS, 1.5, 0.01),
                                0.015)
 
 

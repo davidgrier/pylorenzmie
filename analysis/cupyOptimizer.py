@@ -14,31 +14,24 @@ from typing import Any
 import cupy as cp
 import numpy as np
 from numpy.typing import NDArray
-import pandas as pd
-from scipy.optimize import OptimizeResult
 
-from pylorenzmie.analysis import Optimizer
-from pylorenzmie.analysis.devicelm import device_least_squares, matched_scale
-from pylorenzmie.analysis.Hologram import Hologram
-from pylorenzmie.analysis.Optimizer import (MATCHED_SCALE, MINIMUM_SPREAD,
-                                            PENALTY)
-from pylorenzmie.lib.lmtypes import Image, Settings
-from pylorenzmie.theory.Sphere import ModelDomainError
+from pylorenzmie.analysis.devicelm import ArrayOps, NumpyOps
+from pylorenzmie.analysis.DeviceOptimizer import DeviceOptimizer
+from pylorenzmie.lib.lmtypes import Image
 
-DEVICE_SETTINGS = ('method', 'loss', 'f_scale', 'ftol', 'xtol', 'gtol',
-                   'max_nfev', 'diff_step', 'x_scale', 'jac')
-'''The settings that the method ``'device'`` takes.'''
+OPS = NumpyOps(cp)
 
 
-class cupyOptimizer(Optimizer):
+class cupyOptimizer(DeviceOptimizer):
     '''GPU-accelerated optimizer using CuPy.
 
-    Subclass of :class:`~pylorenzmie.analysis.Optimizer.Optimizer` that keeps
-    hologram computation and residual evaluation on the GPU.  The pixels are
-    copied to the GPU when a fit starts, and only the residual vector comes
-    back to the CPU for the solver.
+    Subclass of :class:`~pylorenzmie.analysis.DeviceOptimizer.DeviceOptimizer`
+    that keeps hologram computation and residual evaluation on the GPU.  The
+    pixels are copied to the GPU when a fit starts, and only the residual
+    vector comes back to the CPU for the solver.
 
-    Inherits from :class:`~pylorenzmie.analysis.Optimizer`.
+    Inherits from
+    :class:`~pylorenzmie.analysis.DeviceOptimizer.DeviceOptimizer`.
 
     The solver is that of scipy, by default: only the residual is computed
     on the GPU, and each residual vector is copied to the processor.  With
@@ -79,68 +72,23 @@ class cupyOptimizer(Optimizer):
         self.model.double_precision = double_precision
 
     @property
-    def data(self) -> Image | None:
-        '''Pixels being fitted; setting them copies them to the GPU.'''
-        return self._data
+    def ops(self) -> ArrayOps:
+        return OPS
 
-    @data.setter
-    def data(self, data: Image | None) -> None:
-        if data is None:
-            self._data = self.devicedata = None
-        else:
-            self._load(data)
+    def _to_device(self, pixels: Image) -> cp.ndarray:
+        return cp.asarray(pixels, dtype=self.model.dtype)
 
-    def _load(self, pixels: Image) -> None:
-        super()._load(pixels)
-        self.devicedata = cp.asarray(pixels, dtype=self.model.dtype)
+    def _hologram(self) -> cp.ndarray:
+        return self.model.hologram(device=True)
 
-    def _difference(self) -> Image:
-        noise = self.model.instrument.noise
-        hologram = self.model.hologram(device=True)
-        return ((hologram - self.devicedata) / noise).get()
+    def _full(self, shape: tuple[int, ...], value: float) -> cp.ndarray:
+        return cp.full(shape, value, dtype=self.model.dtype)
 
-    def optimize(self, hologram: Hologram) -> pd.Series:
-        if self.settings.get('method') == 'device':
-            self._check_device()
-        return super().optimize(hologram)
+    def _all_finite(self, array: cp.ndarray) -> bool:
+        return bool(cp.isfinite(array).all())
 
-    def _check_device(self) -> None:
-        '''Raise a ValueError for what the method 'device' does not do.'''
-        settings = self.settings
-        for name in settings:
-            if name not in DEVICE_SETTINGS:
-                raise ValueError(f"the method 'device' does not take the "
-                                 f'setting {name!r}')
-        if settings.get('loss', 'linear') not in ('linear', 'cauchy'):
-            raise ValueError("the method 'device' does least squares or "
-                             "the 'cauchy' loss, not "
-                             f"{settings['loss']!r}")
-        for name, usual in (('x_scale', 'jac'), ('jac', '2-point')):
-            if settings.get(name, usual) != usual:
-                raise ValueError(f"the method 'device' needs {name} = "
-                                 f'{usual!r}, not {settings[name]!r}')
-        if self._bounds:
-            raise ValueError("the method 'device' does not take bounds: "
-                             "use 'trf'")
-
-    def _device_residuals(self,
-                          values: NDArray[np.floating]) -> cp.ndarray:
-        '''The residuals of the model at the values, left on the GPU.'''
-        self.model.properties = dict(zip(self.variables, values, strict=True))
-        try:
-            hologram = self.model.hologram(device=True)
-            residuals = ((hologram - self.devicedata)
-                         / self.model.instrument.noise)
-        except ModelDomainError:
-            if not self._started:
-                raise
-            return cp.full(self.devicedata.shape,
-                           PENALTY,
-                           dtype=self.model.dtype)
-        if not self._started and not bool(cp.isfinite(residuals).all()):
-            raise self._not_finite(values)
-        self._started = True
-        return residuals
+    def _refine(self) -> Any:
+        return None if self.model.double_precision else self._exact
 
     @contextmanager
     def _double_precision(self) -> Iterator[None]:
@@ -174,52 +122,6 @@ class cupyOptimizer(Optimizer):
                 moved[index] += step
                 columns.append((residuals(moved) - r) / step)
         return r, cp.stack(columns, axis=1)
-
-    def _solve(self,
-               p0: NDArray[np.floating],
-               settings: Settings) -> OptimizeResult:
-        if settings.get('method') != 'device':
-            return super()._solve(p0, settings)
-        loss = settings.get('loss', 'linear')
-        f_scale = settings.get('f_scale', 1.)
-        keywords: dict[str, Any] = dict(
-            steps=self._steps(p0),
-            xp=cp,
-            to_host=cp.asnumpy,
-            ftol=settings.get('ftol', 1e-7),
-            xtol=settings.get('xtol', 1e-8),
-            gtol=settings.get('gtol', 1e-6),
-            max_nfev=settings.get('max_nfev'),
-            refine=None if self.model.double_precision else self._exact)
-        self._started = False
-        x = p0
-        scale = float(f_scale) if loss == 'cauchy' and f_scale != 'auto' \
-            else None
-        if loss == 'cauchy' and f_scale == 'auto':
-            # least squares first, to match the scale to its residuals
-            first = device_least_squares(self._device_residuals,
-                                         p0,
-                                         **dict(keywords, refine=None))
-            x = first.x
-            scale = matched_scale(self._device_residuals(x),
-                                  cp,
-                                  MATCHED_SCALE,
-                                  MINIMUM_SPREAD)
-        fit = device_least_squares(self._device_residuals,
-                                   x,
-                                   scale=scale,
-                                   **keywords)
-        if loss == 'cauchy' and f_scale == 'auto':
-            fit.unit_loss = 'cauchy'                # see _statistics
-        return fit
-
-    def _covariance(self, res: OptimizeResult) -> NDArray[np.floating]:
-        if res.get('normal') is None:
-            return super()._covariance(res)
-        values, vectors = np.linalg.eigh(res.normal)
-        threshold = (np.finfo(float).eps * self._pixels.size)**2 * values[-1]
-        keep = values > threshold
-        return (vectors[:, keep] / values[keep]) @ vectors[:, keep].T
 
 
 if __name__ == '__main__':  # pragma: no cover

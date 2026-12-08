@@ -91,10 +91,22 @@ Optimizer
 .. automodule:: pylorenzmie.analysis.Optimizer
    :members:
 
+DeviceOptimizer
+---------------
+
+.. automodule:: pylorenzmie.analysis.DeviceOptimizer
+   :members:
+
 cupyOptimizer
 -------------
 
 .. automodule:: pylorenzmie.analysis.cupyOptimizer
+   :members:
+
+torchOptimizer
+--------------
+
+.. automodule:: pylorenzmie.analysis.torchOptimizer
    :members:
 
 Feature

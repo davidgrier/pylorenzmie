@@ -16,7 +16,8 @@ estimate, optimize.
   squares of scipy, Levenberg-Marquardt by default, or with `broyden.py`,
   which updates the Jacobian instead of recomputing it.  `devicelm.py` is a
   least-squares solver for a model that is computed on a GPU, which
-  `cupyOptimizer` uses with the method `'device'`.
+  `cupyOptimizer` and `torchOptimizer` (both subclasses of
+  `DeviceOptimizer.py`) use with the method `'device'`.
 - `Feature.py` bundles one particle, `Frame.py` a whole image, and
   `Trajectory.py` links frames in time.  `pair_grouping.py` groups
   features that overlap, when a `Frame` is asked for pairs.

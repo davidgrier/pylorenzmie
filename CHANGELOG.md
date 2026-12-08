@@ -23,6 +23,22 @@ All notable changes to pylorenzmie are recorded here. The format follows
   is the method that a subclass overrides to put another solver in, and
   `Optimizer._covariance` gives the covariance of the parameters, for a solver
   that does not keep the Jacobian.
+* `torchOptimizer` (`pylorenzmie.analysis.torchOptimizer`, imported from its
+  module, because `pylorenzmie.analysis` does not load torch) fits with
+  `torchLorenzMie` on a GPU, and with `settings['method'] = 'device'` the whole
+  fit runs there, as for `cupyOptimizer`.  On a TITAN RTX it is 4.6 to 6.1
+  times faster than the scipy solver with the same calculator for 40,000 pixels
+  or more, 6.6 to 23 times faster than Numba, and no faster for 10,000 pixels
+  or fewer.  The uncertainties come from a Jacobian in single precision, and
+  agree with those of a fit in double precision to 0.1%.  Tested on CUDA only:
+  the sums are in single precision on Apple and Intel GPUs (`sum_dtype`), which
+  have not run it.
+* `DeviceOptimizer` (`pylorenzmie.analysis.DeviceOptimizer`), the part of
+  `cupyOptimizer` that does not depend on CuPy, which it and `torchOptimizer`
+  subclass.  `devicelm.device_least_squares` takes an `ArrayOps` (`NumpyOps`
+  for NumPy and CuPy) in place of `xp` and `to_host`.
+* `torchLorenzMie.hologram(device=True)` returns the hologram on the device in
+  single precision, without copying it to the host.
 * `cupyLorenzMie.diff_steps`: the finite-difference steps that single
   precision resolves (those of `torchLorenzMie`), none in double precision.
   `cupyOptimizer` with the solver of scipy now differences with them.

@@ -8,10 +8,11 @@ of pixels (the residuals, their differences, the products with the Jacobian)
 on the device, and moves only the normal equations, a matrix of the size of
 the number of parameters, to the processor.
 
-The arrays belong to a library that follows the interface of NumPy, given as
-``xp`` (``cupy``, for example), with ``to_host`` to copy an array to a NumPy
-array.  With NumPy itself the algorithm runs on the processor, which is how
-the tests check it against scipy.
+The arrays belong to a library, which an object of the class :class:`ArrayOps`
+gives the few operations that the solver needs: :class:`NumpyOps` for NumPy
+and the libraries that follow its interface (CuPy), and the one of
+:mod:`~pylorenzmie.analysis.torchOptimizer` for PyTorch.  With NumPy itself the
+algorithm runs on the processor, which is how the tests check it against scipy.
 
 The step is that of Levenberg-Marquardt with the damping of Nielsen and the
 scaling of Marquardt (the diagonal of the normal matrix), which is what
@@ -63,8 +64,95 @@ _EPS = np.finfo(float).eps
 _MAX_DAMPING = 1e16
 
 
+class ArrayOps:
+    '''The operations of an array library that the solver needs.
+
+    A subclass gives them for a library (see :class:`NumpyOps`).  The arrays
+    must also support ``*``, ``@``, ``.T``, ``[:, None]`` and ``float()``
+    of a one-element result, as NumPy, CuPy and PyTorch do.
+    '''
+
+    def wide(self, a: Array) -> Array:
+        '''The array in the precision of the sums and the normal matrix.'''
+        raise NotImplementedError
+
+    def stack(self, columns: list[Array]) -> Array:
+        '''The columns side by side, an array of shape (npixels, ncolumns).'''
+        raise NotImplementedError
+
+    def sum(self, a: Array) -> float:
+        '''The sum of the elements.'''
+        raise NotImplementedError
+
+    def log1p(self, a: Array) -> Array:
+        '''The logarithm of one plus each element.'''
+        raise NotImplementedError
+
+    def sqrt(self, a: Array) -> Array:
+        '''The square root of each element.'''
+        raise NotImplementedError
+
+    def abs(self, a: Array) -> Array:
+        '''The magnitude of each element.'''
+        raise NotImplementedError
+
+    def maximum(self, a: Array, smallest: float) -> Array:
+        '''Each element, but at least ``smallest``.'''
+        raise NotImplementedError
+
+    def median(self, a: Array) -> float:
+        '''The median of the elements.'''
+        raise NotImplementedError
+
+    def to_host(self, a: Array) -> NDArray[np.floating]:
+        '''A NumPy array of double precision with the elements.'''
+        raise NotImplementedError
+
+
+class NumpyOps(ArrayOps):
+    '''The operations for a library with the interface of NumPy.
+
+    Parameters
+    ----------
+    xp : module, optional
+        The library: ``numpy`` (default) or ``cupy``.
+    '''
+
+    def __init__(self, xp: ModuleType = np) -> None:
+        self.xp = xp
+        asnumpy = getattr(xp, 'asnumpy', None)
+        self._to_host = np.asarray if asnumpy is None else asnumpy
+
+    def wide(self, a: Array) -> Array:
+        return a.astype(self.xp.float64)
+
+    def stack(self, columns: list[Array]) -> Array:
+        return self.xp.stack(columns, axis=1)
+
+    def sum(self, a: Array) -> float:
+        return float(self.xp.sum(a))
+
+    def log1p(self, a: Array) -> Array:
+        return self.xp.log1p(a)
+
+    def sqrt(self, a: Array) -> Array:
+        return self.xp.sqrt(a)
+
+    def abs(self, a: Array) -> Array:
+        return self.xp.abs(a)
+
+    def maximum(self, a: Array, smallest: float) -> Array:
+        return self.xp.maximum(a, smallest)
+
+    def median(self, a: Array) -> float:
+        return float(self.xp.median(a))
+
+    def to_host(self, a: Array) -> NDArray[np.floating]:
+        return np.array(self._to_host(a), dtype=float)
+
+
 def matched_scale(residuals: Array,
-                  xp: ModuleType,
+                  ops: ArrayOps,
                   factor: float,
                   smallest: float) -> float:
     '''Scale of a robust loss that matches a set of residuals.
@@ -73,8 +161,8 @@ def matched_scale(residuals: Array,
     ----------
     residuals : array
         Residuals of a least-squares fit, in units of the noise.
-    xp : module
-        Library of the array.
+    ops : ArrayOps
+        Operations of the library of the array.
     factor : float
         Multiple of the spread of the residuals.
     smallest : float
@@ -88,29 +176,29 @@ def matched_scale(residuals: Array,
         magnitudes of the residuals (1.4826 times it, as for Gaussian
         noise).
     '''
-    spread = 1.4826 * float(xp.median(xp.abs(residuals)))
+    spread = 1.4826 * ops.median(ops.abs(residuals))
     return factor * max(spread, smallest)
 
 
-def _cost(residuals: Array, xp: ModuleType, scale: float | None) -> float:
-    '''Half the sum of the loss of each residual, in double precision.'''
-    r = residuals.astype(xp.float64)
+def _cost(residuals: Array, ops: ArrayOps, scale: float | None) -> float:
+    '''Half the sum of the loss of each residual.'''
+    r = ops.wide(residuals)
     if scale is None:
-        return 0.5 * float(xp.sum(r * r))
-    return 0.5 * scale**2 * float(xp.sum(xp.log1p((r / scale)**2)))
+        return 0.5 * ops.sum(r * r)
+    return 0.5 * scale**2 * ops.sum(ops.log1p((r / scale)**2))
 
 
 def _weights(residuals: Array,
-             xp: ModuleType,
+             ops: ArrayOps,
              scale: float | None) -> Array | None:
     '''Derivative of the Cauchy loss of each residual, or None.'''
     if scale is None:
         return None
-    return 1. / (1. + (residuals.astype(xp.float64) / scale)**2)
+    return 1. / (1. + (ops.wide(residuals) / scale)**2)
 
 
 def _covariance_weights(residuals: Array,
-                        xp: ModuleType,
+                        ops: ArrayOps,
                         scale: float | None) -> Array | None:
     '''Weights of the modified Jacobian of scipy for the Cauchy loss.
 
@@ -119,8 +207,8 @@ def _covariance_weights(residuals: Array,
     '''
     if scale is None:
         return None
-    z = (residuals.astype(xp.float64) / scale)**2
-    return xp.maximum((1. - z) / (1. + z)**2, _EPS)
+    z = (ops.wide(residuals) / scale)**2
+    return ops.maximum((1. - z) / (1. + z)**2, _EPS)
 
 
 def _normal(jacobian: Array, weights: Array | None) -> Array:
@@ -136,13 +224,11 @@ class _Fit:
     def __init__(self,
                  fun: Callable[[Vector], Array],
                  steps: Vector,
-                 xp: ModuleType,
-                 to_host: Callable[[Array], Vector],
+                 ops: ArrayOps,
                  max_nfev: int) -> None:
         self.fun = fun
         self.steps = steps
-        self.xp = xp
-        self.to_host = to_host
+        self.ops = ops
         self.max_nfev = max_nfev
         self.nfev = 0
         self.njev = 0
@@ -159,7 +245,7 @@ class _Fit:
             moved[index] += step
             columns.append((self.residuals(moved) - residuals) / step)
         self.njev += 1
-        return self.xp.stack(columns, axis=1).astype(self.xp.float64)
+        return self.ops.wide(self.ops.stack(columns))
 
     def run(self,
             x0: Vector,
@@ -168,21 +254,21 @@ class _Fit:
             xtol: float,
             gtol: float) -> tuple[Vector, Array, float, int]:
         '''Minimize from x0; returns x, residuals, cost and the status.'''
-        xp, to_host = self.xp, self.to_host
+        ops = self.ops
         x = np.array(x0, dtype=float)
         r = self.residuals(x)
-        F = _cost(r, xp, scale)
+        F = _cost(r, ops, scale)
         mu = 1e-3
         nu = 2.
         status = 0
         while self.nfev < self.max_nfev:
             J = self.jacobian(x, r)
-            w = _weights(r, xp, scale)
-            rr = r.astype(xp.float64)
-            A = to_host(_normal(J, w))
-            g = to_host(J.T @ (rr if w is None else w * rr))
-            weighted = rr if w is None else xp.sqrt(w) * rr
-            norm = float(xp.sqrt(xp.sum(weighted * weighted)))
+            w = _weights(r, ops, scale)
+            rr = ops.wide(r)
+            A = ops.to_host(_normal(J, w))
+            g = ops.to_host(J.T @ (rr if w is None else w * rr))
+            weighted = rr if w is None else ops.sqrt(w) * rr
+            norm = float(np.sqrt(ops.sum(weighted * weighted)))
             diagonal = np.diag(A).copy()
             diagonal[diagonal <= 0.] = 1.
             if not (np.isfinite(A).all() and np.isfinite(g).all()):
@@ -201,7 +287,7 @@ class _Fit:
                 predicted = 0.5 * step @ (mu * diagonal * step - g)
                 trial = x + step
                 r_new = self.residuals(trial)
-                F_new = _cost(r_new, xp, scale)
+                F_new = _cost(r_new, ops, scale)
                 if np.isfinite(F_new) and predicted > 0.:
                     gain = (F - F_new) / predicted
                     if gain > 0.:
@@ -230,8 +316,7 @@ class _Fit:
 def device_least_squares(fun: Callable[[Vector], Array],
                          x0: Vector,
                          steps: Vector,
-                         xp: ModuleType,
-                         to_host: Callable[[Array], Vector],
+                         ops: ArrayOps,
                          scale: float | None = None,
                          ftol: float = 1e-7,
                          xtol: float = 1e-8,
@@ -252,10 +337,9 @@ def device_least_squares(fun: Callable[[Vector], Array],
         Steps of the forward differences of the Jacobian, in the units of
         the parameters.  A model in single precision needs steps that
         its precision resolves.
-    xp : module
-        Library of the arrays (``numpy``, ``cupy``).
-    to_host : callable
-        Copies an array of the device to a NumPy array.
+    ops : ArrayOps
+        The operations of the library of the arrays (:class:`NumpyOps` for
+        NumPy and CuPy).
     scale : float, optional
         ``None`` (default) for least squares, otherwise the scale ``C`` of
         the Cauchy loss ``C**2 log(1 + (r / C)**2) / 2``, in units of the
@@ -298,16 +382,16 @@ def device_least_squares(fun: Callable[[Vector], Array],
     '''
     x0 = np.array(x0, dtype=float)
     nfev = 2000 if max_nfev is None else max_nfev
-    fit = _Fit(fun, np.asarray(steps, dtype=float), xp, to_host, nfev)
+    fit = _Fit(fun, np.asarray(steps, dtype=float), ops, nfev)
     x, r, F, status = fit.run(x0, scale, ftol, xtol, gtol)
     if refine is None:
         J = fit.jacobian(x, r)
     else:
         r, J = refine(x)
-        F = _cost(r, xp, scale)
-    normal = to_host(_normal(J, _covariance_weights(r, xp, scale)))
+        F = _cost(r, ops, scale)
+    normal = ops.to_host(_normal(J, _covariance_weights(r, ops, scale)))
     return OptimizeResult(x=x,
-                          fun=to_host(r).astype(float),
+                          fun=ops.to_host(r),
                           cost=F,
                           jac=None,
                           normal=normal,

@@ -359,7 +359,8 @@ class torchLorenzMie(LorenzMie):
 
     def hologram(self,
                  cartesian: bool = True,
-                 bohren: bool = True) -> Image:
+                 bohren: bool = True,
+                 device: bool = False) -> Union[Image, torch.Tensor]:
         '''Hologram of the particle at the current coordinates.
 
         Parameters
@@ -371,11 +372,18 @@ class torchLorenzMie(LorenzMie):
         bohren : bool
             If True (default), use +z along the propagation direction.
             If False, flip the orientation of z.
+        device : bool
+            If True, return the hologram on the device, in single
+            precision, without waiting for the device or copying it: a
+            fit that stays on the device needs no more.  The tensor may be
+            a buffer that the next call overwrites (on Apple GPUs), so use
+            it, or copy it, before then.  Default: False.
 
         Returns
         -------
-        hologram : numpy.ndarray, shape (npts,)
-            Computed hologram intensity at each coordinate.
+        hologram : numpy.ndarray or torch.Tensor, shape (npts,)
+            Computed hologram intensity at each coordinate: a float64
+            NumPy array, or with ``device=True`` a float32 tensor.
         '''
         # The fast path calls the kernel directly, so it must not be used
         # by a subclass that changes scattered_field() in any other way
@@ -384,11 +392,14 @@ class torchLorenzMie(LorenzMie):
         if (self._device.type == 'mps' and len(self.particle) == 1 and
                 (scattered_field is torchLorenzMie.scattered_field or
                  getattr(scattered_field, '_kernel_aberration', False))):
-            return self._hologram_metal(cartesian, bohren)
+            return self._hologram_metal(cartesian, bohren, device)
         field = self.field(cartesian=cartesian, bohren=bohren)
         intensity = (field.real**2 + field.imag**2).sum(dim=0)
+        hologram = intensity + 2.*field[0].real + 1.
+        if device:
+            return hologram
         # float64 only on the host: Apple GPUs have no double precision
-        result = (intensity + 2.*field[0].real + 1.).cpu().double().numpy()
+        result = hologram.cpu().double().numpy()
         self._release_host_tables()           # .cpu() has synchronized
         return result
 
@@ -444,18 +455,25 @@ class torchLorenzMie(LorenzMie):
             device=self._device))
         return field * phase
 
-    def _hologram_metal(self, cartesian: bool, bohren: bool) -> Image:
+    def _hologram_metal(self,
+                        cartesian: bool,
+                        bohren: bool,
+                        device: bool = False) -> Union[Image, torch.Tensor]:
         '''Hologram of a single particle, intensity formed in the kernel.
 
         Saves writing out and re-reading the complex field and the
         half-dozen small operations that sum it, which dominate the time
-        for the few thousand pixels of a masked fit.
+        for the few thousand pixels of a masked fit.  On the device, the
+        host tables of the queued copies stay alive until the next call
+        synchronizes.
         '''
         self._release_host_tables()
         self._scattered_field_metal(self.particle[0],
                                     cartesian,
                                     bohren,
                                     intensity=True)
+        if device:
+            return self._metal_intensity
         result = self._metal_intensity.cpu().double().numpy()
         self._release_host_tables()           # .cpu() has synchronized
         return result

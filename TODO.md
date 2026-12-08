@@ -240,13 +240,25 @@
       40,000 pixels or more (3 to 6 times with the Cauchy loss), and no
       faster for 10,000 or fewer; it matches scipy's fits and uncertainties
       on the 201 x 201 to 1024 x 1024 benchmark.
-- [ ] Device solver for Torch (CUDA, ROCm, Intel, Apple Metal): an adapter
-      for `device_least_squares` (`xp`, `to_host`).  Open: the Torch
-      calculator has no double precision, so the Jacobian for the
-      covariance stays in single precision (or comes from a CPU pass), and
-      Apple MPS has no float64 for the sums of the cost; `ftol` has to be
-      looser for single-precision residuals.  `torchLorenzMie.hologram` needs
-      a `device=True` that keeps the hologram on the device.
+- [x] Device solver for Torch: `torchOptimizer` (`analysis/torchOptimizer.py`)
+      with `settings['method'] = 'device'`, on `DeviceOptimizer`, with
+      `torchLorenzMie.hologram(device=True)`.  On a TITAN RTX it is 4.6 to 6.1
+      times faster than `torchOptimizer` with scipy for 40,000 pixels or more
+      (8.5 to 9.5 times with the Cauchy loss), 6.6 to 23 times faster than
+      Numba, and no faster for 10,000 or fewer.  Its uncertainties, from a
+      Jacobian in single precision, agree with the double-precision ones to
+      0.1% (1 um sphere, 40,000 to 1,000,000 pixels).
+- [ ] `torchOptimizer` on Apple (MPS), Intel (XPU) and ROCm: not run.  The
+      sums are in single precision there (`sum_dtype`); `hologram(device=True)`
+      returns the buffer of the Metal kernel, and keeps its host tables until
+      the next call synchronizes.  Run `tests/test_torchoptimizer.py` and
+      `tests/test_torchlorenzmie.py` on the hardware.
+- [ ] The Jacobian in double precision that `cupyOptimizer` computes for the
+      covariance (`_refine`) costs about a third of a fit of a megapixel (6
+      evaluations of the 10-times slower double-precision kernel), and for
+      the 1 um sphere the single-precision Jacobian of `torchOptimizer` gives
+      uncertainties that agree to 0.1%.  Test more spheres and, if it holds,
+      make the pass optional (or off) for `cupyOptimizer` too.
 - [ ] Choose the optimizer: `Feature` makes an `Optimizer`, so `Frame`,
       `Feature` and `lmtool` cannot use `cupyOptimizer`; let the model's
       `method` (or `PYLORENZMIE_BACKEND`) select it.

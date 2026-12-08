@@ -165,6 +165,7 @@ exclude = [
     "theory/jaxLorenzMie.py",
     "theory/cupyLorenzMie.py",
     "analysis/cupyOptimizer.py",
+    "analysis/torchOptimizer.py",
 ]
 pythonVersion = "3.11"
 extraPaths = [".."]
