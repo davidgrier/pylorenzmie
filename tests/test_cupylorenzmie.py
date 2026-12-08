@@ -29,6 +29,13 @@ class TestCupyLorenzMie(unittest.TestCase):
         self.assertEqual(self.method.dtype, cupy.float32)
         self.assertEqual(self.method.ctype, cupy.complex64)
 
+    def test_single_precision_declares_the_steps_that_it_resolves(self):
+        self.assertEqual(self.method.diff_steps['z_p'], 0.15)
+        self.method.double_precision = True
+        self.assertEqual(dict(self.method.diff_steps), {})
+        self.method.double_precision = False
+        self.assertEqual(self.method.diff_steps['a_p'], 1e-4)
+
     def test_doubleprecision(self):
         self.method.double_precision = False
         self.assertFalse(self.method.double_precision)

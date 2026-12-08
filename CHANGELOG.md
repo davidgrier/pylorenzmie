@@ -6,6 +6,27 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+* `cupyOptimizer` fits entirely on the GPU with
+  `optimizer.settings['method'] = 'device'`: the new
+  `analysis.devicelm.device_least_squares` keeps the residuals, the Jacobian
+  by forward differences and its products on the device, and copies only the
+  normal equations to the processor.  It does least squares and the Cauchy
+  loss (`f_scale` a number or `'auto'`), with the uncertainties of
+  `Optimizer` (the Jacobian of a fit in single precision is computed again in
+  double precision for them), and refuses bounds and the other settings of
+  scipy.  On a TITAN RTX a whole image of 40,000 pixels takes 26 ms, and a
+  megapixel 0.25 s: 2 to 3 times faster than `cupyOptimizer` with scipy (3 to
+  6 times for the Cauchy loss), and 8 to 16 times faster than `Optimizer`
+  with Numba.  It is no faster for 10,000 pixels or fewer.  `Optimizer._solve`
+  is the method that a subclass overrides to put another solver in, and
+  `Optimizer._covariance` gives the covariance of the parameters, for a solver
+  that does not keep the Jacobian.
+* `cupyLorenzMie.diff_steps`: the finite-difference steps that single
+  precision resolves (those of `TorchLorenzMie`), none in double precision.
+  `cupyOptimizer` with the solver of scipy now differences with them.
+
 ### Changed
 
 * `cupyLorenzMie` and `cupyOptimizer` compute in single precision by

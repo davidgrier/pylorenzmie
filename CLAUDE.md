@@ -270,7 +270,8 @@ model does not have raises a `ValueError` and sets nothing.
 and `lorenzmie()`:
 - `cupyLorenzMie` — CuPy (CUDA GPU), `method = 'cupy numpy'`; single
   precision by default, as accurate as the Torch kernels and about ten times
-  faster on a TITAN RTX than double precision (`double_precision=True`)
+  faster on a TITAN RTX than double precision (`double_precision=True`);
+  it declares `diff_steps` in single precision, like Torch
 - `numbaLorenzMie` — Numba JIT, CPU; pointwise kernel, multi-threaded by
   default (`parallel = True`; fall back with `parallel = False` when the
   calling code is already parallel, see its docstring)
@@ -341,7 +342,14 @@ holograms). The `method`
 attribute must be compatible with the model's `method`. Properties `fixed` and
 `variables` control which particle/instrument parameters are held constant vs.
 optimized. Returns a `pandas.Series` with fitted values, uncertainties, and
-reduced χ².
+reduced χ².  A subclass puts another solver in `Optimizer._solve` (which
+returns an `OptimizeResult`) and, if it does not keep the Jacobian, overrides
+`_covariance`.  `cupyOptimizer` does so for `settings['method'] = 'device'`:
+`analysis.devicelm.device_least_squares` runs the fit on the GPU (least
+squares or the Cauchy loss, no bounds; the same uncertainties, from a Jacobian
+in double precision), 2 to 3 times faster than scipy for 40,000 pixels or
+more and no faster for 10,000 or fewer.  It is opt-in, and `Feature` makes an
+`Optimizer` of its own, so only a direct use of `cupyOptimizer` reaches it.
 
 **`Feature`** — bundles a data array, coordinates, `Mask`, `LorenzMie` model,
 `Estimator`, and `Optimizer` for a single particle. Call `estimate()` then

@@ -233,12 +233,26 @@
         the whole image for large spheres, and a warning when the reduced
         chi-squared of a fit is far above 1.
 
-- [ ] Backend-native Optimizer: implement an `Optimizer` subclass that works
-      natively with CuPy (and Torch, and any future backend) so that residuals
-      and Jacobians never leave the GPU. Enable `cupyLorenzMie` to return CuPy
-      holograms (`device=True`) for fully on-GPU fitting. Track via the `method`
-      string convention: a `'cupy'` Optimizer would accept models whose `method`
-      contains `'cupy'`.
+- [x] Backend-native Optimizer for CuPy: `cupyOptimizer` with
+      `settings['method'] = 'device'` runs the fit on the GPU
+      (`analysis/devicelm.py`; `Optimizer._solve` is the hook).  On a TITAN
+      RTX it is 2 to 3 times faster than `cupyOptimizer` with scipy for
+      40,000 pixels or more (3 to 6 times with the Cauchy loss), and no
+      faster for 10,000 or fewer; it matches scipy's fits and uncertainties
+      on the 201 x 201 to 1024 x 1024 benchmark.
+- [ ] Device solver for Torch (CUDA, ROCm, Intel, Apple Metal): an adapter
+      for `device_least_squares` (`xp`, `to_host`).  Open: the Torch
+      calculator has no double precision, so the Jacobian for the
+      covariance stays in single precision (or comes from a CPU pass), and
+      Apple MPS has no float64 for the sums of the cost; `ftol` has to be
+      looser for single-precision residuals.  `TorchLorenzMie.hologram` needs
+      a `device=True` that keeps the hologram on the device.
+- [ ] Choose the optimizer: `Feature` makes an `Optimizer`, so `Frame`,
+      `Feature` and `lmtool` cannot use `cupyOptimizer`; let the model's
+      `method` (or `PYLORENZMIE_BACKEND`) select it.
+- [ ] Device solver: bounds (a projection or a transform of the
+      parameters), other losses, `LayeredSphere`, clusters and aberrations
+      are untested; the benchmark has spheres of 0.5 to 3 um only.
 - [ ] JAX: `jaxLorenzMie` exists (single spheres, analytical Jacobian from
       `jax.jacfwd`, aberrations included) but is opt-in and its tests are left
       out of the default run: on a CPU it is slower than Numba (a fit

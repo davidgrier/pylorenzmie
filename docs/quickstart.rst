@@ -112,6 +112,31 @@ bounds:
 
    feature.optimizer.settings['method'] = 'broyden'
 
+With a CuPy calculator and
+:class:`~pylorenzmie.analysis.cupyOptimizer.cupyOptimizer` (which a ``Feature``
+does not choose: use it as below) the method ``'device'`` runs the whole fit
+on the GPU, and only the normal equations of a few parameters come back.  On a
+TITAN RTX it fits a whole image of 40,000 pixels in 26 ms, of 260,000 in 70 ms
+and of a megapixel in 0.25 s (the robust loss takes 50, 110 and 370 ms).  That
+is 2 to 3 times faster than the same optimizer with the solver of scipy (3 to 6
+times for the robust loss) and 8 to 16 times faster than Numba, but no faster
+for 10,000 pixels or fewer.
+It does least squares and the robust Cauchy loss, with the same
+uncertainties, and takes neither bounds nor the other settings of scipy:
+
+.. code-block:: python
+
+   from pylorenzmie.analysis.cupyOptimizer import cupyOptimizer
+   from pylorenzmie.theory.cupyLorenzMie import cupyLorenzMie
+
+   model = cupyLorenzMie()
+   model.particle.r_p = [data.shape[1]//2, data.shape[0]//2, 330.]
+   model.particle.a_p = 1.0
+   model.particle.n_p = 1.45
+   optimizer = cupyOptimizer(model=model)
+   optimizer.settings['method'] = 'device'
+   result = optimizer.optimize(Hologram(data))
+
 See :class:`~pylorenzmie.analysis.Optimizer.Optimizer` for all of the
 settings.
 

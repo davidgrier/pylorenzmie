@@ -37,6 +37,12 @@ Broyden
 .. automodule:: pylorenzmie.analysis.broyden
    :members:
 
+devicelm
+--------
+
+.. automodule:: pylorenzmie.analysis.devicelm
+   :members:
+
 BaseEstimator
 -------------
 

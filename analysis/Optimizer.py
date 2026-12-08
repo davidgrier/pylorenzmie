@@ -641,6 +641,17 @@ class Optimizer(LMObject):
         noise = self.model.instrument.noise
         return (self.model.hologram() - self._pixels) / noise
 
+    def _not_finite(self,
+                    values: NDArray[np.floating]) -> ModelDomainError:
+        '''The error for starting values at which the model is not
+        finite.'''
+        return ModelDomainError(
+            'the model is not finite at the starting values '
+            + ', '.join(f'{name} = {value:g}' for name, value
+                        in zip(self.variables, values, strict=True))
+            + ': a sphere that is closer to the focal plane than its '
+            'radius, or a value that is not a number, does this')
+
     def _residuals(self, values: NDArray[np.floating]) -> Image:
         self.model.properties = dict(zip(self.variables, values, strict=True))
         try:
@@ -655,12 +666,7 @@ class Optimizer(LMObject):
             self._last = (np.array(values), residuals)
             return residuals
         if not self._started and not np.isfinite(residuals).all():
-            raise ModelDomainError(
-                'the model is not finite at the starting values '
-                + ', '.join(f'{name} = {value:g}' for name, value
-                            in zip(self.variables, values, strict=True))
-                + ': a sphere that is closer to the focal plane than its '
-                'radius, or a value that is not a number, does this')
+            raise self._not_finite(values)
         self._started = True
         self._last = (np.array(values), residuals)
         return residuals
@@ -671,6 +677,19 @@ class Optimizer(LMObject):
         if self._data is None:
             raise RuntimeError('there is no data: call optimize() first')
         return self._data
+
+    def _covariance(self, res: OptimizeResult) -> NDArray[np.floating]:
+        '''Covariance of the parameters, before the scaling by the
+        reduced chi-squared.
+
+        The inverse of the Gauss-Newton matrix of the Jacobian, by the
+        Moore-Penrose pseudoinverse with small singular values discarded.
+        '''
+        _, s, VT = svd(res.jac, full_matrices=False)
+        threshold = np.finfo(float).eps * max(res.jac.shape) * s[0]
+        s = s[s > threshold]
+        VT = VT[:s.size]
+        return np.dot(VT.T / s**2, VT)
 
     def _statistics(self, res: OptimizeResult
                     ) -> tuple[float, NDArray[np.floating]]:
@@ -684,12 +703,7 @@ class Optimizer(LMObject):
         '''
         ndeg = self._pixels.size - res.x.size
         redchi = 2. * res.cost / ndeg
-        _, s, VT = svd(res.jac, full_matrices=False)
-        threshold = np.finfo(float).eps * max(res.jac.shape) * s[0]
-        s = s[s > threshold]
-        VT = VT[:s.size]
-        pcov = np.dot(VT.T / s**2, VT)
-        uncertainty = np.sqrt(redchi * np.diag(pcov))
+        uncertainty = np.sqrt(redchi * np.diag(self._covariance(res)))
         loss: Any = res.get('unit_loss')    # a name, or a callable
         if loss is not None:
             squared = res.fun**2
