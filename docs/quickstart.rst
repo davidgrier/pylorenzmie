@@ -217,7 +217,14 @@ for large images, not for the small masked fits that are typical.
 (Triton) and on Apple GPUs (Metal, through PyTorch's MPS back end) in single
 precision; on an Apple M1 Pro it fits a particle in an image of 25,000 or more
 pixels two to three times faster than Numba does, and takes about as long
-for a masked fit of a few thousand pixels.  CuPy needs a CUDA GPU and JAX is slower than Numba on a CPU.
+for a masked fit of a few thousand pixels.  CuPy needs a CUDA GPU.
+On a TITAN RTX (Intel i7-6700K, 8 threads; torch 2.15, Triton 3.9, CuPy
+14.2 for CUDA 13, driver 595, CUDA 13.2), a fit of one sphere to a whole
+image takes the same time with CuPy, Torch and Numba at 4,000 pixels
+(20 to 30 ms), and is faster on the GPU as the image grows: CuPy takes 84
+ms at 90,000 pixels (Numba 350 ms) and 0.94 s at a megapixel (Numba 3.6
+s).  Torch takes 165 ms and 1.1 s.  The holograms of both agree with
+the double-precision ones to 2e-6 or better.  JAX is slower than Numba.
 To use one, set the environment variable ``PYLORENZMIE_BACKEND`` to
 ``numpy``, ``numba``, ``torch``, ``jax`` or ``cupy`` (an unavailable choice
 raises ``ImportError``), or import the class from its module, for example
