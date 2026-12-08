@@ -125,7 +125,7 @@
       times faster above about 25,000.
 - [ ] `torchLorenzMie`: run `pytest tests/test_torchlorenzmie.py` on ROCm and
       Intel hardware.  Metal and CUDA (a TITAN RTX, torch 2.15, Triton 3.9)
-      pass, `TorchLorenzMieBatch` included
+      pass, `torchLorenzMieBatch` included
 - [x] `torchLorenzMie`: the Metal kernel applies the aberration phase of
       `Aberrated` itself (aberrated fits: 3 times faster than Numba at 90,000
       pixels)
@@ -245,7 +245,7 @@
       calculator has no double precision, so the Jacobian for the
       covariance stays in single precision (or comes from a CPU pass), and
       Apple MPS has no float64 for the sums of the cost; `ftol` has to be
-      looser for single-precision residuals.  `TorchLorenzMie.hologram` needs
+      looser for single-precision residuals.  `torchLorenzMie.hologram` needs
       a `device=True` that keeps the hologram on the device.
 - [ ] Choose the optimizer: `Feature` makes an `Optimizer`, so `Frame`,
       `Feature` and `lmtool` cannot use `cupyOptimizer`; let the model's
@@ -328,7 +328,7 @@
         `python -m CATCH.customization.evaluation.scene_run --set test`
         (frozen set of 400 scenes, 1381 particles) scores it end to end; CATCH
         3.0.0 locks on 67.8% from the best start and 72.8% from all 5.
-      * Not worth it: a batched GPU solver on `TorchLorenzMieBatch`.  Its
+      * Not worth it: a batched GPU solver on `torchLorenzMieBatch`.  Its
         kernel makes a hologram of 4000 pixels in 0.15 ms (B = 64 to 256,
         float32) against 0.75 ms for one Numba core, i.e. about 6,500
         holograms per second against 10,000 for 8 cores, and the single-fit
@@ -483,7 +483,7 @@ Open findings of the review of the code base; the notes behind them are in
       `torchLorenzMieBatch.py`, about 100 lines); unify with CUDA hardware to
       test it.  The two kernels have no type annotations (`@triton.jit` reads
       them).
-- [x] **`TorchLorenzMieBatch` disagreed with the NumPy calculator on CUDA**
+- [x] **`torchLorenzMieBatch` disagreed with the NumPy calculator on CUDA**
       (found 2026-11-25 on a TITAN RTX with torch 2.15 and Triton 3.9;
       fixed 2026-12-07).  `batch_hologram` gave NaN at four pixels of two
       holograms of the four test spheres, and one sphere (`a_p` 0.5, `n_p`

@@ -306,7 +306,7 @@ class numbaLorenzMie(LorenzMie):
     --------
     ~pylorenzmie.theory.LorenzMie.LorenzMie : the NumPy calculator that this
         class accelerates.
-    ~pylorenzmie.theory.torchLorenzMie.TorchLorenzMie : calculator for GPUs.
+    ~pylorenzmie.theory.torchLorenzMie.torchLorenzMie : calculator for GPUs.
     ~pylorenzmie.theory.jaxLorenzMie.jaxLorenzMie : calculator with an
         analytical Jacobian.
 

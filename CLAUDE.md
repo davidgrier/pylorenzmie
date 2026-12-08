@@ -275,7 +275,7 @@ and `lorenzmie()`:
 - `numbaLorenzMie` — Numba JIT, CPU; pointwise kernel, multi-threaded by
   default (`parallel = True`; fall back with `parallel = False` when the
   calling code is already parallel, see its docstring)
-- `TorchLorenzMie` — GPU via PyTorch, `method = 'torch numpy'`: a Triton
+- `torchLorenzMie` — GPU via PyTorch, `method = 'torch numpy'`: a Triton
   kernel on CUDA, a Metal kernel on Apple GPUs (MPS); single precision
   (hologram error below 1e-6 for a 0.5 um sphere and about 1e-4 for radii
   of a few um at heights above 200 pixels, up to 3e-3 for a large sphere

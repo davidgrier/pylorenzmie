@@ -1,5 +1,5 @@
 '''Triton kernel for the CUDA, ROCm and Intel GPU implementations of
-TorchLorenzMie.
+torchLorenzMie.
 
 Kept in a module of its own so that ``torchLorenzMie`` imports without
 Triton, which is not available on every platform (macOS has none).  Only

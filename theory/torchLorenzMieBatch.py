@@ -1,30 +1,31 @@
 '''GPU-accelerated batched Lorenz-Mie scattering using PyTorch and Triton.
 
-This module extends :class:`~pylorenzmie.theory.torchLorenzMie.TorchLorenzMie`
+This module extends :class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie`
 with a batched computation path that generates B holograms in a single Triton
 kernel launch, which is substantially faster than calling
-:meth:`~pylorenzmie.theory.torchLorenzMie.TorchLorenzMie.hologram` B times in a
+:meth:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie.hologram` B times in a
 loop.
 
 Key components
 --------------
 _batch_lorenzmie_kernel
     Triton kernel — 2-D grid variant that handles N particles simultaneously.
-TorchLorenzMieBatch
-    Subclass of :class:`~pylorenzmie.theory.torchLorenzMie.TorchLorenzMie` that
+torchLorenzMieBatch
+    Subclass of :class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie` that
     adds ``batch_hologram`` and ``batch_field`` for generating many
     holograms in a single GPU call.
 '''
 
 from typing import Any, Union
 import logging
+import warnings
 
 import numpy as np
 import torch
 import triton
 import triton.language as tl
 
-from pylorenzmie.theory.torchLorenzMie import TorchLorenzMie
+from pylorenzmie.theory.torchLorenzMie import torchLorenzMie
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.WARNING)
@@ -255,10 +256,10 @@ def _batch_lorenzmie_kernel(kx_ptr,        # [N, npts] float32, batch-major
         tl.store(e3_im_ptr + base + idx, esp_im, mask=mask)
 
 
-class TorchLorenzMieBatch(TorchLorenzMie):
+class torchLorenzMieBatch(torchLorenzMie):
     '''Batched GPU-accelerated Lorenz-Mie hologram calculator.
 
-    Extends :class:`~pylorenzmie.theory.torchLorenzMie.TorchLorenzMie` with a
+    Extends :class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie` with a
     batched computation path that generates B holograms in a single Triton
     kernel launch.  All other behavior (single-hologram API, device selection,
     coordinate handling) is inherited unchanged.
@@ -275,11 +276,11 @@ class TorchLorenzMieBatch(TorchLorenzMie):
     ::
 
         from pylorenzmie.theory import Sphere, Instrument
-        from pylorenzmie.theory.torchLorenzMieBatch import TorchLorenzMieBatch
+        from pylorenzmie.theory.torchLorenzMieBatch import torchLorenzMieBatch
 
         instrument = Instrument()
-        coords = TorchLorenzMieBatch.meshgrid((201, 201))
-        model = TorchLorenzMieBatch(coordinates=coords, instrument=instrument)
+        coords = torchLorenzMieBatch.meshgrid((201, 201))
+        model = torchLorenzMieBatch(coordinates=coords, instrument=instrument)
         holograms = model.batch_hologram(particle_lists)  # shape (B, 201*201)
     '''
 
@@ -452,7 +453,7 @@ class TorchLorenzMieBatch(TorchLorenzMie):
         phase_z : torch.Tensor, shape (npts,), optional
             The part of the phase that is linear in the height of the
             pixel, the same for every particle; see
-            :meth:`TorchLorenzMie.lorenzmie`.  The default is ``-k z``
+            :meth:`torchLorenzMie.lorenzmie`.  The default is ``-k z``
             (``k z`` if `bohren` is False) of the pixel relative to the
             first particle, from ``kdr``.
 
@@ -567,4 +568,15 @@ class TorchLorenzMieBatch(TorchLorenzMie):
             print(f'Saved to {fname}')
         if show:
             plt.show()
+
+
+def __getattr__(name: str) -> Any:
+    '''The old name of the class, with a warning.'''
+    if name == 'TorchLorenzMieBatch':
+        warnings.warn('TorchLorenzMieBatch is now torchLorenzMieBatch, '
+                      'and the old name will be removed',
+                      DeprecationWarning,
+                      stacklevel=2)
+        return torchLorenzMieBatch
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 

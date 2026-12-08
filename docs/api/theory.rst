@@ -9,7 +9,7 @@ implementation in NumPy. The accelerated calculators below are subclasses
 that replace the inner calculation. ``pylorenzmie.theory.LorenzMie`` is
 :class:`~pylorenzmie.theory.numbaLorenzMie.numbaLorenzMie` if Numba works and
 the NumPy class otherwise. The GPU calculators
-(:class:`~pylorenzmie.theory.torchLorenzMie.TorchLorenzMie`,
+(:class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie`,
 :class:`~pylorenzmie.theory.cupyLorenzMie.cupyLorenzMie`) and
 :class:`~pylorenzmie.theory.jaxLorenzMie.jaxLorenzMie` are never chosen
 automatically. Select one by setting the environment variable

@@ -31,7 +31,7 @@ from .LorenzMie import LorenzMie as _BaseLorenzMie
 # whenever the number of partial waves changes).  Choose a backend with the
 # environment variable PYLORENZMIE_BACKEND (numpy, numba, torch, jax or
 # cupy), or import the class from its module, e.g.
-# ``from pylorenzmie.theory.torchLorenzMie import TorchLorenzMie``.
+# ``from pylorenzmie.theory.torchLorenzMie import torchLorenzMie``.
 # A backend that is requested explicitly but cannot be loaded raises an error
 # rather than silently falling back to a different one.
 
@@ -46,8 +46,8 @@ def _load(name: str) -> type:
         from .jaxLorenzMie import jaxLorenzMie
         return jaxLorenzMie
     if name == 'torch':
-        from .torchLorenzMie import TorchLorenzMie
-        return TorchLorenzMie
+        from .torchLorenzMie import torchLorenzMie
+        return torchLorenzMie
     if name == 'cupy':
         from .cupyLorenzMie import cupyLorenzMie
         return cupyLorenzMie

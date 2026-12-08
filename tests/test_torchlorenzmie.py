@@ -9,13 +9,13 @@ from pylorenzmie.theory.LorenzMie import LorenzMie
 
 try:
     import torch as _torch
-    from pylorenzmie.theory.torchLorenzMie import TorchLorenzMie, get_device
+    from pylorenzmie.theory.torchLorenzMie import torchLorenzMie, get_device
     _device = get_device().type          # 'cuda' or 'mps'
 except Exception:
     _device = None
 
 try:
-    from pylorenzmie.theory.torchLorenzMieBatch import TorchLorenzMieBatch
+    from pylorenzmie.theory.torchLorenzMieBatch import torchLorenzMieBatch
     _batch_available = _device in ('cuda', 'xpu')
 except Exception:
     _batch_available = False
@@ -26,11 +26,35 @@ ATOL = 1e-4
 
 @unittest.skipUnless(_device, 'torch with a CUDA or Apple (MPS) GPU '
                               'not available')
+class TestTheOldNames(unittest.TestCase):
+
+    def test_the_old_name_warns_and_is_the_new_class(self):
+        from pylorenzmie.theory import torchLorenzMie as module
+        with self.assertWarns(DeprecationWarning):
+            old = module.TorchLorenzMie
+        self.assertIs(old, torchLorenzMie)
+
+    def test_the_old_name_of_the_batch_warns_and_is_the_new_class(self):
+        if not _batch_available:
+            self.skipTest('the batch calculator needs CUDA or XPU')
+        from pylorenzmie.theory import torchLorenzMieBatch as module
+        with self.assertWarns(DeprecationWarning):
+            old = module.TorchLorenzMieBatch
+        self.assertIs(old, torchLorenzMieBatch)
+
+    def test_a_name_that_never_existed_is_an_attribute_error(self):
+        from pylorenzmie.theory import torchLorenzMie as module
+        with self.assertRaises(AttributeError):
+            module.NoSuchThing
+
+
+@unittest.skipUnless(_device, 'torch with a CUDA or Apple (MPS) GPU '
+                              'not available')
 class TestTorchLorenzMie(unittest.TestCase):
 
     def setUp(self) -> None:
         self.shape = (64, 64)
-        self.model = TorchLorenzMie()
+        self.model = torchLorenzMie()
         self.model.particle.r_p = [32., 32., 150.]
         self.model.particle.a_p = 0.75
         self.model.particle.n_p = 1.45
@@ -130,7 +154,7 @@ class TestTorchLorenzMie(unittest.TestCase):
     def test_aberrated_matches_numpy(self) -> None:
         from pylorenzmie.theory import Aberrated
         kwargs = dict(spherical=2., defocus=.5, coma=.3, x_c=40., y_c=20.)
-        torch_model = Aberrated(TorchLorenzMie)(
+        torch_model = Aberrated(torchLorenzMie)(
             coordinates=self.model.coordinates, **kwargs)
         numpy_model = Aberrated(LorenzMie)(
             coordinates=self.model.coordinates, **kwargs)
@@ -155,7 +179,7 @@ class TestTorchLorenzMie(unittest.TestCase):
         from pylorenzmie.theory import Aberrated
         models = [Aberrated(cls)(coordinates=self.model.coordinates,
                                  **aberrations)
-                  for cls in (TorchLorenzMie, LorenzMie)]
+                  for cls in (torchLorenzMie, LorenzMie)]
         for model in models:
             model.particle.properties = self.model.particle.properties
         return models
@@ -244,7 +268,7 @@ class TestTorchLorenzMie(unittest.TestCase):
 
     def test_unsupported_device_raises(self) -> None:
         with self.assertRaises(ValueError):
-            TorchLorenzMie(device='cpu')
+            torchLorenzMie(device='cpu')
 
     def test_get_device_rejects_unknown_preference(self) -> None:
         with self.assertRaises(ValueError):
@@ -252,7 +276,7 @@ class TestTorchLorenzMie(unittest.TestCase):
 
     def test_device_preference_is_honored(self) -> None:
         self.assertEqual(get_device(_device).type, _device)
-        self.assertEqual(TorchLorenzMie(device=_device).device.type, _device)
+        self.assertEqual(torchLorenzMie(device=_device).device.type, _device)
         for other in {'cuda', 'xpu', 'mps'} - {_device}:
             with self.assertRaises(RuntimeError):
                 get_device(other)
@@ -278,7 +302,7 @@ class TestTorchFit(unittest.TestCase):
         return model
 
     def test_the_differences_resolve_the_derivatives(self) -> None:
-        single = self.model(TorchLorenzMie)
+        single = self.model(torchLorenzMie)
         double = self.model(LorenzMie)
         base = single.hologram().copy()
         for name in ('x_p', 'y_p', 'z_p', 'a_p', 'n_p', 'k_p'):
@@ -303,7 +327,7 @@ class TestTorchFit(unittest.TestCase):
         start = {'x_p': 801., 'y_p': 599., 'z_p': 306.,
                  'a_p': 1.17, 'n_p': 1.46}
         results = []
-        for cls in (LorenzMie, TorchLorenzMie):
+        for cls in (LorenzMie, torchLorenzMie):
             optimizer = Optimizer(model=self.model(cls, **start))
             optimizer.mask = Mask(fraction=0.25, seed=0)
             results.append(optimizer.optimize(hologram))
@@ -316,7 +340,7 @@ class TestTorchFit(unittest.TestCase):
 
     def test_an_aberration_that_starts_at_zero_is_fitted(self) -> None:
         # a step relative to zero is too small for single precision
-        model = self.model(Aberrated(TorchLorenzMie))
+        model = self.model(Aberrated(torchLorenzMie))
         model.spherical = 0.2
         data = model.hologram().reshape(self.shape)
         data += np.random.default_rng(1).normal(0., 0.02, self.shape)
@@ -336,7 +360,7 @@ class TestTorchLorenzMieBatch(unittest.TestCase):
 
     def setUp(self) -> None:
         self.shape = (32, 32)
-        self.model = TorchLorenzMieBatch()
+        self.model = torchLorenzMieBatch()
         self.model.coordinates = self.model.meshgrid(self.shape)
 
         def sphere(x, y, z, a_p, n_p):

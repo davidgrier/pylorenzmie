@@ -35,7 +35,7 @@ Optional features:
   finite-difference steps that suit double precision, and its fits then stop
   far from the minimum.  It gives the steps that it needs, by property and in
   the units of the property; see
-  :class:`~pylorenzmie.theory.torchLorenzMie.TorchLorenzMie`.
+  :class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie`.
 * ``_aberration_coefficients()``: a calculator that evaluates the field inside
   a compiled kernel can apply the aberrations of
   :func:`~pylorenzmie.theory.Aberrated.Aberrated` itself; the existing Metal

@@ -15,7 +15,7 @@ The accelerated calculators are subclasses that replace
 
 * :class:`~pylorenzmie.theory.numbaLorenzMie.numbaLorenzMie`, for the CPU,
   which is the default when Numba is installed;
-* :class:`~pylorenzmie.theory.torchLorenzMie.TorchLorenzMie`, for GPUs;
+* :class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie`, for GPUs;
 * :class:`~pylorenzmie.theory.cupyLorenzMie.cupyLorenzMie`, for NVIDIA GPUs;
 * :class:`~pylorenzmie.theory.jaxLorenzMie.jaxLorenzMie`, with an analytical
   Jacobian.

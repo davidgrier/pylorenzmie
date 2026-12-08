@@ -13,6 +13,7 @@ tested; ROCm and XPU should work but have not been run.
 
 import cmath
 import logging
+import warnings
 from types import MappingProxyType
 from typing import Any, Union
 
@@ -251,11 +252,11 @@ def get_device(prefer: str | None = None) -> torch.device:
             logger.info('Using %s acceleration', kind)
             return torch.device(kind)
     raise RuntimeError(
-        'TorchLorenzMie requires a CUDA, Intel (XPU) or Apple (MPS) GPU; '
+        'torchLorenzMie requires a CUDA, Intel (XPU) or Apple (MPS) GPU; '
         'none found. Use LorenzMie (NumPy) or numbaLorenzMie for CPU.')
 
 
-class TorchLorenzMie(LorenzMie):
+class torchLorenzMie(LorenzMie):
     '''GPU-accelerated Lorenz-Mie hologram calculator.
 
     A single kernel runs the full Mie partial-wave sum on the GPU: a
@@ -381,7 +382,7 @@ class TorchLorenzMie(LorenzMie):
         # than Aberrated, whose phase the Metal kernel applies itself
         scattered_field = type(self).scattered_field
         if (self._device.type == 'mps' and len(self.particle) == 1 and
-                (scattered_field is TorchLorenzMie.scattered_field or
+                (scattered_field is torchLorenzMie.scattered_field or
                  getattr(scattered_field, '_kernel_aberration', False))):
             return self._hologram_metal(cartesian, bohren)
         field = self.field(cartesian=cartesian, bohren=bohren)
@@ -645,5 +646,16 @@ class TorchLorenzMie(LorenzMie):
         return torch.complex(self._tri_e_re, self._tri_e_im)
 
 
+def __getattr__(name: str) -> Any:
+    '''The old name of the class, with a warning.'''
+    if name == 'TorchLorenzMie':
+        warnings.warn('TorchLorenzMie is now torchLorenzMie, and the old name '
+                      'will be removed',
+                      DeprecationWarning,
+                      stacklevel=2)
+        return torchLorenzMie
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+
+
 if __name__ == '__main__':  # pragma: no cover
-    TorchLorenzMie.example()
+    torchLorenzMie.example()

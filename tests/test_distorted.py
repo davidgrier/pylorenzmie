@@ -356,7 +356,7 @@ class TestDistortedLorenzMie(unittest.TestCase):
     def test_the_calculators_say_whether_they_can_be_warped(self):
         self.assertTrue(LorenzMie.warpable)
         for module, name in (('jaxLorenzMie', 'jaxLorenzMie'),
-                             ('torchLorenzMie', 'TorchLorenzMie'),
+                             ('torchLorenzMie', 'torchLorenzMie'),
                              ('cupyLorenzMie', 'cupyLorenzMie')):
             with self.subTest(name=name):
                 try:

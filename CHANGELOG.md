@@ -24,11 +24,15 @@ All notable changes to pylorenzmie are recorded here. The format follows
   `Optimizer._covariance` gives the covariance of the parameters, for a solver
   that does not keep the Jacobian.
 * `cupyLorenzMie.diff_steps`: the finite-difference steps that single
-  precision resolves (those of `TorchLorenzMie`), none in double precision.
+  precision resolves (those of `torchLorenzMie`), none in double precision.
   `cupyOptimizer` with the solver of scipy now differences with them.
 
 ### Changed
 
+* `TorchLorenzMie` and `TorchLorenzMieBatch` are now `torchLorenzMie` and
+  `torchLorenzMieBatch`, like `cupyLorenzMie`, `numbaLorenzMie` and
+  `jaxLorenzMie`.  The old names still import, with a `DeprecationWarning`,
+  and will be removed in a later release.  Their modules are unchanged.
 * `cupyLorenzMie` and `cupyOptimizer` compute in single precision by
   default (`double_precision=False`), about ten times faster on a TITAN RTX;
   the error of a hologram is 6e-6 at the median and 3e-3 at worst.  Pass

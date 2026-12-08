@@ -11,7 +11,7 @@ residual of a fit on the GPU.  The class attribute ``method`` is
 ``'cupy numpy'``.
 
 For a GPU on Apple silicon, or for an AMD or Intel GPU, see
-:class:`~pylorenzmie.theory.torchLorenzMie.TorchLorenzMie`.
+:class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie`.
 '''
 
 from collections.abc import Mapping
@@ -24,7 +24,7 @@ import cupy as cp
 from pylorenzmie.theory.LorenzMie import LorenzMie
 
 # Steps of the finite differences of a hologram in single precision: those
-# of TorchLorenzMie, whose single-precision kernel has the same errors.  With
+# of torchLorenzMie, whose single-precision kernel has the same errors.  With
 # them the Jacobian of a sphere of 0.5 to 3 um differs from one in double
 # precision by 0.1% to 0.8%.
 _SINGLE_PRECISION_STEPS: Mapping[str, float] = MappingProxyType({
