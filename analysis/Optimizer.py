@@ -427,13 +427,7 @@ class Optimizer(LMObject):
             loss with ``f_scale='auto'``.
         '''
         settings = dict(self.settings)
-        chi2tol = settings.pop('chi2tol', 1e-4)
-        auto = settings.get('f_scale') == 'auto'
-        if auto:
-            del settings['f_scale']
-        robust = settings.get('loss', 'linear') != 'linear'
-        broyden = settings.get('method') == 'broyden'
-        if broyden:
+        if settings.get('method') == 'broyden':
             self._check_broyden(settings)
         if self.mask is None:
             pixels = hologram.flat_data
@@ -462,28 +456,69 @@ class Optimizer(LMObject):
             settings['bounds'] = (lower, upper)
             if settings.get('method', 'trf') == 'lm':
                 settings['method'] = 'trf'
-        if auto and robust and settings.get('method') == 'lm':
-            raise ValueError("the method 'lm' does least squares: use "
-                             "'trf' for a robust loss")
         self._started = False
         self._last = None
-        if broyden:
-            fit = broyden_least_squares(self._residuals,
-                                        p0,
-                                        self._jacobian_at,
-                                        tol=chi2tol,
-                                        max_nfev=settings.get('max_nfev'))
-        else:
-            if auto and robust:
-                p0, settings['f_scale'] = self._match_scale(p0, settings)
-            fit = least_squares(self._residuals, p0, **settings)
-            if auto and robust:
-                fit.unit_loss = settings['loss']   # see _statistics
+        fit = self._solve(p0, settings)
         # the last evaluation may be a step of a finite difference, or one
         # that was rejected: leave the model at the fit
         self.model.properties = dict(zip(self.variables, fit.x, strict=True))
         self._result = fit
         return self._summary(fit)
+
+    def _solve(self,
+               p0: NDArray[np.floating],
+               settings: Settings) -> OptimizeResult:
+        '''Run the solver from the starting values.
+
+        The one place where a subclass puts another solver: it is called
+        by :meth:`optimize` with the model, the mask and the pixels loaded
+        (:meth:`_load`), the starting values of the variables, and the
+        settings with the bounds and the Jacobian that :meth:`optimize`
+        chose.  It leaves the model at whatever point it last evaluated.
+
+        Parameters
+        ----------
+        p0 : numpy.ndarray
+            Starting values of :attr:`variables`.
+        settings : dict
+            A copy of :attr:`settings`, which the method may change.
+
+        Returns
+        -------
+        fit : scipy.optimize.OptimizeResult
+            At least ``x``, the fitted values, ``fun``, the residuals,
+            ``jac``, the Jacobian of the residuals (the modified one of
+            scipy for a robust loss), ``cost`` and ``success``; and
+            ``unit_loss``, the name or the callable of the loss, for a fit
+            whose ``f_scale`` was matched to its residuals.
+            :meth:`_statistics` and :meth:`_summary` read these.
+
+        Raises
+        ------
+        ValueError
+            If the settings ask ``'lm'`` for a robust loss with
+            ``f_scale='auto'``.
+        '''
+        chi2tol = settings.pop('chi2tol', 1e-4)
+        auto = settings.get('f_scale') == 'auto'
+        if auto:
+            del settings['f_scale']
+        robust = settings.get('loss', 'linear') != 'linear'
+        if auto and robust and settings.get('method') == 'lm':
+            raise ValueError("the method 'lm' does least squares: use "
+                             "'trf' for a robust loss")
+        if settings.get('method') == 'broyden':
+            return broyden_least_squares(self._residuals,
+                                         p0,
+                                         self._jacobian_at,
+                                         tol=chi2tol,
+                                         max_nfev=settings.get('max_nfev'))
+        if auto and robust:
+            p0, settings['f_scale'] = self._match_scale(p0, settings)
+        fit = least_squares(self._residuals, p0, **settings)
+        if auto and robust:
+            fit.unit_loss = settings['loss']   # see _statistics
+        return fit
 
     def _match_scale(self,
                      p0: NDArray[np.floating],
