@@ -26,6 +26,12 @@ from pylorenzmie.analysis.Optimizer import (MATCHED_SCALE, MINIMUM_SPREAD,
 from pylorenzmie.lib.lmtypes import Image, Settings
 from pylorenzmie.theory.Sphere import ModelDomainError
 
+AUTO_THRESHOLD = 20000
+'''Fewest pixels for which ``method='auto'`` fits on the device.  Below it
+the device is no faster than the solver of scipy (measured on an Apple M1
+Pro; on a TITAN RTX it is no faster for 10,000 pixels or fewer and 2 to 6
+times faster for 40,000 or more).'''
+
 DEVICE_SETTINGS = ('method', 'loss', 'f_scale', 'ftol', 'xtol', 'gtol',
                    'max_nfev', 'diff_step', 'x_scale', 'jac')
 '''The settings that the method ``'device'`` takes.'''
@@ -44,6 +50,13 @@ class DeviceOptimizer(Optimizer):
     ``'auto'``) with ``ftol``, ``xtol``, ``gtol`` and ``max_nfev``, and
     refuses bounds and anything else that scipy would do.
 
+    ``settings['method'] = 'auto'``, the default of these optimizers, makes
+    the choice for each fit: the device solver when the fit has at least
+    :attr:`auto_threshold` pixels and nothing that the device solver
+    refuses (bounds, another loss, another setting of scipy), and otherwise
+    the solver of scipy, ``'lm'`` for least squares and ``'trf'`` for a
+    robust loss or bounds.  :attr:`solver` says which one the last fit used.
+
     A subclass defines :attr:`ops` and the methods ``_to_device``,
     ``_hologram``, ``_full`` and ``_all_finite``, and may define
     ``_refine``.
@@ -52,6 +65,15 @@ class DeviceOptimizer(Optimizer):
     '''
 
     devicedata: Any = None      # the pixels, on the device
+
+    default_method: str = 'auto'
+
+    auto_threshold: int = AUTO_THRESHOLD
+    '''Fewest pixels for which the method ``'auto'`` fits on the device.'''
+
+    solver: str | None = None
+    '''The method of the last fit (``'device'``, ``'lm'``, ``'trf'``, ...);
+    ``None`` before the first.'''
 
     @property
     def ops(self) -> ArrayOps:
@@ -140,9 +162,24 @@ class DeviceOptimizer(Optimizer):
         self._started = True
         return residuals
 
+    def _choose(self, settings: Settings) -> str:
+        '''The method that ``'auto'`` stands for in this fit.'''
+        if self._pixels.size >= self.auto_threshold:
+            try:
+                self._check_device()
+            except ValueError:
+                pass
+            else:
+                return 'device'
+        robust = settings.get('loss', 'linear') != 'linear'
+        return 'trf' if robust or 'bounds' in settings else 'lm'
+
     def _solve(self,
                p0: NDArray[np.floating],
                settings: Settings) -> OptimizeResult:
+        if settings.get('method') == 'auto':
+            settings['method'] = self._choose(settings)
+        self.solver = settings.get('method')
         if settings.get('method') != 'device':
             return super()._solve(p0, settings)
         ops = self.ops

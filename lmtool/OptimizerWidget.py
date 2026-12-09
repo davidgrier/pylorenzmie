@@ -60,6 +60,19 @@ class OptimizerWidget(ParameterTree):
                                        children=p)
         self.setParameters(self.params, showTop=False)
 
+    def addDeviceMethods(self) -> None:
+        '''Offer the methods of the optimizers of a GPU backend.
+
+        ``'auto'`` fits on the GPU when the fit has many pixels, and
+        ``'device'`` always does.
+        '''
+        method = self.params.child('method')
+        limits = dict(method.opts['limits'])
+        limits = {'Automatic (GPU)': 'auto',
+                  'GPU solver': 'device',
+                  **limits}
+        method.setLimits(limits)
+
     def _consistencyCheck(self) -> None:
         lm = self.params.child('method').value() == 'lm'
         if lm:

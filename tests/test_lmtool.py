@@ -670,6 +670,14 @@ class TestModelChoice(ToolTestCase):
         args = self.parse()
         self.assertFalse(args.distorted)
         self.assertIsNone(args.backend)
+        self.assertEqual(args.solver, 'auto')
+
+    def test_the_solver_is_an_option(self):
+        self.assertEqual(self.parse('-s', 'scipy').solver, 'scipy')
+        self.assertEqual(self.parse('--solver', 'device').solver, 'device')
+        with self.assertRaises(SystemExit):
+            with mock.patch('sys.stderr'):
+                self.parse('--solver', 'newton')
 
     def test_the_flags(self):
         args = self.parse('-d', '-B', 'numpy')
@@ -691,6 +699,37 @@ class TestModelChoice(ToolTestCase):
         self.assertIsNone(self.parse().saturation)
         self.assertEqual(self.parse('--saturation', '4095').saturation,
                          4095.)
+
+    def test_a_cpu_backend_keeps_the_methods_of_scipy(self):
+        for solver in ('auto', 'device'):
+            with self.subTest(solver):
+                tool = LMTool(ALMWidget, str(IMAGE), solver=solver)
+                self.addCleanup(tool.close)
+                self.assertNotIn('auto', tool.optimizerWidget.params.child(
+                    'method').opts['limits'].values())
+                self.assertEqual(tool.fitWidget.optimizer.settings['method'],
+                                 'trf')
+
+    def test_a_gpu_backend_offers_and_chooses_the_gpu_methods(self):
+        try:
+            from pylorenzmie.theory.torchLorenzMie import torchLorenzMie
+            torchLorenzMie()
+        except Exception:
+            self.skipTest('torch with a GPU is not available')
+        panel = ALMWidget.with_model(torchLorenzMie)
+        for solver, method in (('auto', 'auto'), ('device', 'device'),
+                               ('scipy', 'trf')):
+            with self.subTest(solver):
+                tool = LMTool(panel, str(IMAGE), solver=solver)
+                self.addCleanup(tool.close)
+                limits = tool.optimizerWidget.params.child(
+                    'method').opts['limits']
+                self.assertEqual('auto' in limits.values(),
+                                 solver != 'scipy')
+                self.assertEqual(tool.fitWidget.optimizer.settings['method'],
+                                 method)
+                self.assertEqual(tool.optimizerWidget.settings['method'],
+                                 method)
 
     def test_an_unknown_backend_is_refused(self):
         with self.assertRaises(SystemExit):

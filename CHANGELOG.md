@@ -52,8 +52,25 @@ All notable changes to pylorenzmie are recorded here. The format follows
   fits of `lmtool` use it, so a feature with a GPU model computes its
   residuals on the GPU.  The solver is still scipy's unless
   `settings['method'] = 'device'`.
+* `settings['method'] = 'auto'`, the default of `torchOptimizer` and
+  `cupyOptimizer` (`DeviceOptimizer`), chooses for each fit: the device
+  solver for 20,000 pixels or more (`auto_threshold`) when the settings have
+  nothing that it refuses (bounds, a loss other than least squares and
+  Cauchy, other settings of scipy), and scipy's `'lm'` (or `'trf'` for a
+  robust loss or bounds) otherwise.  On an Apple M1 Pro the device solver is
+  no faster than scipy below about 20,000 pixels; on a TITAN RTX, below
+  about 10,000 to 40,000.  `optimizer.solver` is the method of the last fit.
+  Setting `robust` leaves `'auto'` and `'device'` as they are.
+* `lmtool --solver {auto,scipy,device}` (`-s`) sets the method of the fits of a
+  GPU backend, `auto` by default, and the Optimizer tab then offers
+  *Automatic (GPU)* and *GPU solver*.  `gpu_library(method)`
+  (`pylorenzmie.analysis.Optimizer`) names the GPU library of a calculator.
 
 ### Changed
+
+* The default `settings['method']` of `torchOptimizer` and `cupyOptimizer` is
+  `'auto'`, not `'lm'`: a fit of 20,000 pixels or more now runs on the device,
+  with the same parameters to 0.1 sigma.  Set `'lm'` for the former default.
 
 * `TorchLorenzMie` and `TorchLorenzMieBatch` are now `torchLorenzMie` and
   `torchLorenzMieBatch`, like `cupyLorenzMie`, `numbaLorenzMie` and

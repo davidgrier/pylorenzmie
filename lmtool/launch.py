@@ -155,7 +155,8 @@ def lmtool() -> None:
                   args.filename,
                   args.background,
                   args.dark,
-                  args.saturation)
+                  args.saturation,
+                  args.solver)
     tool.show()
     splash.finish(tool)
     sys.exit(app.exec())

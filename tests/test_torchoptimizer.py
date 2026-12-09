@@ -270,6 +270,68 @@ class TestTorchOptimizer(unittest.TestCase):
         feature = Feature(self.hologram, model=model)
         self.assertIsInstance(feature.optimizer, torchOptimizer)
 
+    def test_the_default_method_is_auto(self):
+        optimizer = torchOptimizer(model=torchLorenzMie())
+        self.assertEqual(optimizer.settings['method'], 'auto')
+        self.assertEqual(Optimizer().settings['method'], 'lm')
+        optimizer.robust = True
+        self.assertEqual(optimizer.settings['method'], 'auto')
+        self.assertEqual(optimizer.settings['loss'], 'cauchy')
+        optimizer.robust = False
+        self.assertEqual(optimizer.settings['method'], 'auto')
+
+    def test_auto_fits_small_images_with_scipy_and_large_ones_on_device(self):
+        cases = ((20000, 'lm'), (10201, 'device'), (5000, 'device'))
+        for threshold, solver in cases:
+            with self.subTest(threshold=threshold):
+                model = torchLorenzMie()
+                model.coordinates = LMObject.meshgrid(SHAPE)
+                model.properties = START
+                model.instrument.noise = 0.02
+                optimizer = torchOptimizer(model=model)
+                self.assertIsNone(optimizer.solver)
+                optimizer.auto_threshold = threshold
+                fit = optimizer.optimize(self.hologram)
+                self.assertEqual(optimizer.solver, solver)
+                self.assertEqual(optimizer.settings['method'], 'auto')
+                self.assertEqual(optimizer._result.jac is None,
+                                 solver == 'device')
+                _, reference = self.fit(Optimizer, LorenzMie())
+                self.same(fit, reference)
+
+    def test_auto_falls_back_to_scipy_for_what_the_device_refuses(self):
+        def bounds(optimizer):
+            optimizer.bounds = {'a_p': (0.5, 1.)}
+
+        def robust(optimizer):
+            optimizer.robust = True
+
+        cases = {'bounds': (bounds, 'trf'),
+                 'huber': (lambda o: o.settings.update(loss='huber'), 'trf'),
+                 'setting': (lambda o: o.settings.update(tr_solver='exact'),
+                             'lm'),
+                 'cauchy': (robust, 'device')}
+        for name, (change, solver) in cases.items():
+            with self.subTest(name):
+                model = torchLorenzMie()
+                model.coordinates = LMObject.meshgrid(SHAPE)
+                model.properties = START
+                model.instrument.noise = 0.02
+                optimizer = torchOptimizer(model=model)
+                optimizer.auto_threshold = 1000
+                change(optimizer)
+                fit = optimizer.optimize(self.hologram)
+                self.assertEqual(optimizer.solver, solver)
+                self.assertTrue(fit['success'])
+
+    def test_a_chosen_method_is_kept(self):
+        for method in ('lm', 'device'):
+            with self.subTest(method):
+                optimizer, _ = self.fit(torchOptimizer,
+                                        torchLorenzMie(),
+                                        method=method)
+                self.assertEqual(optimizer.solver, method)
+
     def test_the_method_matches_the_calculator(self):
         self.assertIn(torchOptimizer.method, torchLorenzMie.method)
 

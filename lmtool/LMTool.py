@@ -19,6 +19,7 @@ from qtpy.QtWidgets import (QAbstractItemView, QFileDialog,
                             QVBoxLayout)
 
 from pylorenzmie.analysis import catch_available
+from pylorenzmie.analysis.Optimizer import gpu_library
 from pylorenzmie.lib import (Azimuthal, LMObject)
 from pylorenzmie.lib.lmtypes import Coordinates, Image
 from pylorenzmie.lmtool.background import Background
@@ -159,7 +160,8 @@ class LMTool(QMainWindow):
                  filename: str | None = None,
                  background: str | float | None = None,
                  dark: float = 0.,
-                 saturation: float | None = None) -> None:
+                 saturation: float | None = None,
+                 solver: str = 'auto') -> None:
         super().__init__()
         # The state comes first: loading the layout reads the attributes of
         # the window, and a property that needs the state would fail.
@@ -193,10 +195,27 @@ class LMTool(QMainWindow):
         # fits discount what the model does not explain, unless the user
         # chooses otherwise in the settings
         self.setRobust()
+        self._setSolver(solver)
         if background is not None:
             self.background.use(background)
             self._showBackground()
         self.readHologram(filename)
+
+    def _setSolver(self, solver: str) -> None:
+        '''Choose the method of the fits that the calculator suits.
+
+        A calculator of a GPU library has the optimizer of that library
+        (:meth:`~pylorenzmie.analysis.Optimizer.Optimizer.for_model`), which
+        also has the methods ``'auto'`` and ``'device'``: they are offered,
+        and the one named is chosen, unless the solver is ``'scipy'``.  Any
+        other calculator keeps the methods of scipy.
+        '''
+        if solver == 'scipy' or gpu_library(self.session.cls.method) is None:
+            return
+        self.optimizerWidget.addDeviceMethods()
+        optimizer = self.fitWidget.optimizer
+        optimizer.settings['method'] = solver
+        self.optimizerWidget.settings = optimizer.settings
 
     def _setupControls(self, controls: LMWidget) -> None:
         '''Show the panel of parameters, and connect what depends on its

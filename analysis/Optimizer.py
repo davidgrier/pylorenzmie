@@ -87,6 +87,27 @@ can take it.
 '''
 
 
+def gpu_library(method: str) -> str | None:
+    '''The GPU library that a calculator names in its ``method``.
+
+    Parameters
+    ----------
+    method : str
+        The ``method`` of a model, such as ``'torch numpy'``.
+
+    Returns
+    -------
+    library : str or None
+        ``'torch'`` or ``'cupy'``, or ``None`` for a calculator that
+        computes on the processor.
+    '''
+    names = method.split()
+    for library in ('torch', 'cupy'):
+        if library in names:
+            return library
+    return None
+
+
 class Optimizer(LMObject):
     '''Fit a generative light-scattering model to holographic data.
 
@@ -143,6 +164,9 @@ class Optimizer(LMObject):
     '''
 
     method: str = 'numpy'
+
+    default_method: str = 'lm'
+    '''The method of the default ``settings``.'''
 
     def __init__(self,
                  model: LorenzMie | None = None,
@@ -267,7 +291,7 @@ class Optimizer(LMObject):
     @settings.setter
     def settings(self, settings: Settings | None) -> None:
         if settings is None:
-            settings = {'method': 'lm',
+            settings = {'method': self.default_method,
                         'ftol': 1e-7,
                         'xtol': 1e-8,
                         'gtol': 1e-6,
@@ -320,19 +344,22 @@ class Optimizer(LMObject):
         Setting ``True`` selects the method ``'trf'`` and the Cauchy loss,
         and ``f_scale='auto'`` unless the settings give an ``f_scale``.
         Setting ``False`` selects least squares by ``'lm'``, and removes an
-        ``f_scale`` of ``'auto'``.  Choosing a loss in :attr:`settings`
-        leaves ``f_scale`` as it is.
+        ``f_scale`` of ``'auto'``.  The methods ``'auto'`` and ``'device'``
+        of a GPU optimizer stay as they are.  Choosing a loss in
+        :attr:`settings` leaves ``f_scale`` as it is.
         '''
         return self.settings['loss'] != 'linear'
 
     @robust.setter
     def robust(self, robust: bool) -> None:
         if robust:
-            self.settings['method'] = 'trf'
+            if self.settings.get('method') not in ('auto', 'device'):
+                self.settings['method'] = 'trf'
             self.settings['loss'] = 'cauchy'
             self.settings.setdefault('f_scale', 'auto')
         else:
-            self.settings['method'] = 'lm'
+            if self.settings.get('method') not in ('auto', 'device'):
+                self.settings['method'] = 'lm'
             self.settings['loss'] = 'linear'
             if self.settings.get('f_scale') == 'auto':
                 del self.settings['f_scale']
@@ -744,11 +771,11 @@ class Optimizer(LMObject):
             An instance of the class that suits the model.
         '''
         model = model or LorenzMie()
-        names = model.method.split()
-        if 'torch' in names:
+        library = gpu_library(model.method)
+        if library == 'torch':
             from pylorenzmie.analysis.torchOptimizer import torchOptimizer
             return torchOptimizer(model=model, **kwargs)
-        if 'cupy' in names:
+        if library == 'cupy':
             from pylorenzmie.analysis.cupyOptimizer import cupyOptimizer
             return cupyOptimizer(model=model, **kwargs)
         return Optimizer(model=model, **kwargs)

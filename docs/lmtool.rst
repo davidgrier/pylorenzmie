@@ -77,6 +77,7 @@ change that::
 
     lmtool image.png --distorted
     lmtool image.png --backend numpy
+    lmtool image.png --backend torch --solver device
 
 ``-d`` or ``--distorted`` models the aberrations as geometric distortions
 (:func:`~pylorenzmie.theory.Distorted.Distorted`), which is exact within the
@@ -85,6 +86,16 @@ the calculator: ``numpy``, ``numba``, ``torch``, ``jax`` or ``cupy``.  The
 choice overrides the environment variable ``PYLORENZMIE_BACKEND``.  The
 distorted model works with ``numpy`` and ``numba`` only.  An unavailable
 choice is reported at startup.  (The short option ``-b`` is the background.)
+
+``-s`` or ``--solver`` chooses the solver of the fits of a GPU backend
+(``torch`` or ``cupy``; other backends ignore it).  The default, ``auto``,
+fits on the GPU when the fit has at least 20,000 pixels and nothing that the
+GPU solver refuses (bounds, or a loss other than least squares and Cauchy),
+and with scipy otherwise; with the default fraction of 0.25 of the pixels of
+the region, that is a region of 80,000 pixels or more.  ``device`` always fits
+on the GPU, and ``scipy`` always uses scipy.  Except for ``scipy``, the
+*Method* setting of the Optimizer tab then also offers *Automatic (GPU)* and
+*GPU solver*.
 
 Interface
 ---------

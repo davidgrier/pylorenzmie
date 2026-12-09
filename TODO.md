@@ -109,8 +109,11 @@
       so the user can judge whether the estimate is reasonable before optimizing
 - [x] Interactive residuals: the residual panel updates as parameters change,
       and the model is no longer clipped to the range of the data
-- [ ] GPU kernels: expose `cupyLorenzMie` and `torchLorenzMie` (CUDA, Metal)
-      as options in the GUI
+- [x] GPU kernels: `lmtool --backend torch` (or `cupy`) runs the GUI on that
+      calculator, with the GPU optimizer (`Optimizer.for_model`), and
+      `--solver {auto,scipy,device}` chooses the solver (the Optimizer tab
+      offers the GPU methods).  Open: a test of a fit through the window with
+      a GPU backend (`run_fit` was checked by hand on MPS).
 - [x] Layout: noise, piston and spherical fill the second row of the
       instrument controls
 - [ ] Gamma correction support
@@ -269,9 +272,12 @@
 - [x] Choose the optimizer: `Optimizer.for_model(model)` returns
       `torchOptimizer` or `cupyOptimizer` for a model whose `method` names the
       library; `Feature` (so `Frame`) and `lmtool.tasks.run_fit` use it.  The
-      solver stays scipy's; `settings['method'] = 'device'` is opt-in.  Still
-      open: `lmtool` always builds a `LorenzMie` (its GPU option is above),
-      and `Frame` has no setting for the device solver.
+      solver is chosen by `settings['method'] = 'auto'`, the default of the
+      GPU optimizers: the device solver from `auto_threshold` (20,000) pixels,
+      scipy below.  Open: the threshold is measured on an M1 Pro (about
+      20,000) and for CUDA only at 10,000 (no gain) and 40,000 (gain), so
+      measure CUDA at 15,000 to 30,000; `Frame` has no setting of its own for
+      the solver.
 - [ ] Device solver: bounds (a projection or a transform of the
       parameters), other losses, `LayeredSphere`, clusters and aberrations
       are untested; the benchmark has spheres of 0.5 to 3 um only.

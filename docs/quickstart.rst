@@ -162,6 +162,15 @@ Numba's and uncertainties within 1.4% (no faster than scipy below about
    optimizer = torchOptimizer(model=model)
    optimizer.settings['method'] = 'device'
 
+The default method of these optimizers is ``'auto'``, which chooses for each
+fit: the device solver for at least ``auto_threshold`` pixels (20,000) when
+the settings have nothing that it refuses (bounds, a loss other than least
+squares and Cauchy, other settings of scipy), and the solver of scipy
+otherwise (``'lm'``, or ``'trf'`` for a robust loss or bounds).  The
+attribute ``solver`` of the optimizer says which one the last fit used.
+:meth:`Optimizer.for_model() <pylorenzmie.analysis.Optimizer.Optimizer.for_model>`
+returns the optimizer that goes with a model, and ``Feature`` and ``Frame`` use it.
+
 See :class:`~pylorenzmie.analysis.Optimizer.Optimizer` for all of the
 settings.
 

@@ -19,7 +19,8 @@ def argument_parser() -> argparse.ArgumentParser:
     -------
     argparse.ArgumentParser
         Parser of the file to open and of the options ``--background``,
-        ``--dark``, ``--saturation``, ``--distorted`` and ``--backend``.
+        ``--dark``, ``--saturation``, ``--distorted``, ``--backend`` and
+        ``--solver``.
     '''
     default_file = str(_ROOT / 'docs' / 'tutorials' / 'crop.png')
 
@@ -66,5 +67,15 @@ def argument_parser() -> argparse.ArgumentParser:
         help=('calculator of the scattering model '
               '(default: PYLORENZMIE_BACKEND, else numba '
               'if installed, else numpy)'),
+    )
+    parser.add_argument(
+        '-s',
+        '--solver',
+        choices=('auto', 'scipy', 'device'),
+        default='auto',
+        help=('solver of the fits with a GPU backend (torch, cupy): '
+              'auto fits on the GPU when the fit has many pixels and '
+              'otherwise with scipy, scipy always uses scipy, and device '
+              'always fits on the GPU (default: auto)'),
     )
     return parser
