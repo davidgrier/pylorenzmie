@@ -307,6 +307,10 @@ and it is still 3 times faster than Numba at a megapixel.  The
 single-precision holograms of CuPy and Torch agree with the double-precision
 ones to 2e-6 or better (NumPy, Numba and JAX work in double precision).
 JAX is slower than Numba.
+``tools/benchmark_fits.py`` in the repository times these fits on your own
+machine (``python tools/benchmark_fits.py``): it prints the versions of the
+libraries, the time of each backend and solver at each image size, and how
+well the fits agree.  The times above depend on the hardware.
 To use one, set the environment variable ``PYLORENZMIE_BACKEND`` to
 ``numpy``, ``numba``, ``torch``, ``jax`` or ``cupy`` (an unavailable choice
 raises ``ImportError``), or import the class from its module, for example

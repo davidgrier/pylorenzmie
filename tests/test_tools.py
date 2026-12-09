@@ -149,5 +149,64 @@ class TestTrainMLPEstimator(unittest.TestCase):
         self.assertEqual(y.shape, (3, 3))
 
 
+class TestBenchmarkFits(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tool = load('benchmark_fits')
+
+    def test_importing_does_not_run_the_benchmark(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            load('benchmark_fits')
+        self.assertEqual(out.getvalue(), '')
+
+    def test_the_processor_always_works(self):
+        self.assertIsNotNone(self.tool.calculator('cpu'))
+
+    def test_a_backend_that_does_not_work_is_none(self):
+        with patch.dict('sys.modules',
+                        {'pylorenzmie.theory.cupyLorenzMie': None}):
+            self.assertIsNone(self.tool.calculator('cupy'))
+
+    def test_a_simulation_is_an_image_and_a_start(self):
+        hologram, start = self.tool.simulate(41)
+        self.assertEqual(hologram.shape, (41, 41))
+        self.assertAlmostEqual(start['a_p'], 1.01)
+        again, _ = self.tool.simulate(41)
+        np.testing.assert_array_equal(hologram.data, again.data)
+
+    def test_agreement_is_in_units_of_the_uncertainty(self):
+        reference = dict(x_p=10., dx_p=0.1, a_p=1., da_p=0.01)
+        result = dict(x_p=10.05, dx_p=0.11, a_p=1., da_p=0.01)
+        shift, spread = self.tool.agreement(result,
+                                            reference,
+                                            ('x_p', 'a_p'))
+        self.assertAlmostEqual(shift, 0.5)
+        self.assertAlmostEqual(spread, 10.)
+
+    def test_the_table_has_a_line_for_each_fit(self):
+        rows = self.tool.benchmark(sizes=(41,),
+                                   backends=('cpu',),
+                                   repeats=1)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual((row.backend, row.solver), ('cpu', 'scipy'))
+        self.assertEqual(row.pixels, 41 * 41)
+        self.assertAlmostEqual(row.speedup['robust'], 1.)
+        self.assertEqual(row.shift, 0.)
+        text = self.tool.table(rows)
+        self.assertEqual(len(text.splitlines()), 3)
+        self.assertIn('cpu', text)
+
+    def test_the_script_prints_the_versions_and_the_table(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.tool.main(['--sizes', '41',
+                            '--backends', 'cpu',
+                            '--repeats', '1'])
+        self.assertIn('pylorenzmie', out.getvalue())
+        self.assertIn('least squares', out.getvalue())
+
+
+
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()
