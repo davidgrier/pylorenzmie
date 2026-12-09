@@ -232,7 +232,6 @@ class TestOptimizer(unittest.TestCase):
         self.assertLess(result['npix'], ny * nx)
 
 
-@unittest.skipUnless(_jax_available, 'JAX not installed')
 class TestForModel(unittest.TestCase):
     '''Optimizer.for_model picks the optimizer of the library of a model.'''
 
@@ -274,6 +273,7 @@ class TestForModel(unittest.TestCase):
             self.assertIs(type(Optimizer.for_model(model)), Optimizer)
 
 
+@unittest.skipUnless(_jax_available, 'JAX not installed')
 class TestOptimizerAnalyticalJac(unittest.TestCase):
     '''Verify Optimizer uses the analytical Jacobian when available.'''
 
