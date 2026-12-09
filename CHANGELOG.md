@@ -6,6 +6,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+## [3.15.0] - 2026-12-09
+
 ### Added
 
 * `cupyOptimizer` fits entirely on the GPU with
