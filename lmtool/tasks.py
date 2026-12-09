@@ -205,10 +205,10 @@ def run_fit(snapshot: Snapshot, cancel: threading.Event) -> FitResult:
     hologram = _hologram(snapshot)
     mask = Mask(fraction=snapshot.fraction)
     mask.exclude = hologram.excluded
-    optimizer = Optimizer(model=model,
-                          mask=mask,
-                          fixed=list(snapshot.fixed),
-                          settings=snapshot.settings)
+    optimizer = Optimizer.for_model(model,
+                                    mask=mask,
+                                    fixed=list(snapshot.fixed),
+                                    settings=snapshot.settings)
     result = optimizer.optimize(hologram)
     properties = cast(dict[str, float], dict(model.properties))
     return FitResult(properties, result, optimizer.metadata)

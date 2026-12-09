@@ -30,9 +30,13 @@ All notable changes to pylorenzmie are recorded here. The format follows
   times faster than the scipy solver with the same calculator for 40,000 pixels
   or more, 6.6 to 23 times faster than Numba, and no faster for 10,000 pixels
   or fewer.  The uncertainties come from a Jacobian in single precision, and
-  agree with those of a fit in double precision to 0.1%.  Tested on CUDA only:
-  the sums are in single precision on Apple and Intel GPUs (`sum_dtype`), which
-  have not run it.
+  agree with those of a fit in double precision to 0.1%.  The sums are in
+  single precision on Apple and Intel GPUs (`sum_dtype`).  On an Apple M1 Pro
+  (Metal) it fits a sphere in an image of 40,000 pixels in 17 ms and of
+  640,000 in 89 ms, 3 times faster than the solver of scipy with the same
+  calculator at the larger size and 100 times faster than Numba, with
+  parameters within 0.1 sigma of Numba's and uncertainties within 1.4%.  Intel
+  GPUs have not run it.
 * `DeviceOptimizer` (`pylorenzmie.analysis.DeviceOptimizer`), the part of
   `cupyOptimizer` that does not depend on CuPy, which it and `torchOptimizer`
   subclass.  `devicelm.device_least_squares` takes an `ArrayOps` (`NumpyOps`
@@ -42,6 +46,12 @@ All notable changes to pylorenzmie are recorded here. The format follows
 * `cupyLorenzMie.diff_steps`: the finite-difference steps that single
   precision resolves (those of `torchLorenzMie`), none in double precision.
   `cupyOptimizer` with the solver of scipy now differences with them.
+* `Optimizer.for_model(model)` returns the optimizer that goes with a model:
+  `torchOptimizer` or `cupyOptimizer` when the `method` of the model names
+  that library, `Optimizer` otherwise.  `Feature` (and so `Frame`) and the
+  fits of `lmtool` use it, so a feature with a GPU model computes its
+  residuals on the GPU.  The solver is still scipy's unless
+  `settings['method'] = 'device'`.
 
 ### Changed
 

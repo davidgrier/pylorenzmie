@@ -11,7 +11,7 @@ import unittest
 import numpy as np
 from scipy.optimize import least_squares
 
-from pylorenzmie.analysis import Mask, Optimizer
+from pylorenzmie.analysis import Feature, Mask, Optimizer
 from pylorenzmie.analysis.devicelm import (NumpyOps, device_least_squares,
                                            matched_scale)
 from pylorenzmie.analysis.Hologram import Hologram
@@ -264,8 +264,84 @@ class TestTorchOptimizer(unittest.TestCase):
         residuals = optimizer._device_residuals(np.array(values))
         self.assertTrue(bool((residuals == 1e6).all()))
 
+    def test_for_model_and_feature_choose_it(self):
+        model = torchLorenzMie()
+        self.assertIsInstance(Optimizer.for_model(model), torchOptimizer)
+        feature = Feature(self.hologram, model=model)
+        self.assertIsInstance(feature.optimizer, torchOptimizer)
+
     def test_the_method_matches_the_calculator(self):
         self.assertIn(torchOptimizer.method, torchLorenzMie.method)
+
+
+@unittest.skipUnless(HAS_TORCH and _device == 'mps',
+                     'torch with an Apple GPU not available')
+class TestTorchOptimizerOnApple(unittest.TestCase):
+    '''The method 'device' on the Metal kernel, with sums in single precision.
+
+    A GPU of Apple has no double precision, so the default `sum_dtype` is
+    float32; these fits check that the solver still agrees with scipy's.
+    '''
+
+    SHAPE = (201, 201)
+
+    def hologram(self, truth, **aberrations):
+        from pylorenzmie.theory import Aberrated
+        model = Aberrated(LorenzMie)(
+            coordinates=LMObject.meshgrid(self.SHAPE),
+            **aberrations,
+        )
+        model.properties = truth
+        noise = np.random.default_rng(0).normal(0., 0.02, self.SHAPE)
+        return Hologram(model.hologram().reshape(self.SHAPE) + noise)
+
+    def fit(self, cls, calculator, hologram, start, **aberrations):
+        from pylorenzmie.theory import Aberrated
+        model = Aberrated(calculator)(
+            coordinates=LMObject.meshgrid(self.SHAPE),
+            **aberrations,
+        )
+        model.properties = start
+        model.instrument.noise = 0.02
+        optimizer = cls(model=model)
+        if cls is torchOptimizer:
+            optimizer.settings['method'] = 'device'
+        return optimizer.optimize(hologram)
+
+    def same(self, fit, reference, names, delta, ratio=0.03):
+        for p in names:
+            error = reference['d' + p]
+            self.assertAlmostEqual(fit[p], reference[p], delta=delta * error)
+            self.assertAlmostEqual(fit['d' + p] / error, 1., delta=ratio)
+
+    def test_an_aberrated_fit_agrees_with_scipy(self):
+        aberrations = dict(spherical=0.3)
+        hologram = self.hologram(TRUTH, **aberrations)
+        start = dict(TRUTH, z_p=203., a_p=0.76)
+        fit = self.fit(torchOptimizer,
+                       torchLorenzMie,
+                       hologram,
+                       start,
+                       **aberrations)
+        reference = self.fit(Optimizer,
+                             LorenzMie,
+                             hologram,
+                             start,
+                             **aberrations)
+        self.assertTrue(fit['success'])
+        self.same(fit, reference, VARIABLES, delta=0.2)
+
+    def test_a_large_sphere_agrees_with_scipy(self):
+        # radius 2 um, index 1.58: the rings are fine and the model is the
+        # least precise in single precision (the median error of the fit
+        # is a small fraction of its uncertainty, not zero)
+        truth = dict(x_p=100.3, y_p=99.6, z_p=200., a_p=2., n_p=1.58)
+        start = dict(truth, z_p=203., a_p=2.06)
+        hologram = self.hologram(truth)
+        fit = self.fit(torchOptimizer, torchLorenzMie, hologram, start)
+        reference = self.fit(Optimizer, LorenzMie, hologram, start)
+        self.assertTrue(fit['success'])
+        self.same(fit, reference, VARIABLES, delta=0.5, ratio=0.05)
 
 
 if __name__ == '__main__':  # pragma: no cover

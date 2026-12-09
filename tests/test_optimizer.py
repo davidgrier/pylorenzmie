@@ -1,4 +1,6 @@
 import importlib
+import sys
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -231,6 +233,47 @@ class TestOptimizer(unittest.TestCase):
 
 
 @unittest.skipUnless(_jax_available, 'JAX not installed')
+class TestForModel(unittest.TestCase):
+    '''Optimizer.for_model picks the optimizer of the library of a model.'''
+
+    def fake(self, module, name):
+        # a stand-in for a module that needs a GPU library
+        cls = type(name, (Optimizer,), {'method': 'numpy'})
+        return {module: types.SimpleNamespace(**{name: cls})}, cls
+
+    def test_a_cpu_model_gets_optimizer(self):
+        for model in (LorenzMie(), None):
+            with self.subTest(model=model):
+                optimizer = Optimizer.for_model(model)
+                self.assertIs(type(optimizer), Optimizer)
+
+    def test_keywords_reach_the_optimizer(self):
+        mask = Mask()
+        optimizer = Optimizer.for_model(LorenzMie(), mask=mask, robust=True)
+        self.assertIs(optimizer.mask, mask)
+        self.assertTrue(optimizer.robust)
+
+    def test_a_library_gets_its_optimizer(self):
+        cases = {'torch numpy': ('pylorenzmie.analysis.torchOptimizer',
+                                 'torchOptimizer'),
+                 'cupy numpy': ('pylorenzmie.analysis.cupyOptimizer',
+                                'cupyOptimizer')}
+        for method, (module, name) in cases.items():
+            with self.subTest(method):
+                modules, cls = self.fake(module, name)
+                model = LorenzMie()
+                with patch.dict(sys.modules, modules), \
+                        patch.object(type(model), 'method', method):
+                    optimizer = Optimizer.for_model(model)
+                self.assertIs(type(optimizer), cls)
+                self.assertIs(optimizer.model, model)
+
+    def test_the_name_of_a_library_is_a_word_of_the_method(self):
+        model = LorenzMie()
+        with patch.object(type(model), 'method', 'pytorchish numpy'):
+            self.assertIs(type(Optimizer.for_model(model)), Optimizer)
+
+
 class TestOptimizerAnalyticalJac(unittest.TestCase):
     '''Verify Optimizer uses the analytical Jacobian when available.'''
 

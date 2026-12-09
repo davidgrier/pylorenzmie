@@ -140,13 +140,18 @@ uncertainties, and takes neither bounds nor the other settings of scipy:
 The same method is in
 :class:`~pylorenzmie.analysis.torchOptimizer.torchOptimizer`, for the
 :class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie` calculator on CUDA
-(and, untested, Intel and Apple GPUs).  Import it from its module, because
+and Apple GPUs (untested on Intel).  Import it from its module, because
 ``pylorenzmie.analysis`` does not load torch.  On a TITAN RTX it is 4 to 6
 times faster than the same optimizer with the solver of scipy for 40,000 pixels
 or more (9 times for the robust loss), 7 to 23 times faster than Numba (11 to
 23 for the robust loss), and no faster for 10,000 pixels or fewer.  Its
 uncertainties come from a Jacobian in single precision, and agree with those of
-the double-precision fit to 0.1% in the tests:
+the double-precision fit to 0.1% in the tests.  On an Apple M1 Pro (Metal,
+sums in single precision) a whole image of 40,000 pixels takes 17 ms and of
+640,000 pixels 89 ms, 3 times faster than the solver of scipy at the larger
+size and 100 times faster than Numba, with parameters within 0.1 sigma of
+Numba's and uncertainties within 1.4% (no faster than scipy below about
+10,000 pixels):
 
 .. code-block:: python
 

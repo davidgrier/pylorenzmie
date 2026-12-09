@@ -248,20 +248,30 @@
       Numba, and no faster for 10,000 or fewer.  Its uncertainties, from a
       Jacobian in single precision, agree with the double-precision ones to
       0.1% (1 um sphere, 40,000 to 1,000,000 pixels).
-- [ ] `torchOptimizer` on Apple (MPS), Intel (XPU) and ROCm: not run.  The
-      sums are in single precision there (`sum_dtype`); `hologram(device=True)`
-      returns the buffer of the Metal kernel, and keeps its host tables until
-      the next call synchronizes.  Run `tests/test_torchoptimizer.py` and
-      `tests/test_torchlorenzmie.py` on the hardware.
+- [x] `torchOptimizer` on Apple (MPS): run on an M1 Pro (2026-12-09), with the
+      sums in single precision (`sum_dtype`).  Fits of one sphere (0.5, 1 and
+      2 um, 101 x 101 to 800 x 800 pixels) agree with Numba to 0.1 sigma
+      (one fit of a 2 um sphere to 1 sigma, the single-precision model) and
+      their uncertainties to 1.4%.  The method `'device'` takes 17 ms at
+      40,000 pixels and 89 ms at 640,000 (1 um), 3 times faster than scipy on
+      MPS at the larger size and 100 times faster than Numba; no faster than
+      scipy below about 10,000 pixels.  An aberrated fit agrees too.
+      `tests/test_torchoptimizer.py` has Apple-only tests of both.
+- [ ] `torchOptimizer` on Intel (XPU) and ROCm: not run.  Run
+      `tests/test_torchoptimizer.py` and `tests/test_torchlorenzmie.py` on the
+      hardware.
 - [ ] The Jacobian in double precision that `cupyOptimizer` computes for the
       covariance (`_refine`) costs about a third of a fit of a megapixel (6
       evaluations of the 10-times slower double-precision kernel), and for
       the 1 um sphere the single-precision Jacobian of `torchOptimizer` gives
       uncertainties that agree to 0.1%.  Test more spheres and, if it holds,
       make the pass optional (or off) for `cupyOptimizer` too.
-- [ ] Choose the optimizer: `Feature` makes an `Optimizer`, so `Frame`,
-      `Feature` and `lmtool` cannot use `cupyOptimizer`; let the model's
-      `method` (or `PYLORENZMIE_BACKEND`) select it.
+- [x] Choose the optimizer: `Optimizer.for_model(model)` returns
+      `torchOptimizer` or `cupyOptimizer` for a model whose `method` names the
+      library; `Feature` (so `Frame`) and `lmtool.tasks.run_fit` use it.  The
+      solver stays scipy's; `settings['method'] = 'device'` is opt-in.  Still
+      open: `lmtool` always builds a `LorenzMie` (its GPU option is above),
+      and `Frame` has no setting for the device solver.
 - [ ] Device solver: bounds (a projection or a transform of the
       parameters), other losses, `LayeredSphere`, clusters and aberrations
       are untested; the benchmark has spheres of 0.5 to 3 um only.

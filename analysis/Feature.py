@@ -116,7 +116,7 @@ class Feature(Hologram):
             particle = self.model.single()
             particle.x_p, particle.y_p = self._centers[0]
 
-        self.optimizer = Optimizer(model=self.model, mask=m)
+        self.optimizer = Optimizer.for_model(self.model, mask=m)
         if fixed is None and pair:
             fixed = _PAIR_FIXED
         if fixed is not None:

@@ -43,6 +43,8 @@ independent, and are too small when the residuals are correlated, as the
 structure that a model does not explain usually is.
 '''
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 from typing import Any
 
@@ -713,6 +715,43 @@ class Optimizer(LMObject):
                 rho = loss(squared)[0]
             redchi = float(np.sum(rho)) / ndeg
         return redchi, uncertainty
+
+    @classmethod
+    def for_model(cls,
+                  model: LorenzMie | None = None,
+                  **kwargs: Any) -> Optimizer:
+        '''The optimizer that goes with a model.
+
+        A model whose ``method`` names a GPU library gets the optimizer of
+        that library, which computes the residual on the GPU:
+        :class:`~pylorenzmie.analysis.torchOptimizer.torchOptimizer` for
+        ``'torch'`` and
+        :class:`~pylorenzmie.analysis.cupyOptimizer.cupyOptimizer` for
+        ``'cupy'``.  Any other model gets :class:`Optimizer`.  The
+        solver stays that of scipy, as in every optimizer: to fit on the GPU
+        set ``settings['method'] = 'device'`` of the result.
+
+        Parameters
+        ----------
+        model : LorenzMie, optional
+            Generative scattering model.  Default: ``LorenzMie()``.
+        **kwargs
+            Passed to the optimizer.
+
+        Returns
+        -------
+        optimizer : Optimizer
+            An instance of the class that suits the model.
+        '''
+        model = model or LorenzMie()
+        names = model.method.split()
+        if 'torch' in names:
+            from pylorenzmie.analysis.torchOptimizer import torchOptimizer
+            return torchOptimizer(model=model, **kwargs)
+        if 'cupy' in names:
+            from pylorenzmie.analysis.cupyOptimizer import cupyOptimizer
+            return cupyOptimizer(model=model, **kwargs)
+        return Optimizer(model=model, **kwargs)
 
     @classmethod
     def example(cls,
