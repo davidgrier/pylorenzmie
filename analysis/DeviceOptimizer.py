@@ -17,8 +17,7 @@ from numpy.typing import NDArray
 import pandas as pd
 from scipy.optimize import OptimizeResult
 
-from pylorenzmie.analysis.devicelm import (ArrayOps, Refine,
-                                           device_least_squares,
+from pylorenzmie.analysis.devicelm import (ArrayOps, device_least_squares,
                                            matched_scale)
 from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.analysis.Optimizer import (MATCHED_SCALE, MINIMUM_SPREAD,
@@ -58,8 +57,7 @@ class DeviceOptimizer(Optimizer):
     robust loss or bounds.  :attr:`solver` says which one the last fit used.
 
     A subclass defines :attr:`ops` and the methods ``_to_device``,
-    ``_hologram``, ``_full`` and ``_all_finite``, and may define
-    ``_refine``.
+    ``_hologram``, ``_full`` and ``_all_finite``.
 
     Inherits from :class:`~pylorenzmie.analysis.Optimizer.Optimizer`.
     '''
@@ -95,12 +93,6 @@ class DeviceOptimizer(Optimizer):
     def _all_finite(self, array: Any) -> bool:
         '''Whether every element of the array of the device is finite.'''
         raise NotImplementedError
-
-    def _refine(self) -> Refine | None:
-        '''Residuals and Jacobian in a higher precision than the model has,
-        for the covariance of a fit; None if the model has no higher
-        precision, or if it computes in the highest already.'''
-        return None
 
     @property
     def data(self) -> Image | None:
@@ -191,8 +183,7 @@ class DeviceOptimizer(Optimizer):
             ftol=settings.get('ftol', 1e-7),
             xtol=settings.get('xtol', 1e-8),
             gtol=settings.get('gtol', 1e-6),
-            max_nfev=settings.get('max_nfev'),
-            refine=self._refine())
+            max_nfev=settings.get('max_nfev'))
         self._started = False
         x = p0
         scale = float(f_scale) if loss == 'cauchy' and f_scale != 'auto' \
@@ -201,7 +192,8 @@ class DeviceOptimizer(Optimizer):
             # least squares first, to match the scale to its residuals
             first = device_least_squares(self._device_residuals,
                                          p0,
-                                         **dict(keywords, refine=None))
+                                         covariance=False,
+                                         **keywords)
             x = first.x
             scale = matched_scale(self._device_residuals(x),
                                   ops,

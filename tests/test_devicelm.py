@@ -66,15 +66,17 @@ class TestDeviceLeastSquares(unittest.TestCase):
     def test_the_covariance_is_that_of_the_jacobian(self):
         problem = Decay()
 
-        def refine(x):
-            jacobian = least_squares(problem.fun, x, max_nfev=1).jac
-            return problem.fun(x), jacobian
-
-        fit = solve(problem, refine=refine)
+        fit = solve(problem)
         jacobian = least_squares(problem.fun, fit.x, method='lm').jac
         np.testing.assert_allclose(fit.normal,
                                    jacobian.T @ jacobian,
                                    rtol=1e-4)
+
+    def test_the_covariance_can_be_left_out(self):
+        problem = Decay()
+        fit = solve(problem, covariance=False)
+        self.assertIsNone(fit.normal)
+        np.testing.assert_allclose(fit.x, solve(problem).x)
 
     def test_cauchy_loss_agrees_with_scipy(self):
         problem = Decay(outliers=20)

@@ -119,6 +119,9 @@ class Mask(LMObject):
             allowed &= ~self.exclude
         candidates = np.flatnonzero(allowed)
         k = int(round(min(max(self.fraction, 0.), 1.) * candidates.size))
+        if k == candidates.size:
+            self._mask = allowed
+            return
         chosen = self._generator().choice(candidates, size=k, replace=False)
         mask = np.zeros(allowed.size, dtype=bool)
         mask[chosen] = True

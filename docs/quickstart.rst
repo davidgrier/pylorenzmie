@@ -116,11 +116,11 @@ With a CuPy calculator and
 :class:`~pylorenzmie.analysis.cupyOptimizer.cupyOptimizer` (which a ``Feature``
 does not choose: use it as below) the method ``'device'`` runs the whole fit
 on the GPU, and only the normal equations of a few parameters come back.  On a
-TITAN RTX it fits a whole image of 40,000 pixels in 26 ms, of 260,000 in 70 ms
-and of a megapixel in 0.25 s (the robust loss takes 50, 110 and 370 ms).  That
-is 2 to 3 times faster than the same optimizer with the solver of scipy (3 to 6
-times for the robust loss) and 8 to 16 times faster than Numba, but no faster
-for 10,000 pixels or fewer.
+TITAN RTX it fits a whole image of 40,000 pixels in 25 ms, of 260,000 in 54 ms
+and of a megapixel in 0.18 s (the robust loss takes 44, 96 and 260 ms).  That
+is 2 to 5 times faster than the same optimizer with the solver of scipy (3.5 to
+7.7 times for the robust loss) and 10 to 22 times faster than Numba, but no
+faster for 10,000 pixels or fewer.
 It does least squares and the robust Cauchy loss, with the same
 uncertainties, and takes neither bounds nor the other settings of scipy:
 
@@ -145,13 +145,13 @@ and Apple GPUs (untested on Intel).  Import it from its module, because
 times faster than the same optimizer with the solver of scipy for 40,000 pixels
 or more (9 times for the robust loss), 7 to 23 times faster than Numba (11 to
 23 for the robust loss), and no faster for 10,000 pixels or fewer.  Its
-uncertainties come from a Jacobian in single precision, and agree with those of
-the double-precision fit to 0.1% in the tests.  On an Apple M1 Pro (Metal,
-sums in single precision) a whole image of 40,000 pixels takes 17 ms and of
-640,000 pixels 89 ms, 3 times faster than the solver of scipy at the larger
-size and 100 times faster than Numba, with parameters within 0.1 sigma of
-Numba's and uncertainties within 1.4% (no faster than scipy below about
-10,000 pixels):
+uncertainties come from a Jacobian by central differences in single
+precision, and agree with those of the double-precision fit to 0.4%.  On an
+Apple M1 Pro (Metal, sums in single precision) a whole image of 40,000 pixels
+takes 17 ms and of 640,000 pixels 89 ms, 3 times faster than the solver of
+scipy at the larger size and 100 times faster than Numba, with parameters
+within 0.1 sigma of Numba's and uncertainties within 1.4% (forward
+differences; no faster than scipy below about 10,000 pixels):
 
 .. code-block:: python
 

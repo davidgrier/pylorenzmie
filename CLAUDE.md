@@ -348,12 +348,14 @@ returns an `OptimizeResult`) and, if it does not keep the Jacobian, overrides
 `analysis.devicelm.device_least_squares` runs the fit on the GPU (least
 squares or the Cauchy loss, no bounds; the same uncertainties), 2 to 6 times
 faster than scipy for 40,000 pixels or more and no faster for 10,000 or fewer.
-Its subclasses `cupyOptimizer` (Jacobian recomputed in double precision for the
-covariance) and `torchOptimizer` (no double precision; import it from its
+The covariance comes from a Jacobian by central differences at the solution
+(good to 0.4% in single precision, where forward differences are off by 5% at
+3 um).  Its subclasses `cupyOptimizer` and `torchOptimizer` (import it from its
 module, because torch is slow to import) give the library: `devicelm.ArrayOps`
-holds the few operations that the solver needs.  It is opt-in, and `Feature`
-makes an `Optimizer` of its own, so only a direct use of the GPU optimizers
-reaches it.
+holds the few operations that the solver needs.  `Optimizer.for_model(model)`
+(which `Feature`, so `Frame`, and `lmtool` use) returns the GPU optimizer of a
+GPU calculator, and `settings['method'] = 'auto'`, their default, runs the
+device solver from `auto_threshold` (20,000) pixels and scipy's below.
 
 **`Feature`** — bundles a data array, coordinates, `Mask`, `LorenzMie` model,
 `Estimator`, and `Optimizer` for a single particle. Call `estimate()` then

@@ -14,12 +14,12 @@ All notable changes to pylorenzmie are recorded here. The format follows
   by forward differences and its products on the device, and copies only the
   normal equations to the processor.  It does least squares and the Cauchy
   loss (`f_scale` a number or `'auto'`), with the uncertainties of
-  `Optimizer` (the Jacobian of a fit in single precision is computed again in
-  double precision for them), and refuses bounds and the other settings of
-  scipy.  On a TITAN RTX a whole image of 40,000 pixels takes 26 ms, and a
-  megapixel 0.25 s: 2 to 3 times faster than `cupyOptimizer` with scipy (3 to
-  6 times for the Cauchy loss), and 8 to 16 times faster than `Optimizer`
-  with Numba.  It is no faster for 10,000 pixels or fewer.  `Optimizer._solve`
+  `Optimizer` (from a Jacobian by central differences at the solution, good to
+  0.4% in single precision for spheres of up to 3 um), and refuses bounds and
+  the other settings of scipy.  On a TITAN RTX a whole image of 40,000 pixels
+  takes 25 ms, and a megapixel 0.18 s: 2 to 5 times faster than
+  `cupyOptimizer` with scipy (3.5 to 7.7 times for the Cauchy loss), and 10 to
+  22 times faster than `Optimizer` with Numba.  It is no faster for 10,000 pixels or fewer.  `Optimizer._solve`
   is the method that a subclass overrides to put another solver in, and
   `Optimizer._covariance` gives the covariance of the parameters, for a solver
   that does not keep the Jacobian.
@@ -29,13 +29,13 @@ All notable changes to pylorenzmie are recorded here. The format follows
   fit runs there, as for `cupyOptimizer`.  On a TITAN RTX it is 4.6 to 6.1
   times faster than the scipy solver with the same calculator for 40,000 pixels
   or more, 6.6 to 23 times faster than Numba, and no faster for 10,000 pixels
-  or fewer.  The uncertainties come from a Jacobian in single precision, and
-  agree with those of a fit in double precision to 0.1%.  The sums are in
-  single precision on Apple and Intel GPUs (`sum_dtype`).  On an Apple M1 Pro
+  or fewer.  The uncertainties come from a Jacobian by central differences in
+  single precision, and agree with those of a fit in double precision to
+  0.4%.  The sums are in single precision on Apple and Intel GPUs (`sum_dtype`).  On an Apple M1 Pro
   (Metal) it fits a sphere in an image of 40,000 pixels in 17 ms and of
   640,000 in 89 ms, 3 times faster than the solver of scipy with the same
   calculator at the larger size and 100 times faster than Numba, with
-  parameters within 0.1 sigma of Numba's and uncertainties within 1.4%.  Intel
+  parameters within 0.1 sigma of Numba's and uncertainties within 1.4% (measured with forward differences).  Intel
   GPUs have not run it.
 * `DeviceOptimizer` (`pylorenzmie.analysis.DeviceOptimizer`), the part of
   `cupyOptimizer` that does not depend on CuPy, which it and `torchOptimizer`

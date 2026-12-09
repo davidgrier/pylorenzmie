@@ -202,7 +202,7 @@ class TestCupyOptimizer(unittest.TestCase):
             with self.assertRaisesRegex(ModelDomainError, 'not finite'):
                 optimizer.optimize(self.hologram)
 
-    def test_a_model_in_double_precision_needs_no_second_jacobian(self):
+    def test_a_model_in_double_precision_fits_too(self):
         model = StandIn(coordinates=LMObject.meshgrid(SHAPE))
         model.properties = START
         optimizer = self.cupyOptimizer(model=model,
@@ -214,14 +214,6 @@ class TestCupyOptimizer(unittest.TestCase):
         _, host = self.fit(Optimizer)
         assert_same_fit(self, device, host, optimizer.variables, 0.05, 0.02)
 
-    def test_the_covariance_pass_leaves_the_precision_alone(self):
-        model = StandIn()
-        model.double_precision = True
-        optimizer = self.cupyOptimizer(model=model, double_precision=True)
-        with optimizer._double_precision():
-            self.assertTrue(model.double_precision)
-        self.assertTrue(model.double_precision)
-
     def test_a_backend_gives_what_the_device_optimizer_needs(self):
         from pylorenzmie.analysis.DeviceOptimizer import DeviceOptimizer
         optimizer = DeviceOptimizer(model=StandIn())
@@ -232,7 +224,6 @@ class TestCupyOptimizer(unittest.TestCase):
                      lambda: optimizer._all_finite(np.ones(3))):
             with self.assertRaises(NotImplementedError):
                 hook()
-        self.assertIsNone(optimizer._refine())
 
     def test_single_precision_is_the_default(self):
         optimizer = self.cupyOptimizer(model=StandIn())

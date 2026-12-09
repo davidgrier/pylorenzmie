@@ -8,12 +8,8 @@ vector is copied to the processor for the solver; with the method
 package.
 '''
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Any
 import cupy as cp
-import numpy as np
-from numpy.typing import NDArray
 
 from pylorenzmie.analysis.devicelm import ArrayOps, NumpyOps
 from pylorenzmie.analysis.DeviceOptimizer import DeviceOptimizer
@@ -38,14 +34,14 @@ class cupyOptimizer(DeviceOptimizer):
     ``settings['method'] = 'device'`` the whole fit runs on the GPU, with
     :func:`~pylorenzmie.analysis.devicelm.device_least_squares`, and only
     the normal equations of a few parameters come back.  On a TITAN RTX that
-    is 2 to 3 times faster for least squares (3 to 6 times for a robust
+    is 2 to 5 times faster for least squares (3.5 to 7.7 times for a robust
     loss) for an image of 40,000 pixels or more, and no faster for one of
     10,000 pixels or fewer.  The solver does least squares or a
     Cauchy loss (``loss='cauchy'``, with ``f_scale`` a number or
     ``'auto'``) with ``ftol``, ``xtol``, ``gtol`` and ``max_nfev``, and
-    refuses bounds and anything else that scipy would do.  A fit in single
-    precision has its uncertainties from a Jacobian that is computed again
-    in double precision.
+    refuses bounds and anything else that scipy would do.  The
+    uncertainties come from a Jacobian by central differences at the
+    solution, which is good to 0.4% in single precision.
 
     Parameters
     ----------
@@ -86,42 +82,6 @@ class cupyOptimizer(DeviceOptimizer):
 
     def _all_finite(self, array: cp.ndarray) -> bool:
         return bool(cp.isfinite(array).all())
-
-    def _refine(self) -> Any:
-        return None if self.model.double_precision else self._exact
-
-    @contextmanager
-    def _double_precision(self) -> Iterator[None]:
-        '''The model in double precision, for the covariance.'''
-        model = self.model
-        if model.double_precision:
-            yield
-            return
-        model.double_precision = True
-        try:
-            yield
-        finally:
-            model.double_precision = False
-
-    def _exact(self,
-               values: NDArray[np.floating]) -> tuple[cp.ndarray,
-                                                      cp.ndarray]:
-        '''Residuals and Jacobian at the values in double precision.'''
-        data = cp.asarray(self._pixels, dtype=cp.float64)
-        noise = self.model.instrument.noise
-        with self._double_precision():
-            def residuals(values: NDArray[np.floating]) -> cp.ndarray:
-                names = self.variables
-                self.model.properties = dict(zip(names, values, strict=True))
-                return (self.model.hologram(device=True) - data) / noise
-
-            r = residuals(values)
-            columns = []
-            for index, step in enumerate(self._steps(values)):
-                moved = np.array(values, dtype=float)
-                moved[index] += step
-                columns.append((residuals(moved) - r) / step)
-        return r, cp.stack(columns, axis=1)
 
 
 if __name__ == '__main__':  # pragma: no cover
