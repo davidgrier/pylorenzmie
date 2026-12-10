@@ -537,7 +537,8 @@ Open findings of the review of the code base; the notes behind them are in
 
 - [x] CI: ruff and `actionlint`; pyright on the whole package; the tests on
       Python 3.11-3.14 with Numba and on 3.12 without; the GUI tests on PyQt6,
-      PyQt5 and PySide6 and on macOS (coverage in one of them); JAX on a CPU;
+      PyQt5 and PySide6 (coverage in one of them) and, in `macos.yml`, which
+      a release does not wait for, on macOS; JAX on a CPU;
       the wheel, installed outside the checkout; the documentation with
       warnings as errors.  A release waits for the
       tests of its commit.  Python 3.10 is no longer supported

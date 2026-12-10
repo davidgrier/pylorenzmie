@@ -142,7 +142,9 @@ Release steps:
 1. Bump `version` in `pyproject.toml` only.
 2. Commit and push, and wait for the `Tests` workflow to pass on every job
    that counts (`publish.yml` checks this, and releases nothing if the tests
-   failed or never ran on the commit).
+   failed or never ran on the commit).  The `macOS` workflow is apart and
+   does not hold up a release, because GitHub often has no macOS runner: run
+   the tests on a Mac before tagging if it did not run.
 3. Tag and push the tag:
 
 ```bash

@@ -1,0 +1,46 @@
+name: macOS
+
+# The suite with Qt on macOS, where lmtool is used.  It is apart from the
+# Tests workflow, which a release waits for, because GitHub often has no
+# macOS runner to give: a job that never starts must not hold up a release.
+# A failure of a job that did run is a real one: look at it.
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+    branches: ["master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gui:
+    name: GUI pyqt6 / macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      QT_QPA_PLATFORM: offscreen
+      QT_API: pyqt6
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package and test dependencies
+        run: pip install -e ".[dev,numba,pyqt6]"
+
+      - name: Run the tests
+        run: python -m pytest --tb=short -q --durations=10

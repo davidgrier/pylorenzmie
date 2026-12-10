@@ -126,7 +126,7 @@ jobs:
 
   gui:
     # the whole suite with the widgets of lmtool, with Qt drawing to no
-    # display, on each Qt binding, and on macOS, where lmtool is used
+    # display, on each Qt binding (macOS has a workflow of its own, macos.yml)
     name: GUI ${{ matrix.binding }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -142,9 +142,6 @@ jobs:
       matrix:
         os: ["ubuntu-latest"]
         binding: ["pyqt6", "pyqt5", "pyside6"]
-        include:
-          - os: macos-latest
-            binding: pyqt6
 
     steps:
       - uses: actions/checkout@v7

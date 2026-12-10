@@ -56,7 +56,8 @@ assertions did not look at.  The JAX tests are the one set that the default
 run leaves out, because JAX is optional; `python -m pytest -o addopts=` runs
 them.  Continuous integration lints the code and the workflows, checks the
 types, runs the tests on Python 3.11 to 3.14, with Numba and once without,
-runs the whole suite with Qt on each binding and on macOS, with coverage in
+runs the whole suite with Qt on each binding and (in a workflow of its own,
+which does not hold up a release) on macOS, with coverage in
 one job (which fails below the threshold in `pyproject.toml`), runs the JAX
 tests, installs the wheel outside the checkout, and builds the documentation
 with warnings as errors.
