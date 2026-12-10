@@ -40,8 +40,8 @@ authors:
 repository-code: https://github.com/davidgrier/pylorenzmie
 license: GPL-3.0-or-later
 url: https://pylorenzmie.readthedocs.io
-version: "3.14.0"
-date-released: "2026-12-07"
+version: "3.15.0"
+date-released: "2026-12-10"
 doi: 10.5281/zenodo.20784723
 keywords:
   - holography
