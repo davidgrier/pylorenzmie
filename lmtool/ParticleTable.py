@@ -37,7 +37,7 @@ class ParticleTable(QAbstractTableModel):
     currentChanged = Signal(int)
 
     COLUMNS = ('', 'x_p', 'y_p', 'source', 'status', 'z_p', 'a_p', 'n_p',
-               'chi2')
+               'chi2', 'confidence')
 
     def __init__(self) -> None:
         super().__init__()
@@ -90,8 +90,11 @@ class ParticleTable(QAbstractTableModel):
             return f'{self._position(row)[name == "y_p"]:.1f}'
         if name in ('source', 'status'):
             return row[name]
+        if name == 'confidence':
+            confidence = row['confidence']
+            return '' if confidence is None else f'{confidence:.2f}'
         if name in ('z_p', 'a_p', 'n_p'):
-            properties = row['properties']
+            properties = row['properties'] or row['estimate']
             if properties is None:
                 return ''
             return f'{properties[name]:.{3 if name != "z_p" else 1}f}'
@@ -141,7 +144,9 @@ class ParticleTable(QAbstractTableModel):
         '''A copy of what the table holds about a particle.
 
         Keys: ``x_p``, ``y_p``, ``radius``, ``source``, ``include``,
-        ``status``, ``properties`` and ``result``.
+        ``status``, ``properties``, ``result``, and what the detector said:
+        ``estimate`` (``z_p``, ``a_p`` and ``n_p``) and ``confidence``,
+        each None if it did not say.
         '''
         return dict(self._rows[row])
 
@@ -161,7 +166,9 @@ class ParticleTable(QAbstractTableModel):
     def setFound(self, candidates: pd.DataFrame) -> None:
         '''Replace the particles that the localizer found.
 
-        Particles that were added by hand stay.
+        Particles that were added by hand stay.  A detector that estimates
+        the particles, as CATCH does, gives the columns ``z_p``, ``a_p`` and
+        ``n_p``, and ``confidence``; they are kept with each particle.
         '''
         added = [row for row in self._rows if row['source'] == 'added']
         self.beginResetModel()
@@ -169,8 +176,24 @@ class ParticleTable(QAbstractTableModel):
                     candidates['y_p'],
                     candidates['bbox'],
                     strict=True)
-        self._rows = [self._new(x_p, y_p, radius_of(bbox), 'found')
-                      for x_p, y_p, bbox in found] + added
+        rows = [self._new(x_p, y_p, radius_of(bbox), 'found')
+                for x_p, y_p, bbox in found]
+        names = ('z_p', 'a_p', 'n_p')
+        if set(names) <= set(candidates.columns):
+            values = candidates[list(names)].to_numpy(float)
+            for row, estimate in zip(rows, values, strict=True):
+                if np.isfinite(estimate).all():
+                    row['estimate'] = dict(zip(names,
+                                               estimate.tolist(),
+                                               strict=True))
+                    row['status'] = 'estimated'
+        if 'confidence' in candidates:
+            confidences = candidates['confidence'].to_numpy(float)
+            for row, confidence in zip(rows,
+                                       confidences.tolist(),
+                                       strict=True):
+                row['confidence'] = confidence
+        self._rows = rows + added
         self._current = -1
         self.endResetModel()
         self.currentChanged.emit(-1)
@@ -207,6 +230,8 @@ class ParticleTable(QAbstractTableModel):
                     source=source,
                     include=True,
                     status='new',
+                    estimate=None,
+                    confidence=None,
                     properties=None,
                     result=None,
                     saved=False)

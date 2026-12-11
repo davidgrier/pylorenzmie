@@ -8,6 +8,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Added
 
+* `lmtool` keeps what CATCH says about each particle that it finds: the table
+  of particles shows its estimate and the confidence of the detection, and
+  selecting a particle loads the estimate, so that **Estimate** is not needed
+  before a fit.
 * A `Feature` whose estimate offers several starting points
   (`attrs['starts']`) makes a trial fit from each on a quarter of its masked
   pixels, and fits from the best.  `CATCHAnalyzer` offers CATCH's, so `Frame`

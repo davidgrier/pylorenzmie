@@ -268,6 +268,25 @@ class TestParticles(ToolTestCase):
         tool.nextParticle()                     # and around again
         self.assertAlmostEqual(tool.controls.properties['y_p'], 120., delta=1.)
 
+    def test_the_estimate_of_a_detection_is_loaded_when_selected(self):
+        tool = self.tool()
+        tool.session.setFixed('n_p')
+        index = tool.session.get('n_p')
+        found = dict(x_p=100.,
+                     y_p=120.,
+                     bbox=((50, 70), 100, 100),
+                     z_p=250.,
+                     a_p=0.9,
+                     n_p=1.6,
+                     confidence=0.9)
+        tool.particles.setFound(pd.DataFrame([found]))
+        tool.nextParticle()
+        self.assertEqual(tool.session.get('z_p'), 250.)
+        self.assertEqual(tool.session.get('a_p'), 0.9)
+        self.assertEqual(tool.session.get('n_p'), index)      # fixed
+        entry = tool.particles.entry(0)
+        self.assertEqual(entry['properties']['z_p'], 250.)
+
     def test_a_particle_that_is_not_checked_is_skipped(self):
         from qtpy.QtCore import Qt
         tool = self.tool()

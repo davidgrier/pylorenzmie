@@ -600,6 +600,8 @@ class LMTool(QMainWindow):
         self.imageWidget.setRegion(x_p, y_p, entry['radius'])
         if entry['properties'] is not None:
             self.session.update(entry['properties'])
+        elif entry['estimate'] is not None:
+            self._useEstimate(row, entry['estimate'])
         n = self.particles.count
         message = (f'Particle {row + 1} of {n} at ({x_p:.0f}, {y_p:.0f})')
         if entry['source'] == 'found' and self._nfound > n:
@@ -608,6 +610,16 @@ class LMTool(QMainWindow):
         elif n == 1 and entry['source'] == 'found':
             message = f'Only one particle found, at ({x_p:.0f}, {y_p:.0f})'
         self._say(message, 8000)
+
+    def _useEstimate(self, row: int, estimate: dict[str, float]) -> None:
+        '''Give a particle the estimate that its detection came with.
+
+        A parameter that is held fixed keeps its value.
+        '''
+        fixed = self.session.fixed
+        self.session.update({name: value for name, value in estimate.items()
+                             if name not in fixed})
+        self.particles.setEstimate(row, self.session.properties)
 
     def _particleRow(self) -> int:
         '''Row of the particle that the ROI is on, adding one if there is

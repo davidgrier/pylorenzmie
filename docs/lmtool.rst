@@ -164,8 +164,15 @@ Particles tab
 The **Particles** tab lists the particles that lmtool knows about: the ones
 that it found, and the ones that you added.  Each row shows where the particle
 is, whether it was found or added, what has been done with it (``new``,
-``estimated`` or ``fitted``), the fitted height, radius and index, and the
-reduced chi-squared of the fit.
+``estimated`` or ``fitted``), the height, radius and index, the reduced
+chi-squared of the fit, and the confidence of a detection of CATCH.
+
+With CATCH, the search also estimates each particle: the table shows ``z_p``,
+``a_p`` and ``n_p`` and the confidence of the detection, and selecting a
+particle that has not been estimated or fitted loads its values (a parameter
+that is held fixed keeps its own).  A detection of low confidence may well be
+false.  Without CATCH, use **Optimization → Estimate** on the particles that
+you want.
 
 * Click a row to move the ROI to the particle and to restore its parameters.
 * Uncheck a row to leave a particle out: Next Particle skips it and Save Result

@@ -74,6 +74,26 @@ class TestParticleTable(unittest.TestCase):
         self.assertEqual(self.table.entry(0)['source'], 'found')
         self.assertTrue(all(self.table.entry(r)['include'] for r in range(3)))
 
+    def test_a_detector_that_estimates_is_shown(self):
+        candidates = found(2).assign(z_p=[300., np.nan],
+                                     a_p=0.75,
+                                     n_p=1.45,
+                                     confidence=[0.97, 0.5])
+        self.table.setFound(candidates)
+        self.assertEqual(self.table.entry(0)['estimate'],
+                         dict(z_p=300., a_p=0.75, n_p=1.45))
+        self.assertIsNone(self.table.entry(1)['estimate'])
+        columns = self.table.COLUMNS
+
+        def shown(row, name):
+            return self.table.data(self.table.index(row, columns.index(name)))
+
+        self.assertEqual(shown(0, 'z_p'), '300.0')
+        self.assertEqual(shown(0, 'status'), 'estimated')
+        self.assertEqual(shown(1, 'z_p'), '')
+        self.assertEqual(shown(1, 'status'), 'new')
+        self.assertEqual(shown(1, 'confidence'), '0.50')
+
     def test_a_new_search_keeps_the_particles_that_were_added(self):
         self.table.add(5., 6., 40)
         self.table.setFound(found(2))
