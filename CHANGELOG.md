@@ -6,6 +6,12 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+* `lmtool` applies a value typed into a parameter's box when Return or Enter
+  is pressed.  The box showed the new value, but the model, the plots and a
+  fit kept the old one until another control took the focus.
+
 ## [3.16.0] - 2026-12-11
 
 ### Added

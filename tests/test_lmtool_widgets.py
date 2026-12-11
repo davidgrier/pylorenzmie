@@ -15,6 +15,8 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 try:
     import qtpy     # chooses the Qt binding (QT_API) before pyqtgraph can
+    from qtpy.QtCore import Qt
+    from qtpy.QtTest import QTest
     from pyqtgraph import mkQApp
     from pylorenzmie.lmtool.DoubleSlider import DoubleSlider
     from pylorenzmie.lmtool.DoubleSpinBox import DoubleSpinBox
@@ -95,9 +97,31 @@ class TestDoubleSpinBox(unittest.TestCase):
         box.stepBy(1)
         self.assertEqual(seen, [])
 
+    def test_return_and_enter_report_a_typed_value(self):
+        box = DoubleSpinBox()
+        box.setRange(0., 10.)
+        seen = []
+        box.editingFinished.connect(seen.append)
+        for key, typed in ((Qt.Key.Key_Return, '2'), (Qt.Key.Key_Enter, '3')):
+            seen.clear()
+            box.selectAll()
+            QTest.keyClicks(box, typed)
+            QTest.keyClick(box, key)
+            self.assertEqual(seen, [float(typed)])
+
 
 @unittest.skipUnless(_qt, 'a Qt binding is not available')
 class TestParameterWidget(unittest.TestCase):
+
+    def test_a_typed_value_is_reported_on_return(self):
+        widget = ParameterWidget()
+        widget.setRange([0., 10.])
+        seen = []
+        widget.valueChanged.connect(seen.append)
+        widget.spinbox.selectAll()
+        QTest.keyClicks(widget.spinbox, '2.5')
+        QTest.keyClick(widget.spinbox, Qt.Key.Key_Return)
+        self.assertAlmostEqual(seen[-1], 2.5, places=3)
 
     def test_settings_round_trip(self):
         widget = ParameterWidget()
