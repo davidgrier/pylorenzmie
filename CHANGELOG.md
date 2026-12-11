@@ -6,6 +6,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+## [3.16.1] - 2026-12-11
+
 ### Fixed
 
 * `lmtool` applies a value typed into a parameter's box when Return or Enter
