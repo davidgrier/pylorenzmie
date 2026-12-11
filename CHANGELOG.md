@@ -6,6 +6,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+## [3.16.0] - 2026-12-11
+
 ### Added
 
 * `lmtool` keeps what CATCH says about each particle that it finds: the table
