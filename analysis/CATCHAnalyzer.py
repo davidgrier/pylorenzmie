@@ -145,6 +145,15 @@ def _trimmed(image: Image,
     return trimmed
 
 
+def as_starts(candidates: Any) -> list[dict[str, float]]:
+    '''The starting points of CATCH, ``(z_p, a_p, n_p)``, best first, as
+    properties of a model; those that are not finite are left out.'''
+    if not isinstance(candidates, (list, tuple)):
+        return []
+    return [dict(zip(('z_p', 'a_p', 'n_p'), map(float, start), strict=True))
+            for start in candidates if np.isfinite(start).all()]
+
+
 @dataclass
 class CATCHAnalyzer(BaseEstimator):
     '''Find and estimate particles with CATCH.
@@ -276,9 +285,10 @@ class CATCHAnalyzer(BaseEstimator):
             [pixels], ``a_p`` [um] and ``n_p``, the ``confidence`` of the
             detection and its ``quality`` (``''``, or why not to trust the
             particle, which CATCH judges, with ``snr`` and ``saturated``,
-            in its own box).  ``attrs['nfound']`` is the number of
-            particles and ``attrs['warning']`` a warning about the
-            instrument, or ``''``.
+            in its own box) and ``starts`` (every starting point of a fit
+            that CATCH proposes, ``(z_p, a_p, n_p)``, best first).
+            ``attrs['nfound']`` is the number of particles and
+            ``attrs['warning']`` a warning about the instrument, or ``''``.
         '''
         with _lock:
             app = self._configured()
@@ -309,7 +319,9 @@ class CATCHAnalyzer(BaseEstimator):
         -------
         result : pandas.Series
             ``x_p``, ``y_p``, ``z_p`` [pixels], ``a_p`` [um] and ``n_p``;
-            ``attrs['warning']`` as for :meth:`localize`.
+            ``attrs['warning']`` as for :meth:`localize`, and
+            ``attrs['starts']``, the starting points that a
+            :class:`~pylorenzmie.analysis.Feature.Feature` tries.
 
         Raises
         ------
@@ -335,4 +347,6 @@ class CATCHAnalyzer(BaseEstimator):
         values = {name: float(found[name].iloc[0]) for name in names}
         result = pd.Series(dict(x_p=x_p, y_p=y_p, **values))
         result.attrs['warning'] = warning
+        if 'starts' in found:
+            result.attrs['starts'] = as_starts(found['starts'].iloc[0])
         return result

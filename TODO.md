@@ -424,9 +424,13 @@
       a PyTorch rewrite would be maintainable and integrate with `torchLorenzMie`.
 - [x] CATCH localizer and estimator: `analysis/CATCHAnalyzer.py`, optional,
       used by `Frame` and `lmtool`; the built-in `Localizer` remains.
-- [ ] `CATCHAnalyzer`: it uses the first of CATCH's starting points, which
-      did as well as the rest on 3 um silica spheres; test large spheres, where
-      other starts may matter.  Tested only on silica and simulations.
+- [x] `CATCHAnalyzer`: `Frame` tries all of CATCH's starting points
+      (`Feature`, trial fits on a quarter of the pixels).  400 simulated
+      spheres: radius within 5 nm for 88% against 79% from the first start
+      (85% against 72% from 2 um), 2.5 times the time (`devel/catch/`).
+      Open: test on real data; `lmtool` still uses the first start; no
+      measure of ambiguity (CATCH's `nsolutions`) and no preference for
+      `n_p` <= 1.8 as in CATCH's `select`.
 - [ ] Size of the boxes of a `CATCHAnalyzer`: the cutoff compares fringes
       with the pixel noise, but what favors small boxes on real holograms is
       what the model lacks (background structure, say).  With the minimum of

@@ -318,5 +318,40 @@ class TestFrameWithCATCH(Stubbed):
         self.assertEqual(single.particle.z_p, 150.)
 
 
+class TestStarts(Stubbed):
+    '''Every starting point of CATCH goes with its estimate.'''
+
+    STARTS = [(150., 0.75, 1.45), (300., 1.5, 1.6), (np.nan, 1., 1.5)]
+    USABLE = [dict(z_p=150., a_p=0.75, n_p=1.45),
+              dict(z_p=300., a_p=1.5, n_p=1.6)]
+
+    def test_estimate_offers_the_finite_starts(self):
+        found = pd.DataFrame(dict(z_p=[150.],
+                                  a_p=[0.75],
+                                  n_p=[1.45],
+                                  starts=[self.STARTS]))
+        self.stand_in(estimates=found)
+        result = CATCHAnalyzer().estimate(Hologram(self.hologram()))
+        self.assertEqual(result.attrs['starts'], self.USABLE)
+
+    def test_a_frame_gives_the_starts_to_its_features(self):
+        found = detections([0.9])
+        found['starts'] = [self.STARTS]
+        self.stand_in(found=found)
+        for nstarts in (None, 1):
+            with self.subTest(nstarts=nstarts):
+                frame = Frame(localizer=CATCHAnalyzer(), nstarts=nstarts)
+                frame.data = np.ones((300, 300))
+                frame.detect()
+                feature = frame.features[0]
+                self.assertEqual(feature.nstarts, nstarts)
+                estimate = feature.estimate()
+                self.assertEqual(estimate.attrs['starts'], self.USABLE)
+
+    def test_a_frame_needs_a_start(self):
+        with self.assertRaises(ValueError):
+            Frame(nstarts=0)
+
+
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

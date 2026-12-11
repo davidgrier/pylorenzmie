@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -24,6 +25,99 @@ class _Fixed(BaseEstimator):
 
     def estimate(self, hologram):
         return pd.Series({'a_p': 3.})
+
+
+class _Starts(BaseEstimator):
+    '''An estimator that offers several starting points.'''
+
+    def __init__(self, starts):
+        super().__init__()
+        self.starts = starts
+
+    @BaseEstimator.properties.getter
+    def properties(self):
+        return {}
+
+    def estimate(self, hologram):
+        result = pd.Series(dict(x_p=50.3, y_p=49.6, **self.starts[0]))
+        result.attrs['starts'] = self.starts
+        return result
+
+
+class TestFeatureStarts(unittest.TestCase):
+
+    BAD = dict(z_p=320., a_p=1.6, n_p=1.7)
+    GOOD = dict(z_p=153., a_p=0.76, n_p=1.45)
+    TRUTH = dict(x_p=50.3, y_p=49.6, z_p=150., a_p=0.75, n_p=1.45)
+
+    def feature(self, starts=None, **kwargs):
+        model = LorenzMie(coordinates=LorenzMie.meshgrid((101, 101)))
+        model.particle.properties = self.TRUTH
+        noise = np.random.default_rng(0).normal(0., 0.02, (101, 101))
+        data = model.hologram().reshape(101, 101) + noise
+        estimator = _Starts(starts or [self.BAD, self.GOOD])
+        feature = Feature(Hologram(data), estimator=estimator, **kwargs)
+        feature.mask.fraction = 0.4
+        feature.estimate()
+        return feature
+
+    def test_the_best_start_is_fitted(self):
+        result = self.feature().optimize()
+        self.assertAlmostEqual(result['a_p'], 0.75, delta=0.01)
+        self.assertAlmostEqual(result['z_p'], 150., delta=1.)
+
+    def test_nstarts_of_one_fits_from_the_estimate(self):
+        feature = self.feature()
+        feature.nstarts = 1
+        with mock.patch.object(feature, '_choose_start') as choose:
+            feature.optimize()
+        choose.assert_not_called()
+
+    def test_the_mask_is_as_it_was(self):
+        feature = self.feature()
+        result = feature.optimize()
+        self.assertEqual(feature.mask.fraction, 0.4)
+        self.assertIsNone(feature.mask.seed)
+        self.assertEqual(result['npix'], round(0.4 * 101 * 101))
+
+    def test_a_changed_model_is_fitted_as_it_is(self):
+        feature = self.feature()
+        feature.particle.a_p = 0.8
+        with mock.patch.object(feature, '_choose_start') as choose:
+            feature.optimize()
+        choose.assert_not_called()
+
+    def test_a_second_fit_tries_no_starts(self):
+        feature = self.feature()
+        feature.optimize()
+        with mock.patch.object(feature, '_choose_start') as choose:
+            feature.optimize()
+        choose.assert_not_called()
+
+    def test_a_fixed_parameter_keeps_its_value(self):
+        fixed = 'wavelength magnification n_m noise k_p n_p'.split()
+        feature = self.feature(fixed=fixed)
+        feature.particle.n_p = 1.45
+        feature._estimated['n_p'] = 1.45
+        feature.optimize()
+        self.assertEqual(feature.particle.n_p, 1.45)
+
+    def test_an_impossible_trial_is_not_chosen(self):
+        feature = self.feature()
+        possible = dict(x_p=50., y_p=50., z_p=150., a_p=0.75, n_p=1.45)
+        self.assertTrue(feature._possible(possible))
+        for name, value in (('a_p', -1.2), ('n_p', 0.), ('z_p', -5.),
+                            ('x_p', 1453.), ('y_p', -1841.)):
+            with self.subTest(name=name):
+                self.assertFalse(feature._possible({**possible,
+                                                    name: value}))
+
+    def test_a_start_that_cannot_be_fitted_is_passed_over(self):
+        outside = dict(self.BAD, a_p=3.)
+        feature = self.feature([self.BAD, outside, self.GOOD])
+        feature.optimizer.bounds = {'a_p': (0.5, 2.)}
+        result = feature.optimize()
+        self.assertAlmostEqual(result['a_p'], 0.75, delta=0.01)
 
 
 class TestFeature(unittest.TestCase):

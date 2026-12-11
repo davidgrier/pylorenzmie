@@ -25,7 +25,7 @@ of the table, with columns of its own (``x_p1``, ``x_p2`` and so on).
 '''
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import cast
 
 import numpy as np
@@ -34,6 +34,7 @@ import pandas as pd
 from pylorenzmie.theory import Instrument, LorenzMie, Pair
 from pylorenzmie.analysis import (BaseEstimator, CATCHAnalyzer, DEEstimator,
                                   Feature, Localizer)
+from pylorenzmie.analysis.CATCHAnalyzer import as_starts
 from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.analysis.pair_grouping import group_overlapping
 from pylorenzmie.lib import LMObject
@@ -67,6 +68,7 @@ class _Detected(BaseEstimator):
     z_p: float
     a_p: float
     n_p: float
+    starts: list[dict[str, float]] = field(default_factory=list)
 
     @LMObject.properties.getter
     def properties(self) -> Properties:
@@ -81,7 +83,9 @@ class _Detected(BaseEstimator):
     def estimate(self, hologram: Hologram) -> pd.Series:
         '''The estimate of the detector, at the detected position.'''
         x_p, y_p = self.center or (np.nan, np.nan)
-        return pd.Series(dict(x_p=x_p, y_p=y_p, **self.properties))
+        result = pd.Series(dict(x_p=x_p, y_p=y_p, **self.properties))
+        result.attrs['starts'] = self.starts
+        return result
 
 
 class Frame(Hologram):
@@ -150,6 +154,12 @@ class Frame(Hologram):
         reduced chi-squared than a least-squares fit of the same data, so
         ``split_redchi`` cannot judge it: :meth:`detect` raises a
         ``ValueError`` if both are asked for.
+    nstarts : int, optional
+        Most of the starting points that CATCH proposes for a particle
+        that are tried (see
+        :meth:`~pylorenzmie.analysis.Feature.Feature.optimize`).  1 fits
+        from the first alone, in about 40% of the time.  Default: ``None``,
+        all of them.
 
     Attributes
     ----------
@@ -174,11 +184,15 @@ class Frame(Hologram):
                  estimator: Callable[[], BaseEstimator] | None = None,
                  saturated: NDArray[np.bool_] | None = None,
                  pairs: bool = False,
-                 robust: bool | None = None) -> None:
+                 robust: bool | None = None,
+                 nstarts: int | None = None) -> None:
+        if nstarts is not None and nstarts < 1:
+            raise ValueError(f'nstarts must be at least 1, not {nstarts}')
         if instrument is None and isinstance(localizer, CATCHAnalyzer):
             instrument = localizer.instrument
         self.instrument = instrument or Instrument()
         self.robust = robust
+        self.nstarts = nstarts
         self.estimator = estimator
         self.localizer = localizer or Localizer()
         self.split_redchi = split_redchi
@@ -265,6 +279,7 @@ class Frame(Hologram):
                           model=LorenzMie(instrument=self.instrument),
                           centers=centers,
                           estimator=estimator)
+        feature.nstarts = self.nstarts
         if self._robust():
             feature.optimizer.robust = True
         return feature
@@ -330,8 +345,10 @@ class Frame(Hologram):
             else:
                 centers = [(row.x_p, row.y_p)]
                 if estimated:
-                    detected = _Detected(*(float(cast(float, row[p]))
-                                           for p in ESTIMATES))
+                    detected = _Detected(
+                        *(float(cast(float, row[p])) for p in ESTIMATES),
+                        starts=as_starts(row.get('starts')),
+                    )
             self._features.append(self._feature(self._slices(row.bbox),
                                                 centers,
                                                 detected))

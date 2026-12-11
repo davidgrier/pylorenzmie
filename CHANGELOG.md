@@ -6,6 +6,16 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+* A `Feature` whose estimate offers several starting points
+  (`attrs['starts']`) makes a trial fit from each on a quarter of its masked
+  pixels, and fits from the best.  `CATCHAnalyzer` offers CATCH's, so `Frame`
+  with CATCH uses them all; `Frame(nstarts=1)` fits from the first alone, as
+  before.  On 400 simulated spheres of 0.5 to 5 um (2% white noise) the
+  radius came within 5 nm of the truth for 88% in place of 79%, as often as
+  with a full fit from every start, and the fits took 2.5 times as long.
+
 ## [3.15.0] - 2026-12-10
 
 ### Added

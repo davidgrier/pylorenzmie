@@ -20,13 +20,15 @@ that it finds.
 '''
 
 import logging
+from typing import cast
 
+import numpy as np
 import pandas as pd
 from pylorenzmie.analysis import (BaseEstimator, DEEstimator, Mask, Optimizer,
                                   PairEstimator)
 from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.theory import LorenzMie, Particle, Pair
-from pylorenzmie.lib.lmtypes import Image
+from pylorenzmie.lib.lmtypes import Image, Properties
 
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,10 @@ logger = logging.getLogger(__name__)
 # which a Pair does not have; hold both spheres' absorption instead.
 _PAIR_FIXED = ['wavelength', 'magnification', 'n_m', 'noise', 'k_p1',
                'k_p2']
+
+
+TRIAL_SHARE = 0.25
+'''Part of the pixels of the mask that a trial fit of a start uses.'''
 
 
 class Feature(Hologram):
@@ -78,6 +84,10 @@ class Feature(Hologram):
         centers) that shares the feature's model.
     '''
 
+    nstarts: int | None = None
+    '''Most starting points of an estimate that :meth:`optimize` tries;
+    ``None``, all of them; 1, the estimate alone.'''
+
     def __init__(self,
                  hologram: Hologram,
                  model: LorenzMie | None = None,
@@ -117,6 +127,9 @@ class Feature(Hologram):
             particle.x_p, particle.y_p = self._centers[0]
 
         self.optimizer = Optimizer.for_model(self.model, mask=m)
+        # starting points of the last estimate, and what it wrote
+        self._starts: list[dict[str, float]] = []
+        self._estimated: Properties = {}
         if fixed is None and pair:
             fixed = _PAIR_FIXED
         if fixed is not None:
@@ -185,6 +198,11 @@ class Feature(Hologram):
         known = self.model.properties
         self.model.properties = {str(name): value for name, value
                                  in result.items() if name in known}
+        self._starts = list(result.attrs.get('starts', []))
+        written = self.model.properties
+        self._estimated = {name: written[name]
+                           for start in self._starts for name in start
+                           if name in written}
         ignored = [str(name) for name in result.index if name not in known]
         if ignored:
             logger.debug('Ignoring estimated properties that the model '
@@ -201,11 +219,75 @@ class Feature(Hologram):
 
         Notes
         -----
+        An estimate may offer several starting points (``attrs['starts']``,
+        a list of dictionaries of properties, as that of a
+        :class:`~pylorenzmie.analysis.CATCHAnalyzer.CATCHAnalyzer`).  Then
+        the fit of an estimate that has not been changed since begins with
+        a trial fit from each of the first :attr:`nstarts`, on a quarter of
+        the pixels of the mask and the same ones for every start, and the
+        fit proper starts from the trial with the smallest reduced
+        chi-squared, of those that end with a positive radius, index and
+        height and a center inside the crop.
+
         When a mask with ``fraction < 1.0`` is set, a new random pixel
         subsample is drawn on every call, unless the mask has a ``seed``,
         in which case the same pixels are used every time.
         '''
+        starts = self._starts[:self.nstarts]
+        known = self.model.properties
+        if len(starts) > 1 and all(known[name] == value for name, value
+                                   in self._estimated.items()):
+            self._choose_start(starts)
         return self.optimizer.optimize(self)
+
+    def _choose_start(self, starts: list[dict[str, float]]) -> None:
+        '''Leave the model at the best trial fit from the starts.
+
+        A start changes only the variables of the fit.  If no trial can be
+        made, the model keeps its values, and the fit says what is wrong
+        with them.
+        '''
+        mask = self.mask
+        fraction, seed = mask.fraction, mask.seed
+        variables = self.optimizer.variables
+        before = {name: self.model.properties[name] for name in variables}
+        best: Properties = before
+        smallest = np.inf
+        try:
+            mask.fraction = TRIAL_SHARE * fraction
+            mask.seed = 0 if seed is None else seed
+            for start in starts:
+                values = {name: value for name, value in start.items()
+                          if name in variables}
+                self.model.properties = dict(before, **values)
+                try:
+                    result = self.optimizer.optimize(self)
+                except (ArithmeticError, ValueError, RuntimeError) as error:
+                    logger.debug('A trial fit failed: %s', error)
+                    continue
+                redchi = float(cast(float, result['redchi']))
+                trial: Properties = {name: float(cast(float, result[name]))
+                                     for name in variables}
+                if redchi < smallest and self._possible(trial):
+                    smallest, best = redchi, trial
+        finally:
+            mask.fraction, mask.seed = fraction, seed
+            self.model.properties = best
+
+    def _possible(self, values: Properties) -> bool:
+        '''Whether fitted values can be those of a particle of this crop:
+        a radius, an index and a height that are positive, and a center
+        inside the crop.  A trial that ends elsewhere is not chosen, however
+        small its reduced chi-squared.'''
+        for name in ('a_p', 'n_p', 'z_p'):
+            if name in values and not cast(float, values[name]) > 0.:
+                return False
+        for name, pixels in zip(('x_p', 'y_p'), self.coordinates, strict=True):
+            if name not in values:
+                continue
+            if not pixels.min() <= cast(float, values[name]) <= pixels.max():
+                return False
+        return True
 
     def predicted(self) -> Image:
         '''Hologram predicted by the current model over all pixels.
