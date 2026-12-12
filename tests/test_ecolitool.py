@@ -242,6 +242,7 @@ class TestTask(unittest.TestCase):
             run_capsule_estimate(snapshot, cancel)
 
 
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
 class TestProblems(unittest.TestCase):
 
     def estimate(self, z_p=100.):

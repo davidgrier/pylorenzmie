@@ -92,7 +92,9 @@ class TestCapsuleEstimator(unittest.TestCase):
 
     def test_angles_are_canonical(self):
         theta, phi = self.estimate['theta'], self.estimate['phi']
-        self.assertEqual(canonical(theta, phi), (theta, phi))
+        # canonical form: the same angles, to rounding
+        self.assertAlmostEqual(canonical(theta, phi)[0], theta, places=12)
+        self.assertAlmostEqual(canonical(theta, phi)[1], phi, places=12)
 
     def test_properties_before_an_estimate(self):
         estimator = CapsuleEstimator(
