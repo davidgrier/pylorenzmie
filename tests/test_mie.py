@@ -69,6 +69,27 @@ class TestMieKernel(unittest.TestCase):
                                            bohren_huffman(x, m, k)[1:k + 1],
                                            rtol=1e-9)
 
+    def test_a_size_parameter_that_is_a_multiple_of_pi(self) -> None:
+        '''The coefficients are right where sin(x) = 0.
+
+        The recurrence for the logarithmic derivative of the outgoing wave
+        divided by a product that vanishes there, and the first Riccati-
+        Bessel function used a cotangent that the downward recurrence gets
+        by cancellation: the coefficients were off by tens of percent for
+        a 1.0 um sphere in water at 532 nm (x = 5 pi), for 0.2 um, 0.4 um
+        and every other radius with x = j pi.
+        '''
+        for j in (1, 2, 5, 12, 30):
+            for n_p in (1.2, 1.59):
+                with self.subTest(j=j, n_p=n_p):
+                    x, m = j * np.pi, n_p / 1.33 + 0j
+                    nmax = Sphere.wiscombe_yang(x, m)
+                    ab = _mie.mie_ab(x, m, nmax)
+                    k = min(nmax, 10)
+                    np.testing.assert_allclose(ab[1:k + 1],
+                                               bohren_huffman(x, m, k)[1:k + 1],
+                                               rtol=1e-9)
+
     def test_absorbing_sphere(self) -> None:
         x, m, nmax = self.case(3., 1.59)
         m += 0.05j / self.n_m

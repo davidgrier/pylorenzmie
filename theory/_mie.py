@@ -92,16 +92,19 @@ def mie_ab(x: float, m: complex, nmax: int) -> Coefficients:
     for n in range(start, 0, -1):
         D1[n-1] = n/x - 1./(D1[n] + n/x)             # Eq. (16b)
 
-    # upward recurrence for Ψ, ζ, Ψζ and D3
+    # upward recurrence for Ψ, ζ and D3
     D3[0] = 1.j                                      # Eq. (18b)
     Ψ[0] = np.sin(x)                                 # Eq. (20a)
     ζ[0] = -1.j * np.exp(1.j * x)                    # Eq. (21a)
-    Ψζ = 0.5 * (1. - np.exp(2.j * x))                # Eq. (18a)
     for n in range(1, nmax + 1):
-        Ψ[n] = Ψ[n-1] * (n/x - D1[n-1])              # Eq. (20b)
+        if n == 1:
+            # D1[0] is a cotangent, which the downward recurrence gets by
+            # cancellation: wrong when sin(x) = 0
+            Ψ[1] = np.sin(x)/x - np.cos(x)
+        else:
+            Ψ[n] = Ψ[n-1] * (n/x - D1[n-1])          # Eq. (20b)
         ζ[n] = ζ[n-1] * (n/x - D3[n-1])              # Eq. (21b)
-        Ψζ *= (n/x - D1[n-1]) * (n/x - D3[n-1])      # Eq. (18c)
-        D3[n] = D1[n] + 1.j/Ψζ                       # Eq. (18d)
+        D3[n] = 1./(n/x - D3[n-1]) - n/x             # outgoing wave
 
     # scattering coefficients
     for n in range(1, nmax + 1):
@@ -169,13 +172,16 @@ def _upward(z: complex,
     Ψ[0] = np.sin(z)                                 # Eq. (20a)
     ζ[0] = -1.j * np.exp(1.j * z)                    # Eq. (21a)
     Q[0] = 0.5 * (1. - np.exp(-2.j * z))
-    Ψζ = 0.5 * (1. - np.exp(2.j * z))                # Eq. (18a)
     for n in range(1, nmax + 1):
-        Ψ[n] = Ψ[n-1] * (n/z - D1[n-1])              # Eq. (20b)
+        if n == 1:
+            # D1[0] is a cotangent, which the downward recurrence gets by
+            # cancellation: wrong when sin(z) = 0
+            Ψ[1] = np.sin(z)/z - np.cos(z)
+        else:
+            Ψ[n] = Ψ[n-1] * (n/z - D1[n-1])          # Eq. (20b)
         ζ[n] = ζ[n-1] * (n/z - D3[n-1])              # Eq. (21b)
-        Q[n] = Q[n-1] * (n/z - D1[n-1]) / (n/z - D3[n-1])
-        Ψζ *= (n/z - D1[n-1]) * (n/z - D3[n-1])      # Eq. (18c)
-        D3[n] = D1[n] + 1.j/Ψζ                       # Eq. (18d)
+        Q[n] = Ψ[n] / ζ[n]
+        D3[n] = 1./(n/z - D3[n-1]) - n/z             # outgoing wave
     return Ψ, ζ, D3, Q
 
 
