@@ -6,6 +6,19 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+## [3.16.2] - 2026-12-12
+
+### Fixed
+
+* `Sphere.ab` (and the layered sphere) is right when the size parameter is
+  a multiple of pi.  The Mie coefficients were off by tens of percent there
+  (for example a sphere of 1.0 um in water at 532 nm, where `x = 5 pi`),
+  because the recurrence for the outgoing wave divided by a quantity that
+  vanishes at `sin x = 0`, and the first Riccati-Bessel function used a
+  cotangent that the downward recurrence cannot give there.  The error fell
+  off within 1e-5 of such a radius, so a fit would rarely land on it, but a
+  radius near one lost accuracy.
+
 ## [3.16.1] - 2026-12-11
 
 ### Fixed
