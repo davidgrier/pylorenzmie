@@ -262,6 +262,27 @@ coefficients that the kernel does not).  A thin shell fixes only
 
 **`Cluster`, `Dimer`** — multi-sphere assemblies.
 
+**`Spherocylinder(Particle)`** — a rod-like cell (E. coli): a cylinder with a
+hemispherical cap at each end.  `a_p` (radius), `l_p` (straight length),
+`n_p`, `k_p`, and the orientation `theta` (inclination from the imaging
+plane) and `phi` (azimuth from the polarization); `length` is `l_p + 2 a_p`.
+The axis is a director (`u` and `-u` are the same), so `canonical(theta,
+phi)` puts the angles in `theta` in [-pi/2, pi/2], `phi` in (-pi/2, pi/2].
+It has no Mie coefficients: `ab()` raises `TypeError`.
+
+**`TMatrixLorenzMie(LorenzMie)`** — the calculator for a `Spherocylinder`
+(`method = 'numpy capsule'`, Numba required, imported from its module and not
+chosen by `PYLORENZMIE_BACKEND`).  `theory/_tmatrix.py` is the EBCM T-matrix
+of an axisymmetric particle (only m >= 0 is computed; T(-m) follows by
+symmetry), `theory/_capsulefield.py` the field kernel.  Double precision
+limits the size parameter k r_max to about 36 (`max_size`): a longer cell
+raises `ModelDomainError`.  The T-matrix has about 5e-7 of rounding noise as
+a function of the shape, so `diff_steps` are declared and larger than for a
+sphere.  `nmax` is chosen by convergence of the field (`select_nmax`) and
+held fixed by `fix_order()`.  The Bessel tables are serial on purpose: a
+`prange` there aborted Numba when a fit thread and the preview ran together;
+launch every parallel region under `numbaLorenzMie._PARALLEL_LOCK`.
+
 **`LorenzMie(LMObject)`** — core scattering calculator (`method = 'numpy'`).
 Takes `coordinates`, `particle`, and `instrument`; exposes `field()` and
 `hologram()`. The class attribute `method` is used to match calculators with
@@ -359,6 +380,16 @@ holds the few operations that the solver needs.  `Optimizer.for_model(model)`
 GPU calculator, and `settings['method'] = 'auto'`, their default, runs the
 device solver from `auto_threshold` (20,000) pixels and scipy's below.
 
+**`CapsuleEstimator`** — fits the hologram of a rod-like cell in stages: the
+effective sphere, a seed grid of orientations on a subsample of the pixels
+(`subsample`), then the pose, the length, and the radius and index on a
+fraction of the pixels (`early_fraction`), and a polish on all of them.  It
+challenges the result with the mirror state (tilt of the opposite sign):
+`dchi2` below about 20 means that the sign of the tilt is not determined.
+`check` is called before each hologram, so that a thread can cancel it.
+`CapsuleTracker` follows a cell through frames with the shape fixed, each
+frame started from the last, and fits the shape to several frames at once.
+
 **`Feature`** — bundles a data array, coordinates, `Mask`, `LorenzMie` model,
 `Estimator`, and `Optimizer` for a single particle. Call `estimate()` then
 `optimize()`.
@@ -372,7 +403,23 @@ run `detect() → estimate() → optimize()` on all features; returns a
 ### `lmtool/` — GUI application
 
 PyQtGraph-based interactive tool (`LMTool.py`). Loads hologram images, allows
-interactive fitting, and displays results.
+interactive fitting, and displays results.  `LMTool` can serve another kind of
+particle: the class attribute `tableClass` is the table of particles (its
+`ESTIMATED` names what an estimate gives), and `estimateTask()` returns the
+function that the Estimate action runs.
+
+### `ecolitool/` — GUI application for rod-like cells
+
+`ecolitool` (the command, or `python -m pylorenzmie.ecolitool`) is `lmtool`
+with a `TMatrixLorenzMie` and a panel for the shape and orientation of the
+cell.  `EColiTool(LMTool)` adds the Flip Tilt action (swaps the pose for the
+mirror state that Estimate found) and the outline of the shadow of the cell;
+`tasks.run_capsule_estimate` runs `CapsuleEstimator` in the worker thread and
+warns of a poor fit, a height that is not positive, or an undetermined sign
+(`problems`).  A preview: tested on synthetic holograms only.  Like `lmtool`
+it is a package without `__init__.py`, and its tests need Qt and Numba.  The
+synthetic example images in `docs/tutorials/ecoli_*.png` come from
+`tools/make_ecoli_examples.py`, and a test checks that they agree.
 
 ### `utilities/` — Helpers
 

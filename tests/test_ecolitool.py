@@ -273,6 +273,21 @@ class TestProblems(unittest.TestCase):
         self.assertEqual(len(problems(self.estimate(-1.), 30., 0.)), 3)
 
 
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
+class TestLaunch(unittest.TestCase):
+
+    def test_the_launcher_shows_the_window_and_runs_the_event_loop(self):
+        from pylorenzmie.ecolitool import launch
+        ask = 'pylorenzmie.lmtool.LMTool.QFileDialog.getOpenFileName'
+        loop = mock.patch.object(launch.QApplication, 'exec', return_value=0)
+        with mock.patch(ask, return_value=('', '')), loop as run, \
+                mock.patch('sys.argv', ['ecolitool']):
+            with self.assertRaises(SystemExit) as stopped:
+                launch.ecolitool()
+        self.assertEqual(stopped.exception.code, 0)
+        run.assert_called_once()
+
+
 class TestArguments(unittest.TestCase):
 
     def test_defaults(self):

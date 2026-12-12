@@ -6,6 +6,15 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+* `lmtool.launch.show_message` is public (it was `_show`); `ecolitool`
+  uses it.
+
+### Tests
+
+* `ecolitool` starts from its launcher.
+
 ## [3.18.0] - 2026-12-12
 
 ### Added

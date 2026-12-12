@@ -84,6 +84,15 @@ for interacting with experimentally recorded holograms.
 <img src="https://raw.githubusercontent.com/davidgrier/pylorenzmie/master/docs/lmtool/LMTool_ProfileWidget.png" alt="LMTool profile screen" width="30%"/>
 <img src="https://raw.githubusercontent.com/davidgrier/pylorenzmie/master/docs/lmtool/LMTool_FitWidget.png" alt="LMTool fit screen" width="30%"/>
 
+### Rod-like cells
+`ecolitool` is the same program for holograms of rod-like cells such as
+*E. coli*.  It fits a spherocylinder, with its position, radius, length,
+refractive index and orientation as parameters, and tells whether the data
+determine the sign of its tilt.  It needs Numba:
+`pip install pylorenzmie[pyqt6,numba]`, then `ecolitool image.png`.  It is a
+preview, tested on synthetic holograms; see the
+[documentation](https://pylorenzmie.readthedocs.io/en/stable/ecolitool.html).
+
 ## Authors
 David G. Grier (New York University), Lauren Altman, Fook Chiong Cheong,
 Mark D. Hannel, Sanghyuk Lee, Michael O'Brien, Sarah Odeh, Kaitlynn Snyder,
