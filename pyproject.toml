@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pylorenzmie"
-version = "3.17.0"
+version = "3.18.0"
 description = "Python tools for Lorenz-Mie holographic microscopy"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -48,6 +48,7 @@ Documentation = "https://pylorenzmie.readthedocs.io"
 
 [project.scripts]
 lmtool = "pylorenzmie.lmtool.launch:lmtool"
+ecolitool = "pylorenzmie.ecolitool.launch:ecolitool"
 
 [project.optional-dependencies]
 # CuPy has one package for each major version of CUDA: ``gpu`` is the one
@@ -77,10 +78,12 @@ packages = [
     "pylorenzmie.analysis",
     "pylorenzmie.utilities",
     "pylorenzmie.lmtool",
+    "pylorenzmie.ecolitool",
 ]
 
 [tool.setuptools.package-data]
 "pylorenzmie.lmtool"     = ["*.ui", "*.png"]
+"pylorenzmie.ecolitool"  = ["*.ui"]
 "pylorenzmie"            = ["py.typed"]
 "pylorenzmie.analysis"   = ["*.npz"]
 "pylorenzmie.utilities"  = ["data/*.png"]
@@ -92,6 +95,7 @@ packages = [
 "pylorenzmie.analysis"   = "analysis"
 "pylorenzmie.utilities"  = "utilities"
 "pylorenzmie.lmtool"     = "lmtool"
+"pylorenzmie.ecolitool"  = "ecolitool"
 
 [tool.ruff]
 line-length = 79

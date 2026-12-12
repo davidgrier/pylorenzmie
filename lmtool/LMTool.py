@@ -4,7 +4,8 @@ from datetime import datetime
 import json
 import logging
 from pathlib import Path
-from typing import Any, Optional, cast
+from threading import Event
+from typing import Any, ClassVar, Optional, cast
 
 import numpy as np
 import pandas as pd
@@ -142,6 +143,11 @@ class LMTool(QMainWindow):
     #: strongest first.  A noisy image can have hundreds of candidates.
     MAX_CANDIDATES = 10
 
+    #: The table of the particles, whose class says which parameters an
+    #: estimate gives (its ``ESTIMATED``) and which columns it shows.  A
+    #: window for another kind of particle names its own.
+    tableClass: ClassVar[type[ParticleTable]] = ParticleTable
+
     #: How far the ROI can be from a particle, in pixels, and still be on it.
     PARTICLE_TOLERANCE = 10.
 
@@ -176,7 +182,7 @@ class LMTool(QMainWindow):
         self._search_again = False    # what a task works on was replaced
         self._moving = False      # the ROI follows the session
         self._syncing = False     # the session moves the ROI
-        self.particles = ParticleTable()
+        self.particles = self.tableClass()
         self.tasks = TaskRunner()
         # values of the optics before the changes that are not yet applied
         self._edited: dict[str, float] = {}
@@ -225,6 +231,7 @@ class LMTool(QMainWindow):
         self.session = controls.session
         self.preview = Preview(self.session)
         self.preview.updated.connect(self._showPreview)
+        self.preview.refused.connect(lambda reason: self._say(reason, 5000))
         self.profileWidget.model = None       # the preview has the model
         self.profileWidget.radius = self.imageWidget.radius
         self.preview.setRadius(self.imageWidget.radius)
@@ -849,6 +856,17 @@ class LMTool(QMainWindow):
                              self.useCATCH,
                              saturated)
 
+    def estimateTask(self) -> Callable[[Snapshot, Event], pd.Series]:
+        '''The function that the Estimate action runs in a thread, on a
+        copy of the session.
+
+        A window for another kind of particle returns its own:
+        ``function(snapshot, cancel)`` gives a table of the parameters that
+        it estimated, at least the ``ESTIMATED`` of :attr:`tableClass`,
+        which the window takes where they are not fixed.
+        '''
+        return run_estimate
+
     @property
     def useCATCH(self) -> bool:
         '''True if CATCH, and not the circle transform and the search of
@@ -872,16 +890,16 @@ class LMTool(QMainWindow):
         props = self.session.properties
         # Save only the scalar physical parameters for undo; x_p/y_p are
         # excluded because the user may have moved the ROI since estimating.
-        self._pre_estimate = {k: props[k] for k in ('z_p', 'a_p', 'n_p')
+        self._pre_estimate = {k: props[k] for k in self.particles.ESTIMATED
                               if k in props}
         self.actionUndoEstimate.setEnabled(True)
         self._row = self._particleRow()
-        self.tasks.start(Task.ESTIMATE, run_estimate, self._snapshot())
+        self.tasks.start(Task.ESTIMATE, self.estimateTask(), self._snapshot())
 
     def _onEstimated(self, result: pd.Series) -> None:
         fixed = self.session.fixed
         values = result.to_dict()
-        updates = {k: float(values[k]) for k in ('z_p', 'a_p', 'n_p')
+        updates = {k: float(values[k]) for k in self.particles.ESTIMATED
                    if k in values and k not in fixed
                    and values[k] is not None
                    and np.isfinite(result[k])}

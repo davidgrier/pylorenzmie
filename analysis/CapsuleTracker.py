@@ -1,0 +1,219 @@
+'''Follow a rod-like cell through a sequence of holograms.
+
+The shape of a cell (radius, length and index) does not change along its
+trajectory; only its position and orientation do.  One hologram constrains
+the shape only up to a valley in which the three compensate one another, but
+the valley is different for each orientation, so several frames fix it.
+
+1. :class:`~pylorenzmie.analysis.CapsuleEstimator.CapsuleEstimator` fits the
+   first frame: the pose and a starting shape.
+2. :meth:`CapsuleTracker.joint_shape` alternates (i) the pose of each of
+   several frames at the current shape and (ii) the shape from the pixels of
+   all of them at their poses.
+3. :meth:`CapsuleTracker.track` fits the pose of every frame at the fixed
+   shape, each from the pose of the previous frame.  No T-matrix is built
+   after the first, so a frame takes about 0.1 to 0.25 s.
+'''
+
+from dataclasses import dataclass
+from collections.abc import Sequence
+import logging
+from typing import cast
+
+import numpy as np
+from scipy.optimize import least_squares
+
+from pylorenzmie.analysis.CapsuleEstimator import POSE, SHAPE, number
+from pylorenzmie.analysis.Hologram import Hologram
+from pylorenzmie.analysis.Mask import Mask
+from pylorenzmie.analysis.Optimizer import Optimizer
+from pylorenzmie.lib.lmtypes import Image
+from pylorenzmie.theory import Instrument, LorenzMie
+from pylorenzmie.theory.Sphere import ModelDomainError
+from pylorenzmie.theory.Spherocylinder import canonical
+from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
+
+logger = logging.getLogger(__name__)
+
+#: Scale of the variables of the shape in the joint fit (μm, μm and none),
+#: and the steps of the finite differences (the model's ``diff_steps``).
+_SCALE = np.array([0.05, 0.3, 0.01])
+_STEPS = np.array([1e-4, 1e-3, 1e-5])
+
+
+@dataclass
+class TrackedFrame:
+    '''The pose of a cell in one frame.
+
+    Attributes
+    ----------
+    pose : dict
+        ``x_p``, ``y_p``, ``z_p``, ``theta`` and ``phi``, the angles in
+        canonical form.
+    redchi : float
+        Reduced chi-squared of the frame.
+    '''
+
+    pose: dict
+    redchi: float
+
+
+@dataclass
+class CapsuleTracker:
+    '''Track a cell of known shape, and refine its shape from the frames.
+
+    Parameters
+    ----------
+    instrument : Instrument
+        The microscope.
+    shape : dict
+        ``a_p``, ``l_p`` and ``n_p`` of the cell, in μm and none.
+    fraction : float, optional
+        Fraction of the pixels that :meth:`track` fits.  A quarter takes
+        XX        azimuth than all of them (250 ms). Default: 1.
+
+    Attributes
+    ----------
+    nmax : int or None
+        Number of partial waves, chosen for the shape.
+    '''
+
+    instrument: Instrument
+    shape: dict
+    fraction: float = 1.
+
+    def __post_init__(self) -> None:
+        self.nmax: int | None = None
+
+    def _model(self,
+               hologram: Hologram,
+               pose: dict) -> TMatrixLorenzMie:
+        '''A calculator for a frame, at the shape of the tracker.'''
+        model = TMatrixLorenzMie(coordinates=hologram.flat_coordinates,
+                                 instrument=self.instrument)
+        model.properties = {**pose, **self.shape}
+        if self.nmax is None:
+            self.nmax = model.fix_order()
+        model.fixed_nmax = self.nmax
+        return model
+
+    @staticmethod
+    def _fit(model: TMatrixLorenzMie,
+             hologram: Hologram,
+             start: dict,
+             shape: dict,
+             fraction: float) -> TrackedFrame:
+        '''Fit the pose of one frame at the shape of the model.'''
+        model.properties = {**start, **shape}
+        mask = None
+        excluded = np.array(hologram.excluded, dtype=bool)
+        if fraction < 1. or excluded.any():
+            mask = Mask(fraction=fraction, seed=0, exclude=excluded)
+        # the optimizer types its model as the calculator that
+        # ``pylorenzmie.theory`` exports, which a calculator subclasses
+        optimizer = Optimizer(model=cast(LorenzMie, model), mask=mask)
+        optimizer.fixed = [p for p in model.properties if p not in POSE]
+        fit = optimizer.optimize(hologram)
+        pose = {k: number(model.properties[k]) for k in POSE}
+        pose['theta'], pose['phi'] = canonical(pose['theta'], pose['phi'])
+        return TrackedFrame(pose=pose, redchi=number(fit['redchi']))
+
+    def track(self,
+              images: Sequence[Image],
+              start: dict) -> list[TrackedFrame]:
+        '''Fit the pose of every frame at the fixed shape.
+
+        Each frame starts from the pose of the previous one.
+
+        Parameters
+        ----------
+        images : sequence of numpy.ndarray
+            Normalized holograms of the cell, cropped about it.
+        start : dict
+            Pose in the first frame (``x_p``, ``y_p``, ``z_p``, ``theta``,
+            ``phi``).
+
+        Returns
+        -------
+        frames : list of TrackedFrame
+            The fitted pose of each frame, the angles in canonical form.
+        '''
+        frames: list[TrackedFrame] = []
+        pose = {k: start[k] for k in POSE}
+        model = None
+        for image in images:
+            hologram = Hologram(image)
+            if model is None:
+                model = self._model(hologram, pose)
+            fraction = self.fraction
+            frame = self._fit(model, hologram, pose, self.shape, fraction)
+            pose = frame.pose
+            frames.append(frame)
+        return frames
+
+    def joint_shape(self,
+                    images: Sequence[Image],
+                    poses: Sequence[dict],
+                    iterations: int = 3
+                    ) -> tuple[dict, list[TrackedFrame], float]:
+        '''Fit the shape to all of the frames at once.
+
+        Alternates the pose of each frame with the shape from the pixels of
+        all frames.  The tracker's :attr:`shape` is set to the result.
+
+        Parameters
+        ----------
+        images : sequence of numpy.ndarray
+            Normalized holograms of the cell, cropped about it.  Five frames
+            with a range of orientations fix the shape much better than one.
+        poses : sequence of dict
+            Starting pose of each frame.
+        iterations : int
+            Number of passes. Default: 3.
+
+        Returns
+        -------
+        shape : dict
+            ``a_p``, ``l_p`` and ``n_p``.
+        frames : list of TrackedFrame
+            The pose of each frame at that shape.
+        redchi : float
+            Reduced chi-squared of all of the frames together.
+        '''
+        holograms = [Hologram(image) for image in images]
+        frames = [TrackedFrame(pose={k: p[k] for k in POSE}, redchi=np.nan)
+                  for p in poses]
+        data = [h.flat_data for h in holograms]
+        shape = dict(self.shape)
+        sigma = self.instrument.noise
+        model = self._model(holograms[0], frames[0].pose)
+        redchi = np.nan
+        for _ in range(iterations):
+            for i, hologram in enumerate(holograms):
+                pose = frames[i].pose
+                frames[i] = self._fit(model, hologram, pose, shape, 1.)
+
+            def residuals(values: np.ndarray) -> np.ndarray:
+                trial = dict(zip(SHAPE, values, strict=True))
+                model.properties = trial
+                out = []
+                for frame, d in zip(frames, data, strict=True):
+                    model.properties = frame.pose
+                    out.append((model.hologram() - d) / sigma)
+                return np.concatenate(out)
+
+            start = np.array([shape[k] for k in SHAPE])
+            try:
+                fit = least_squares(residuals,
+                                    start,
+                                    method='lm',
+                                    x_scale=_SCALE,
+                                    diff_step=_STEPS / start)
+            except ModelDomainError:
+                break
+            shape = dict(zip(SHAPE, map(float, fit.x), strict=True))
+            dof = fit.fun.size - len(SHAPE) - len(POSE) * len(frames)
+            redchi = float(np.sum(fit.fun**2) / dof)
+            logger.debug('joint shape: %s redchi %.4f', shape, redchi)
+        self.shape = shape
+        return shape, frames, redchi

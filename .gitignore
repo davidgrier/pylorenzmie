@@ -10,6 +10,7 @@ plots
 *.png
 !utilities/data/*.png
 !lmtool/splash.png
+!docs/tutorials/*.png
 .DS_Store
 *~
 *.txt

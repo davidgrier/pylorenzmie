@@ -6,6 +6,43 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+## [3.18.0] - 2026-12-12
+
+### Added
+
+* `CapsuleEstimator` fits a hologram of a rod-like cell with a
+  `Spherocylinder` in stages (the effective sphere, a grid of orientations
+  on a subsample of the pixels, then the pose, the length and the radius
+  and index) and challenges the result with its mirror state, the tilt of
+  the opposite sign: `dchi2` is the evidence for the sign.  `CapsuleTracker`
+  follows a cell through a sequence of frames with its shape fixed, each
+  frame started from the last (0.1 to 0.25 s a frame), and fits the shape
+  to several frames at once.
+* `pylorenzmie.theory.Spherocylinder.director` and `canonical`, and
+  `TMatrixLorenzMie.fix_order`.
+
+* `ecolitool`, a program like `lmtool` for holograms of rod-like cells
+  such as E. coli (the command `ecolitool`, or `python -m
+  pylorenzmie.ecolitool`).  Its panel has the shape (`a_p`, `l_p`, `n_p`)
+  and the orientation (`theta`, `phi`) of the cell; Estimate runs the staged
+  fit of `CapsuleEstimator` in a thread, reports how well the sign of the
+  tilt is determined, and Flip Tilt swaps the pose for that of the other
+  sign.  It needs Numba.  It is a preview: it has been tested on
+  synthetic holograms only.  Estimate warns of a poor fit (reduced
+  chi-squared above 2), a height that is not positive, and a sign of the
+  tilt that is not determined.  Three synthetic examples are in
+  `docs/tutorials`, made by `tools/make_ecoli_examples.py`.
+
+### Changed
+
+* The preview of `lmtool` survives a model that refuses the parameters (a
+  particle larger than the model computes) and says why in the status bar.
+* `LMTool` can serve another kind of particle: the class attribute
+  `tableClass` is the table of particles, whose `ESTIMATED` names the
+  parameters that an estimate gives and the table shows, and the method
+  `estimateTask` returns the function that the Estimate action runs.  The
+  defaults are what they were, for a sphere.
+
 ## [3.17.0] - 2026-12-12
 
 ### Added

@@ -1,0 +1,111 @@
+'''The estimate of ecolitool, which runs in a thread.'''
+
+import threading
+
+import pandas as pd
+
+from pylorenzmie.analysis.CapsuleEstimator import CapsuleEstimator, number
+from pylorenzmie.analysis.Hologram import Hologram
+from pylorenzmie.lmtool.tasks import Cancelled, Snapshot
+from pylorenzmie.theory import Instrument
+from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
+
+#: Evidence for the sign of the tilt (chi-squared of the mirror state minus
+#: that of the fit) below which the sign is not determined.
+SIGN_EVIDENCE = 20.
+
+#: Reduced chi-squared above which the fit is not to be trusted.  A fit of
+#: noise alone gives 1, and a cell that the model describes well, 1.1 or so.
+REDCHI_LIMIT = 2.
+
+
+def problems(estimate: pd.Series, redchi: float, dchi2: float) -> list[str]:
+    '''Say what is wrong with an estimate, if anything.
+
+    Parameters
+    ----------
+    estimate : pandas.Series
+        The properties of the fit.
+    redchi : float
+        Reduced chi-squared of the fit.
+    dchi2 : float
+        Evidence for the sign of the tilt.
+
+    Returns
+    -------
+    messages : list[str]
+        One sentence for each problem; empty for a fit that looks right.
+    '''
+    messages = []
+    if not redchi < REDCHI_LIMIT:
+        messages.append(
+            f'The fit is poor (reduced χ² = {redchi:.1f}): check that the '
+            'region is on a cell, and try another candidate')
+    if estimate['z_p'] <= 0.:
+        messages.append('The height z_p is not positive: not a real fit')
+    if dchi2 < SIGN_EVIDENCE:
+        messages.append(
+            f'The sign of the tilt is not determined (Δχ² = '
+            f'{dchi2:.0f}): Flip Tilt tries the other')
+    return messages
+
+
+def run_capsule_estimate(snapshot: Snapshot,
+                         cancel: threading.Event) -> pd.Series:
+    '''Fit the cell of a snapshot with a spherocylinder, in stages.
+
+    The estimate is the whole staged fit of
+    :class:`~pylorenzmie.analysis.CapsuleEstimator.CapsuleEstimator`: the
+    position, the shape and the orientation, which takes 10 to 30 s.
+
+    Parameters
+    ----------
+    snapshot : Snapshot
+        The state of the session and the hologram of the region.
+    cancel : threading.Event
+        Set to stop the estimate.
+
+    Returns
+    -------
+    estimate : pandas.Series
+        The properties of the best fit.  Its ``attrs`` hold ``redchi``
+        (reduced chi-squared), ``dchi2`` (evidence for the sign of the
+        tilt), ``mirror`` (the properties of the fit with the opposite
+        tilt) and, if the fit is poor or the sign is not determined,
+        ``warning``.
+
+    Raises
+    ------
+    Cancelled
+        If ``cancel`` is set before the estimate is done.
+    '''
+    def check() -> None:
+        if cancel.is_set():
+            raise Cancelled
+
+    check()
+    properties = snapshot.properties
+    instrument = Instrument()
+    instrument.properties = {name: number(properties[name])
+                             for name in ('wavelength',
+                                          'magnification',
+                                          'n_m',
+                                          'noise')}
+    hologram = Hologram.from_coordinates(snapshot.data,
+                                         snapshot.coordinates,
+                                         snapshot.saturated)
+    estimator = CapsuleEstimator(model=TMatrixLorenzMie(instrument=instrument),
+                                 check=check)
+    estimator.center = (number(properties['x_p']),
+                        number(properties['y_p']))
+    estimator.exclude = hologram.excluded
+    estimate = estimator.estimate(hologram)
+    result = estimator.result
+    assert result is not None
+    estimate.attrs['redchi'] = result.best.redchi
+    estimate.attrs['dchi2'] = result.dchi2
+    estimate.attrs['mirror'] = dict(result.mirror.params)
+    messages = problems(estimate, result.best.redchi, result.dchi2)
+    if messages:
+        estimate.attrs['warning'] = '.  '.join(messages)
+    return estimate

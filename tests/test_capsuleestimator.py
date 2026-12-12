@@ -1,0 +1,154 @@
+import unittest
+
+import numpy as np
+
+from pylorenzmie.analysis import Hologram
+from pylorenzmie.theory import Instrument
+from pylorenzmie.theory.Spherocylinder import canonical, director
+
+try:
+    from pylorenzmie.analysis.CapsuleEstimator import (
+        CapsuleEstimator, capsule_radius, capsule_volume)
+    from pylorenzmie.analysis.CapsuleTracker import CapsuleTracker
+    from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
+except ImportError:                                  # pragma: no cover
+    CapsuleEstimator = None
+
+SIZE = 51
+NOISE = 0.02
+TRUTH = {'x_p': 25.4, 'y_p': 24.3, 'z_p': 170., 'a_p': 0.5, 'l_p': 1.8,
+         'n_p': 1.40, 'theta': 0.6, 'phi': 0.9}
+
+
+class TestCanonical(unittest.TestCase):
+
+    def test_director_and_canonical(self):
+        for theta, phi in ((0.3, 2.0), (-1.2, -2.5), (0.7, 0.1),
+                           (-0.4, 3.0)):
+            t, p = canonical(theta, phi)
+            self.assertTrue(-np.pi / 2 <= t <= np.pi / 2)
+            self.assertTrue(-np.pi / 2 < p <= np.pi / 2)
+            self.assertTrue(np.allclose(abs(director(t, p)
+                                            @ director(theta, phi)), 1.))
+
+    def test_the_mirror_state_is_not_the_same_director(self):
+        t, p = canonical(0.5, 0.4)
+        mirror = canonical(-0.5, 0.4)
+        self.assertAlmostEqual(mirror[0], -t)
+        self.assertAlmostEqual(mirror[1], p)
+
+
+@unittest.skipIf(CapsuleEstimator is None, 'numba is not available')
+class TestCapsuleGeometry(unittest.TestCase):
+
+    def test_radius_has_the_volume(self):
+        for length in (0., 1., 2.5):
+            a = capsule_radius(1.3, length)
+            self.assertAlmostEqual(capsule_volume(a, length), 1.3)
+
+    def test_no_radius_for_a_negative_volume(self):
+        with self.assertRaises(ValueError):
+            capsule_radius(-1., 1.)
+
+
+@unittest.skipIf(CapsuleEstimator is None, 'numba is not available')
+class TestCapsuleEstimator(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.instrument = Instrument(wavelength=0.532,
+                                    magnification=0.1,
+                                    n_m=1.33,
+                                    noise=NOISE)
+        coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))
+        model = TMatrixLorenzMie(coordinates=coordinates,
+                                 instrument=cls.instrument)
+        model.particle.properties = TRUTH
+        noise = np.random.default_rng(1).normal(size=coordinates.shape[1])
+        cls.image = (model.hologram() + NOISE * noise).reshape(SIZE, SIZE)
+        model = TMatrixLorenzMie(instrument=cls.instrument)
+        cls.estimator = CapsuleEstimator(model=model)
+        cls.estimate = cls.estimator.estimate(Hologram(cls.image))
+
+    def test_estimate_is_the_cell(self):
+        for name, tolerance in (('x_p', 0.3), ('y_p', 0.3), ('z_p', 5.),
+                                ('a_p', 0.03), ('l_p', 0.2), ('n_p', 0.01),
+                                ('theta', 0.05), ('phi', 0.05)):
+            value = self.estimate[name]
+            self.assertAlmostEqual(value, TRUTH[name], delta=tolerance)
+
+    def test_fit_is_at_the_noise_level(self):
+        result = self.estimator.result
+        self.assertIsNotNone(result)
+        self.assertLess(result.best.redchi, 1.1)
+        self.assertEqual(self.estimator.properties, result.best.params)
+
+    def test_the_sign_of_the_tilt_is_determined(self):
+        result = self.estimator.result
+        self.assertGreater(result.dchi2, 20.)
+        mirror = result.mirror.params['theta']
+        best = result.best.params['theta']
+        self.assertAlmostEqual(mirror, -best, delta=0.3)
+
+    def test_angles_are_canonical(self):
+        theta, phi = self.estimate['theta'], self.estimate['phi']
+        self.assertEqual(canonical(theta, phi), (theta, phi))
+
+    def test_properties_before_an_estimate(self):
+        estimator = CapsuleEstimator(
+            model=TMatrixLorenzMie(instrument=self.instrument))
+        self.assertEqual(estimator.properties, {})
+
+
+@unittest.skipIf(CapsuleEstimator is None, 'numba is not available')
+class TestCapsuleTracker(unittest.TestCase):
+
+    def frames(self, poses):
+        instrument = TestCapsuleEstimator.instrument
+        coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))
+        model = TMatrixLorenzMie(coordinates=coordinates,
+                                 instrument=instrument)
+        rng = np.random.default_rng(2)
+        images = []
+        for pose in poses:
+            model.particle.properties = {**TRUTH, **pose}
+            noise = NOISE * rng.normal(size=coordinates.shape[1])
+            images.append((model.hologram() + noise).reshape(SIZE, SIZE))
+        return images
+
+    def tracker(self, **kwargs):
+        instrument = TestCapsuleEstimator.instrument
+        shape = {k: TRUTH[k] for k in ('a_p', 'l_p', 'n_p')}
+        return CapsuleTracker(instrument=instrument, shape=shape, **kwargs)
+
+    def test_track_follows_the_pose(self):
+        poses = [{'x_p': 25.4 + 0.5 * i, 'theta': 0.6 + 0.05 * i}
+                 for i in range(3)]
+        start = {k: TRUTH[k] for k in ('x_p', 'y_p', 'z_p', 'theta', 'phi')}
+        start['theta'] += 0.04
+        start['x_p'] += 0.3
+        frames = self.tracker().track(self.frames(poses), start)
+        self.assertEqual(len(frames), 3)
+        for frame, pose in zip(frames, poses, strict=True):
+            self.assertAlmostEqual(frame.pose['x_p'], pose['x_p'], delta=0.1)
+            theta = frame.pose['theta']
+            self.assertAlmostEqual(theta, pose['theta'], delta=0.03)
+            self.assertLess(frame.redchi, 1.15)
+
+    def test_joint_shape_starts_from_a_shape_nearby(self):
+        poses = [{'theta': 0.3}, {'theta': 0.9}]
+        images = self.frames(poses)
+        tracker = self.tracker()
+        tracker.shape = {'a_p': 0.52, 'l_p': 1.7, 'n_p': 1.395}
+        starts = [{**TRUTH, **pose} for pose in poses]
+        fit = tracker.joint_shape(images, starts, iterations=2)
+        shape, frames, redchi = fit
+        self.assertEqual(tracker.shape, shape)
+        self.assertAlmostEqual(shape['a_p'], TRUTH['a_p'], delta=0.03)
+        self.assertAlmostEqual(shape['l_p'], TRUTH['l_p'], delta=0.2)
+        self.assertAlmostEqual(shape['n_p'], TRUTH['n_p'], delta=0.01)
+        self.assertLess(redchi, 1.15)
+
+
+if __name__ == '__main__':  # pragma: no cover
+    unittest.main()

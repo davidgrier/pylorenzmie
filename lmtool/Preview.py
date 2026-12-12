@@ -6,6 +6,7 @@ from qtpy.QtCore import QObject, QTimer, Signal
 
 from pylorenzmie.lmtool.LMSession import LMSession
 from pylorenzmie.lib.lmtypes import Coordinates
+from pylorenzmie.theory.Sphere import ModelDomainError
 
 
 class Preview(QObject):
@@ -32,6 +33,10 @@ class Preview(QObject):
     #: Emitted with the model hologram of the region (a flat array, or None
     #: if there is no region yet), the model's radial profile, and the noise.
     updated = Signal(object, object, float)
+
+    #: Emitted with the reason when the model refuses the parameters (a
+    #: particle that is larger than it computes, say): nothing is shown.
+    refused = Signal(str)
 
     def __init__(self, session: LMSession) -> None:
         super().__init__()
@@ -70,16 +75,19 @@ class Preview(QObject):
         self._timer.stop()
         properties = self.session.properties
         hologram = None
-        if self._coordinates is not None:
-            self._model.properties = properties
-            self._model.coordinates = self._coordinates
-            hologram = self._model.hologram()
-        # the profile is of a particle at the origin
-        self._profile.properties = {name: value
-                                    for name, value in properties.items()
-                                    if name not in ('x_p', 'y_p')}
-        self._profile.coordinates = np.arange(self._radius)
+        try:
+            if self._coordinates is not None:
+                self._model.properties = properties
+                self._model.coordinates = self._coordinates
+                hologram = self._model.hologram()
+            # the profile is of a particle at the origin
+            self._profile.properties = {name: value
+                                        for name, value in properties.items()
+                                        if name not in ('x_p', 'y_p')}
+            self._profile.coordinates = np.arange(self._radius)
+            profile = self._profile.hologram()
+        except ModelDomainError as error:
+            self.refused.emit(str(error))
+            return
         self.count += 1
-        self.updated.emit(hologram,
-                          self._profile.hologram(),
-                          float(properties['noise']))
+        self.updated.emit(hologram, profile, float(properties['noise']))

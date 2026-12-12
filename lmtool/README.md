@@ -5,7 +5,9 @@ pyqtgraph and `qtpy`, which runs on PyQt6, PyQt5 and PySide6.  It is started by 
 `python -m pylorenzmie.lmtool`.  This directory is a package without an
 `__init__.py`: the program is launched by name and not imported.
 
-- `LMTool.py` is the main window and `LMSession.py` its state.
+- `LMTool.py` is the main window and `LMSession.py` its state.  A window
+  for another kind of particle subclasses `LMTool` and names its table
+  (`tableClass`) and its estimate (`estimateTask`).
 - `launch.py`, `arguments.py` and `__main__.py` start the program.
 - The widgets are `ImageWidget.py`, `FitWidget.py`, `ProfileWidget.py`,
   `ParameterWidget.py`, `OptimizerWidget.py`, `ALMWidget.py`,

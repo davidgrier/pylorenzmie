@@ -210,3 +210,43 @@ class TestBenchmarkFits(unittest.TestCase):
 
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()
+
+try:
+    _examples = load('make_ecoli_examples')
+except ImportError:                                  # pragma: no cover
+    _examples = None            # the model needs Numba
+
+
+@unittest.skipIf(_examples is None, 'numba is not available')
+class TestMakeEColiExamples(unittest.TestCase):
+
+    def test_importing_does_not_write_the_images(self):
+        for name in _examples.EXAMPLES:
+            path = _examples.DIRECTORY / f'{name}.png'
+            before = path.stat().st_mtime_ns
+            load('make_ecoli_examples')
+            self.assertEqual(path.stat().st_mtime_ns, before)
+
+    def test_the_images_are_what_the_script_makes(self):
+        for seed, (name, cell) in enumerate(_examples.EXAMPLES.items()):
+            path = _examples.DIRECTORY / f'{name}.png'
+            shipped = np.asarray(Image.open(path))
+            made = _examples.render(cell, seed)
+            self.assertEqual(shipped.shape, made.shape)
+            difference = np.abs(shipped.astype(int) - made.astype(int))
+            # a pixel may differ by a level between platforms
+            message = 'run python tools/make_ecoli_examples.py'
+            self.assertLessEqual(difference.max(), 1, message)
+
+    def test_the_cells_are_ones_that_the_model_computes(self):
+        for cell in _examples.EXAMPLES.values():
+            self.assertLessEqual(cell['a_p'] + cell['l_p'] / 2., 1.9)
+
+    def test_main_writes_an_image_of_each_cell(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(_examples, 'DIRECTORY', Path(folder)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                _examples.main()
+            names = sorted(path.name for path in Path(folder).iterdir())
+        expected = sorted(f'{name}.png' for name in _examples.EXAMPLES)
+        self.assertEqual(names, expected)

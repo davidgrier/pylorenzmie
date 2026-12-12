@@ -1,0 +1,297 @@
+'''Tests of ecolitool, the window for holograms of rod-like cells.
+
+They need a Qt binding and Numba, and run without a display.
+'''
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+import pandas as pd
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+try:
+    import qtpy     # chooses the Qt binding (QT_API) before pyqtgraph can
+    from pyqtgraph import mkQApp
+    from pylorenzmie.ecolitool.arguments import argument_parser
+    from pylorenzmie.ecolitool.EColiTool import EColiTable, EColiTool
+    from pylorenzmie.ecolitool.EColiWidget import EColiWidget
+    from pylorenzmie.ecolitool.tasks import problems, run_capsule_estimate
+    from pylorenzmie.theory import Instrument
+    from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
+    from tests.test_lmtool import ToolTestCase
+    _ready = True
+except Exception:   # no Qt binding, no usable platform plugin, or no Numba
+    _ready = False
+    ToolTestCase = unittest.TestCase
+
+SIZE = 61
+OPTICS = {'wavelength': 0.532, 'magnification': 0.1, 'n_m': 1.33}
+NOISE = 0.02
+TRUTH = {'x_p': 30.4, 'y_p': 29.3, 'z_p': 170., 'a_p': 0.5, 'l_p': 1.8,
+         'n_p': 1.40, 'theta': 0.6, 'phi': 0.9}
+
+
+def setUpModule():
+    if _ready:
+        mkQApp()
+
+
+def hologram():
+    '''A noisy hologram of the cell TRUTH.'''
+    instrument = Instrument(**OPTICS)
+    coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))
+    model = TMatrixLorenzMie(coordinates=coordinates, instrument=instrument)
+    model.particle.properties = TRUTH
+    noise = np.random.default_rng(3).normal(size=coordinates.shape[1])
+    return (model.hologram() + NOISE * noise).reshape(SIZE, SIZE)
+
+
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
+class EColiToolTestCase(ToolTestCase):
+
+    def tool(self, panel=None, background=None):
+        # without a file the window asks for one: decline
+        ask = 'pylorenzmie.lmtool.LMTool.QFileDialog.getOpenFileName'
+        with mock.patch(ask, return_value=('', '')):
+            tool = EColiTool()
+        self.addCleanup(tool.close)
+        return tool
+
+    def loaded(self):
+        tool = self.tool()
+        # divided by a background of 100 gray levels, it is the hologram
+        tool.background.use(100.)
+        tool.data = 100. * hologram()
+        tool.session.update({**OPTICS, 'noise': NOISE})
+        self.wait(tool)
+        return tool
+
+
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
+class TestWindow(EColiToolTestCase):
+
+    def test_the_panel_has_the_shape_and_the_orientation(self):
+        tool = self.tool()
+        for name in ('a_p', 'l_p', 'n_p', 'theta', 'phi', 'x_p', 'y_p',
+                     'z_p'):
+            self.assertIsNotNone(tool.controls.control(name), name)
+        self.assertIsInstance(tool.controls, EColiWidget)
+        self.assertIsInstance(tool.session.model, TMatrixLorenzMie)
+
+    def test_the_cell_parameters_are_in_the_session(self):
+        tool = self.tool()
+        for name in ('a_p', 'l_p', 'n_p', 'k_p', 'theta', 'phi'):
+            self.assertIn(name, tool.session.properties)
+
+    def test_the_table_is_the_table_of_cells(self):
+        tool = self.tool()
+        self.assertIsInstance(tool.particles, EColiTable)
+        self.assertIn('theta', tool.particles.COLUMNS)
+
+    def test_catch_is_off(self):
+        tool = self.tool()
+        self.assertFalse(tool.useCATCH)
+        self.assertFalse(tool.actionCATCH.isEnabled())
+
+    def test_the_outline_follows_the_cell(self):
+        tool = self.loaded()
+        tool.session.update({'x_p': 30., 'y_p': 30., 'theta': 0.,
+                             'phi': 0., 'a_p': 0.5, 'l_p': 2.})
+        x, y = tool.outline.getData()
+        pixel = tool.session.get('magnification')
+        self.assertAlmostEqual(x.max() - x.min(), (2. + 1.) / pixel)
+        self.assertAlmostEqual(y.max() - y.min(), 1. / pixel)
+        self.assertAlmostEqual(0.5 * (x.max() + x.min()), 30.)
+        tool.session.update({'theta': np.pi / 2})       # end-on
+        x, y = tool.outline.getData()
+        self.assertAlmostEqual(x.max() - x.min(), 1. / pixel)
+
+    def test_a_cell_that_is_too_big_is_refused_not_raised(self):
+        tool = self.loaded()
+        refused = []
+        tool.preview.refused.connect(refused.append)
+        tool.session.update({'a_p': 0.9, 'l_p': 3.0})
+        mkQApp().processEvents()
+        self.assertEqual(len(refused), 1)
+        self.assertIn('larger', refused[0])
+
+
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
+class TestFlipTilt(EColiToolTestCase):
+
+    @staticmethod
+    def estimate(mirror=None):
+        def run(snapshot, cancel):
+            result = pd.Series({'z_p': 180., 'a_p': 0.45, 'l_p': 1.5,
+                                'n_p': 1.39, 'theta': 0.5, 'phi': 0.4})
+            result.attrs['redchi'] = 1.01
+            result.attrs['dchi2'] = 3.
+            result.attrs['warning'] = 'not determined'
+            if mirror is not None:
+                result.attrs['mirror'] = mirror
+            return result
+        return run
+
+    def test_the_estimate_fills_the_cell_and_reports_the_evidence(self):
+        tool = self.loaded()
+        other = {'x_p': 31., 'y_p': 30., 'z_p': 181., 'theta': -0.5,
+                 'phi': 0.4}
+        tool.estimateTask = lambda: self.estimate(other)
+        tool.estimate()
+        self.wait(tool)
+        self.assertEqual(tool.session.get('l_p'), 1.5)
+        self.assertEqual(tool.session.get('theta'), 0.5)
+        self.assertIn('Δχ²', tool.statusBar().currentMessage())
+
+    def test_flip_uses_the_mirror_of_the_estimate_and_swaps_back(self):
+        tool = self.loaded()
+        other = {'x_p': 31., 'y_p': 30., 'z_p': 181., 'theta': -0.5,
+                 'phi': 0.4}
+        tool.estimateTask = lambda: self.estimate(other)
+        tool.estimate()
+        self.wait(tool)
+        first = {k: tool.session.get(k) for k in other}
+        tool.flipTilt()
+        self.assertEqual(tool.session.get('theta'), -0.5)
+        self.assertEqual(tool.session.get('z_p'), 181.)
+        tool.flipTilt()
+        for name, value in first.items():
+            self.assertEqual(tool.session.get(name), value, name)
+
+    def test_flip_without_an_estimate_negates_the_tilt(self):
+        tool = self.loaded()
+        tool.session.update({'theta': 0.7, 'phi': 0.2})
+        tool.flipTilt()
+        self.assertAlmostEqual(tool.session.get('theta'), -0.7)
+        self.assertAlmostEqual(tool.session.get('phi'), 0.2)
+        tool.flipTilt()
+        self.assertAlmostEqual(tool.session.get('theta'), 0.7)
+
+    def test_a_fixed_parameter_keeps_its_value(self):
+        tool = self.loaded()
+        tool.session.update({'theta': 0.7})
+        tool.session.setFixed('theta', True)
+        tool.flipTilt()
+        self.assertAlmostEqual(tool.session.get('theta'), 0.7)
+
+
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
+class TestEstimate(EColiToolTestCase):
+
+    def test_the_estimate_finds_the_cell(self):
+        tool = self.loaded()
+        tool.session.update({'x_p': 30., 'y_p': 29., 'z_p': 150.})
+        tool.estimate()
+        self.wait(tool, seconds=240)
+        for name, tolerance in (('a_p', 0.05), ('l_p', 0.3), ('n_p', 0.02),
+                                ('theta', 0.1), ('phi', 0.1)):
+            value = tool.session.get(name)
+            self.assertAlmostEqual(value, TRUTH[name], delta=tolerance)
+
+    def test_optimize_refines_the_pose_and_the_shape(self):
+        tool = self.loaded()
+        tool.session.update({'x_p': 30.8, 'y_p': 29.0, 'z_p': 176.,
+                             'a_p': 0.52, 'l_p': 1.7, 'n_p': 1.395,
+                             'theta': 0.5, 'phi': 0.8})
+        tool.optimize()
+        self.wait(tool, seconds=240)
+        for name, tolerance in (('x_p', 0.2), ('y_p', 0.2), ('z_p', 6.),
+                                ('a_p', 0.04), ('l_p', 0.3), ('n_p', 0.01),
+                                ('theta', 0.08), ('phi', 0.08)):
+            value = tool.session.get(name)
+            self.assertAlmostEqual(value, TRUTH[name], delta=tolerance)
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / 'cells.csv')
+            tool.saveResults(path)
+            saved = pd.read_csv(path)
+        self.assertEqual(len(saved), 1)
+        for name in ('x_p', 'y_p', 'z_p', 'a_p', 'l_p', 'n_p',
+                     'theta', 'phi'):
+            self.assertIn(name, saved.columns)
+            self.assertAlmostEqual(saved[name][0], TRUTH[name], delta=6.)
+
+    def test_the_estimate_can_be_cancelled(self):
+        tool = self.loaded()
+        tool.estimate()
+        tool.tasks.cancel()
+        self.wait(tool, seconds=60)
+        self.assertFalse(tool.tasks.busy)
+
+
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
+class TestTask(unittest.TestCase):
+
+    def test_a_cancelled_task_raises_cancelled(self):
+        from pylorenzmie.lmtool.tasks import Cancelled, Snapshot
+        from pylorenzmie.ecolitool.EColiWidget import EColiWidget
+        from pylorenzmie.lmtool.LMSession import LMSession
+        session = LMSession(EColiWidget.cls)
+        data = hologram()
+        coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))[:2]
+        snapshot = Snapshot.take(EColiWidget.cls,
+                                 session.properties,
+                                 data,
+                                 coordinates.reshape(2, SIZE, SIZE))
+        cancel = __import__('threading').Event()
+        cancel.set()
+        with self.assertRaises(Cancelled):
+            run_capsule_estimate(snapshot, cancel)
+
+
+class TestProblems(unittest.TestCase):
+
+    def estimate(self, z_p=100.):
+        return pd.Series({'z_p': z_p})
+
+    def test_a_good_fit_has_no_problem(self):
+        self.assertEqual(problems(self.estimate(), 1.1, 500.), [])
+
+    def test_a_poor_fit_is_reported(self):
+        messages = problems(self.estimate(), 21.8, 500.)
+        self.assertEqual(len(messages), 1)
+        self.assertIn('poor', messages[0])
+
+    def test_a_nan_chi2_is_a_poor_fit(self):
+        self.assertIn('poor', problems(self.estimate(), np.nan, 500.)[0])
+
+    def test_a_negative_height_is_reported(self):
+        messages = problems(self.estimate(-183.), 1.1, 500.)
+        self.assertEqual(len(messages), 1)
+        self.assertIn('z_p', messages[0])
+
+    def test_an_undetermined_sign_is_reported(self):
+        messages = problems(self.estimate(), 1.1, 3.)
+        self.assertEqual(len(messages), 1)
+        self.assertIn('sign', messages[0])
+
+    def test_problems_add_up(self):
+        self.assertEqual(len(problems(self.estimate(-1.), 30., 0.)), 3)
+
+
+class TestArguments(unittest.TestCase):
+
+    def test_defaults(self):
+        from pylorenzmie.ecolitool.arguments import argument_parser
+        args = argument_parser().parse_args([])
+        self.assertIsNone(args.filename)
+        self.assertIsNone(args.background)
+        self.assertEqual(args.dark, 0.)
+        self.assertIsNone(args.saturation)
+
+    def test_options(self):
+        from pylorenzmie.ecolitool.arguments import argument_parser
+        args = argument_parser().parse_args(['cell.png', '-b', 'bg.png',
+                                             '-D', '3', '--saturation',
+                                             '4095'])
+        self.assertEqual(args.filename, 'cell.png')
+        self.assertEqual(args.background, 'bg.png')
+        self.assertEqual(args.dark, 3.)
+        self.assertEqual(args.saturation, 4095.)
+
+
+if __name__ == '__main__':  # pragma: no cover
+    unittest.main()

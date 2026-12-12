@@ -31,6 +31,7 @@ Lorenz-Mie theory.
    extending
    training
    lmtool
+   ecolitool
    api/lib
    api/theory
    api/analysis

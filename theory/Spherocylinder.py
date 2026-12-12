@@ -29,6 +29,51 @@ from pylorenzmie.lib.lmtypes import Coefficients, Properties
 from pylorenzmie.theory.Particle import Particle
 
 
+def director(theta: float, phi: float) -> NDArray[np.float64]:
+    '''Unit vector along an axis of given inclination and azimuth.
+
+    Parameters
+    ----------
+    theta : float
+        Inclination from the imaging plane, in radians.
+    phi : float
+        Azimuth from the polarization, in radians.
+
+    Returns
+    -------
+    u : numpy.ndarray, shape (3,)
+        ``(cos(phi) cos(theta), sin(phi) cos(theta), sin(theta))``.
+    '''
+    return np.array([np.cos(phi) * np.cos(theta),
+                     np.sin(phi) * np.cos(theta),
+                     np.sin(theta)])
+
+
+def canonical(theta: float, phi: float) -> tuple[float, float]:
+    '''The canonical form of the orientation of a director.
+
+    ``(theta, phi)`` and ``(-theta, phi + pi)`` are the same particle.
+    The canonical form has ``theta`` in ``[-pi/2, pi/2]`` and ``phi`` in
+    ``(-pi/2, pi/2]``.  The particle that has the opposite sign of the tilt
+    (``-theta`` at the same ``phi``) is its mirror state, not the same one.
+
+    Parameters
+    ----------
+    theta, phi : float
+        Inclination and azimuth, in radians.
+
+    Returns
+    -------
+    theta, phi : float
+        The same director in canonical form.
+    '''
+    u = director(theta, phi)
+    if u[0] < -1e-12 or (abs(u[0]) <= 1e-12 and u[1] < 0.):
+        u = -u
+    theta = float(np.arcsin(np.clip(u[2], -1., 1.)))
+    return theta, float(np.arctan2(u[1], u[0]))
+
+
 @dataclass
 class Spherocylinder(Particle):
     '''Homogeneous spherocylinder.
@@ -106,9 +151,7 @@ class Spherocylinder(Particle):
             ``(cos(phi) cos(theta), sin(phi) cos(theta), sin(theta))``.
             The vector and its negative are the same director.
         '''
-        return np.array([np.cos(self.phi) * np.cos(self.theta),
-                         np.sin(self.phi) * np.cos(self.theta),
-                         np.sin(self.theta)])
+        return director(self.theta, self.phi)
 
     def ab(self,
            n_m: float | complex = 1.+0.j,

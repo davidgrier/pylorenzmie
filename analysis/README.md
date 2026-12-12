@@ -12,6 +12,10 @@ estimate, optimize.
 - `Estimator.py`, `DEEstimator.py`, `RadialEstimator.py`,
   `MLPEstimator.py` and `PairEstimator.py` estimate starting values
   (`BaseEstimator.py` is their base class).
+- `CapsuleEstimator.py` fits the shape and pose of a rod-like cell (a
+  `Spherocylinder`) in stages and measures how well the sign of its tilt is
+  determined, and `CapsuleTracker.py` follows a cell through a sequence of
+  frames.  Both need Numba.
 - `Optimizer.py` (and `cupyOptimizer.py`) refine them with the least
   squares of scipy, Levenberg-Marquardt by default, or with `broyden.py`,
   which updates the Jacobian instead of recomputing it.  `devicelm.py` is a

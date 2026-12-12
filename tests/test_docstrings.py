@@ -19,7 +19,7 @@ import unittest
 #: The packages, and single modules, whose public API must be documented.
 PACKAGES = ('pylorenzmie.lib', 'pylorenzmie.theory',
             'pylorenzmie.analysis', 'pylorenzmie.utilities',
-            'pylorenzmie.lmtool')
+            'pylorenzmie.lmtool', 'pylorenzmie.ecolitool')
 MODULES = ()
 
 

@@ -39,6 +39,10 @@ class ParticleTable(QAbstractTableModel):
     COLUMNS = ('', 'x_p', 'y_p', 'source', 'status', 'z_p', 'a_p', 'n_p',
                'chi2', 'confidence')
 
+    #: The parameters that an estimate gives, and that the table shows.  A
+    #: table for another kind of particle names its own, and its columns.
+    ESTIMATED = ('z_p', 'a_p', 'n_p')
+
     def __init__(self) -> None:
         super().__init__()
         self._rows: list[dict] = []
@@ -93,7 +97,7 @@ class ParticleTable(QAbstractTableModel):
         if name == 'confidence':
             confidence = row['confidence']
             return '' if confidence is None else f'{confidence:.2f}'
-        if name in ('z_p', 'a_p', 'n_p'):
+        if name in self.ESTIMATED:
             properties = row['properties'] or row['estimate']
             if properties is None:
                 return ''
@@ -178,7 +182,7 @@ class ParticleTable(QAbstractTableModel):
                     strict=True)
         rows = [self._new(x_p, y_p, radius_of(bbox), 'found')
                 for x_p, y_p, bbox in found]
-        names = ('z_p', 'a_p', 'n_p')
+        names = self.ESTIMATED
         if set(names) <= set(candidates.columns):
             values = candidates[list(names)].to_numpy(float)
             for row, estimate in zip(rows, values, strict=True):

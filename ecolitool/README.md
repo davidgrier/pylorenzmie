@@ -1,0 +1,19 @@
+# ecolitool
+
+`ecolitool`, the interactive program for fitting holograms of rod-like
+cells such as E. coli with the model of a spherocylinder.  It is the
+program of `lmtool` with another model, and it is started by the
+`ecolitool` command or `python -m pylorenzmie.ecolitool`.  Like `lmtool`,
+this directory is a package without an `__init__.py`.
+
+- `EColiTool.py` is the main window, a subclass of `LMTool`, with the table
+  of cells and the Flip Tilt action.
+- `EColiWidget.py` and `EColiWidget.ui` are the panel of parameters:
+  the shape (`a_p`, `l_p`, `n_p`) and orientation (`theta`, `phi`) of the
+  cell, with `parameters.py` for the ranges.
+- `tasks.py` runs the estimate, the staged fit of `CapsuleEstimator`, in a
+  thread.
+- `launch.py`, `arguments.py` and `__main__.py` start the program, with
+  the splash screen and the exception hook of `lmtool`.
+
+Update this file when the role or contents of the directory change.

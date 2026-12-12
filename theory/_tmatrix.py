@@ -28,7 +28,7 @@ Requires Numba.
 '''
 
 import numpy as np
-from numba import njit, prange
+from numba import njit
 from numpy.polynomial.legendre import leggauss
 from numpy.typing import NDArray
 from scipy.special import spherical_jn
@@ -44,7 +44,7 @@ Profile = tuple[Reals, Reals, Reals, Reals]
 Blocks = dict[int, tuple[NDArray[np.intp], Complexes]]
 
 
-@njit(cache=True, parallel=True, error_model='numpy')
+@njit(cache=True, error_model='numpy')
 def spherical_bessel_tables(nmax: int, x: Reals) -> tuple[Reals, Reals]:
     '''Spherical Bessel functions of the first and second kind.
 
@@ -71,7 +71,7 @@ def spherical_bessel_tables(nmax: int, x: Reals) -> tuple[Reals, Reals]:
     j = np.empty((nmax + 1, nn))
     y = np.empty((nmax + 1, nn))
     start = nmax + 15 + int(6. * nmax ** (1. / 3.))
-    for i in prange(nn):
+    for i in range(nn):
         xi = x[i]
         y[0, i] = -np.cos(xi) / xi
         y[1, i] = -np.cos(xi) / (xi * xi) - np.sin(xi) / xi

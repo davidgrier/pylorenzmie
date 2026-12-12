@@ -14,7 +14,7 @@ NOT_PACKAGES = ('tests', 'docs', 'tools', 'devel', 'build', 'htmlcov')
 #: Directories that are packages without an ``__init__.py``: ``lmtool``
 #: holds the program, which is launched by name and never imported as a
 #: library.
-NAMESPACES = ('lmtool',)
+NAMESPACES = ('lmtool', 'ecolitool')
 
 
 def configuration() -> dict:
@@ -65,6 +65,7 @@ class TestPackaging(unittest.TestCase):
     def test_the_files_the_program_reads_are_in_the_wheel(self):
         data = configuration()['package-data']
         self.assertIn('*.ui', data['pylorenzmie.lmtool'])
+        self.assertIn('*.ui', data['pylorenzmie.ecolitool'])
         self.assertIn('*.npz', data['pylorenzmie.analysis'])
         self.assertTrue((ROOT / 'lmtool' / 'LMTool.ui').is_file())
         self.assertTrue((ROOT / 'analysis' / 'mlp_estimator.npz').is_file())

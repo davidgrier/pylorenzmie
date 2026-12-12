@@ -1,4 +1,5 @@
 import copy
+import threading
 import unittest
 
 import numpy as np
@@ -147,6 +148,30 @@ class TestTMatrixLorenzMie(unittest.TestCase):
         model.particle.properties = {'x_p': 22., 'theta': 0.2}
         model.hologram()
         self.assertEqual(len(model._tcache), 1)
+
+    def test_two_threads_do_not_abort_numba(self):
+        # a fit runs in a thread while the window computes a preview in
+        # another: Numba's default threading layer aborts the process if two
+        # threads enter a parallel region at once
+        errors = []
+
+        def work(a_p):
+            try:
+                model = self.model(a_p=a_p)
+                model.parallel_threshold = 0
+                for i in range(15):
+                    model.particle.l_p = 1.5 + 0.01 * i
+                    model.hologram()
+            except Exception as error:         # pragma: no cover
+                errors.append(error)
+
+        threads = [threading.Thread(target=work, args=(a,))
+                   for a in (0.40, 0.45)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(errors, [])
 
     def test_deepcopy(self):
         model = self.model()

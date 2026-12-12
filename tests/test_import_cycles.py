@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 PACKAGES = ('pylorenzmie', 'pylorenzmie.lib', 'pylorenzmie.theory',
             'pylorenzmie.analysis', 'pylorenzmie.utilities',
-            'pylorenzmie.lmtool')
+            'pylorenzmie.lmtool', 'pylorenzmie.ecolitool')
 OPTIONAL = ('cupy', 'jax', 'jaxlib', 'torch', 'triton', 'numba', 'tables',
             'PyQt5', 'PyQt6', 'PySide6')
 MISSING = re.compile(r"No module named '(\w+)")

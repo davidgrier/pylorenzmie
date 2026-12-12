@@ -101,6 +101,55 @@ class TestSaveParameters(ToolTestCase):
 
 
 @unittest.skipUnless(_qt, 'a Qt binding is not available')
+class TestHooksForOtherParticles(ToolTestCase):
+    '''A window for another kind of particle names its own table of
+    particles, the parameters that an estimate gives and the function that
+    estimates them.'''
+
+    def subclass(self, called):
+        from pylorenzmie.lmtool.ParticleTable import ParticleTable
+
+        class Table(ParticleTable):
+            ESTIMATED = ('z_p', 'a_p')
+
+        def estimate(snapshot, cancel):
+            called.append(snapshot)
+            return pd.Series({'z_p': 250., 'a_p': 0.9, 'n_p': 1.6})
+
+        class Tool(LMTool):
+            tableClass = Table
+
+            def estimateTask(self):
+                return estimate
+
+        return Tool
+
+    def test_the_table_is_the_one_of_the_class(self):
+        called = []
+        Tool = self.subclass(called)
+        tool = Tool(ALMWidget, str(IMAGE))
+        self.addCleanup(tool.close)
+        self.wait(tool)
+        self.assertIsInstance(tool.particles, Tool.tableClass)
+
+    def test_the_estimate_is_the_function_and_the_parameters_of_the_class(self):
+        called = []
+        Tool = self.subclass(called)
+        tool = Tool(ALMWidget, str(IMAGE))
+        self.addCleanup(tool.close)
+        self.wait(tool)
+        n_p = tool.session.get('n_p')
+        tool.estimate()
+        self.wait(tool)
+        self.assertEqual(len(called), 1)
+        self.assertEqual(tool.session.get('z_p'), 250.)
+        self.assertEqual(tool.session.get('a_p'), 0.9)
+        self.assertEqual(tool.session.get('n_p'), n_p)
+        tool.undoEstimate()
+        self.assertNotEqual(tool.session.get('z_p'), 250.)
+
+
+@unittest.skipUnless(_qt, 'a Qt binding is not available')
 class TestUndoEstimate(ToolTestCase):
 
     @staticmethod

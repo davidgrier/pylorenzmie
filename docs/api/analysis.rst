@@ -79,6 +79,18 @@ PairEstimator
 .. automodule:: pylorenzmie.analysis.PairEstimator
    :members:
 
+CapsuleEstimator
+----------------
+
+.. automodule:: pylorenzmie.analysis.CapsuleEstimator
+   :members:
+
+CapsuleTracker
+--------------
+
+.. automodule:: pylorenzmie.analysis.CapsuleTracker
+   :members:
+
 pair_grouping
 -------------
 

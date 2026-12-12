@@ -33,7 +33,7 @@ from pylorenzmie.theory.Instrument import Instrument
 from pylorenzmie.theory.LorenzMie import LorenzMie
 from pylorenzmie.theory.Particle import Particle
 from pylorenzmie.theory.Sphere import ModelDomainError
-from pylorenzmie.theory.Spherocylinder import Spherocylinder
+from pylorenzmie.theory.Spherocylinder import Spherocylinder, director
 
 _serial_kernel = make_kernel(False)
 _parallel_kernel = make_kernel(True)
@@ -100,7 +100,7 @@ class TMatrixLorenzMie(LorenzMie):
     Examples
     --------
     >>> from pylorenzmie.theory import Instrument
-    >>> from pylorenzmie.theory.Spherocylinder import Spherocylinder
+    >>> from pylorenzmie.theory.Spherocylinder import Spherocylinder, director
     >>> from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
     >>> coordinates = TMatrixLorenzMie.meshgrid((81, 81))
     >>> particle = Spherocylinder(x_p=40., y_p=40., z_p=200., theta=0.3)
@@ -171,7 +171,7 @@ class TMatrixLorenzMie(LorenzMie):
             estimate of its error.
         '''
         kr = k * (a + length / 2.)
-        R = frame(self._director(0.5, 0.4))
+        R = frame(director(0.5, 0.4))
         g = np.arange(-60., 61., 20.)
         gx, gy = np.meshgrid(g, g)
         pts = np.ascontiguousarray(R.T @ np.stack(
@@ -191,11 +191,32 @@ class TMatrixLorenzMie(LorenzMie):
             previous = field
         return best[1], float(best[0])
 
-    @staticmethod
-    def _director(theta: float, phi: float) -> NDArray[np.float64]:
-        return np.array([np.cos(phi) * np.cos(theta),
-                         np.sin(phi) * np.cos(theta),
-                         np.sin(theta)])
+    def fix_order(self) -> int:
+        '''Choose the number of partial waves for the particle and keep it.
+
+        Runs :meth:`select_nmax` for the shape of the current particle and
+        sets :attr:`fixed_nmax` to the result, so that a fit that changes
+        the shape does not choose again.
+
+        Returns
+        -------
+        nmax : int
+            The number of partial waves.
+
+        Raises
+        ------
+        ModelDomainError
+            If the shape is not one that the model computes.
+        '''
+        particle = self.single(Spherocylinder)
+        n = complex(particle.n_p, particle.k_p)
+        k = self.instrument.wavenumber(scaled=False)
+        self._check(particle.a_p, particle.l_p, n, k)
+        m = n / self.instrument.n_m
+        a, length = particle.a_p, particle.l_p
+        nmax, self.accuracy = self.select_nmax(a, length, m, k)
+        self.nmax = self.fixed_nmax = nmax
+        return nmax
 
     @staticmethod
     def _nodes(k: float, a: float, length: float) -> int:

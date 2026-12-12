@@ -10,6 +10,10 @@ maintainer, not imported.
 - `make_splash.py` renders `lmtool/splash.png`, the hologram on the
   splash screen of `lmtool`.
 
+- `make_ecoli_examples.py` renders the synthetic holograms of rod-like cells
+  in `docs/tutorials/ecoli_*.png` that `ecolitool` opens, with the truth of
+  each cell in the script and in `docs/ecolitool.rst`.
+
 - `benchmark_fits.py` times the fit of a sphere on the processor and on each
   GPU backend that works (CuPy, Torch), with the solver of scipy and with the
   solver that runs on the GPU, and prints how well the fits agree.  It makes

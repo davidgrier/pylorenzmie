@@ -1,0 +1,569 @@
+'''Estimate the shape and pose of a spherocylinder from its hologram.
+
+A rod-like cell has a shape (radius, length and index) and a pose (position
+and orientation), and one hologram constrains them only up to valleys: a
+radius, a length and an index that compensate one another, and the sign of
+the tilt, because a cell inclined toward the camera and one inclined away
+make nearly the same hologram.  :class:`CapsuleEstimator` finds the minimum
+in stages, and measures how well the sign is determined.
+
+1. The effective sphere: position, radius and index of the sphere that fits
+   best.
+2. Seeds: for each of several lengths, the capsule that has the polarizability
+   of the effective sphere, and a grid of orientations, on a subsample of the
+   pixels.  The best seed of each sign of the tilt is kept.
+3. Each seed is refined with the pose first, then the length, then the
+   radius and the index, on a quarter of the pixels, and finally all
+   together on all of them.
+4. The better of the two is challenged by its mirror state (the tilt with
+   the opposite sign, the shape held fixed): the difference of the
+   chi-squared values is the evidence for the sign.
+
+A second seed strategy (the capsule of the volume of the effective sphere)
+serves cells seen nearly end-on, and runs in full only when the first misses
+the noise level.
+
+See Also
+--------
+~pylorenzmie.analysis.CapsuleTracker.CapsuleTracker : follow a cell through
+    a sequence of holograms.
+'''
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+import time
+from typing import Any, cast
+
+import numpy as np
+import pandas as pd
+from scipy.optimize import brentq
+
+from pylorenzmie.analysis.BaseEstimator import BaseEstimator
+from pylorenzmie.analysis.DEEstimator import DEEstimator
+from pylorenzmie.analysis.Estimator import Estimator
+from pylorenzmie.analysis.Hologram import Hologram
+from pylorenzmie.analysis.Mask import Mask
+from pylorenzmie.analysis.Optimizer import Optimizer
+from pylorenzmie.lib.lmtypes import Properties
+from pylorenzmie.theory import LorenzMie
+from pylorenzmie.theory.LorenzMie import LorenzMie as BaseLorenzMie
+from pylorenzmie.theory.Sphere import ModelDomainError
+from pylorenzmie.theory.Spherocylinder import canonical
+from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
+
+#: Parameters of the position and the orientation.
+POSE = ['x_p', 'y_p', 'z_p', 'theta', 'phi']
+#: Parameters of the shape.
+SHAPE = ['a_p', 'l_p', 'n_p']
+
+_SPHERE = ['x_p', 'y_p', 'z_p', 'a_p', 'n_p']
+_THETAS = np.radians(np.arange(-90., 91., 15.))
+_PHIS = np.radians(np.arange(-75., 91., 15.))      # (-90, 90]
+
+
+def number(value: Any) -> float:
+    '''A value of a table of properties or of a fit as a float.
+
+    The tables hold values of several types, which a type checker cannot
+    narrow; the ones that this module reads are numbers.
+
+    Parameters
+    ----------
+    value : float or numpy.floating
+        The value.
+
+    Returns
+    -------
+    number : float
+    '''
+    return float(value)
+
+
+def capsule_volume(a: float, length: float) -> float:
+    '''Volume of a spherocylinder.
+
+    Parameters
+    ----------
+    a : float
+        Radius, in μm.
+    length : float
+        Straight length, in μm.
+
+    Returns
+    -------
+    volume : float
+        In μm³.
+    '''
+    return float(np.pi * a * a * length + 4. / 3. * np.pi * a**3)
+
+
+def capsule_radius(volume: float, length: float) -> float:
+    '''Radius of the spherocylinder of a straight length and a volume.
+
+    Parameters
+    ----------
+    volume : float
+        In μm³.
+    length : float
+        Straight length, in μm.
+
+    Returns
+    -------
+    a : float
+        Radius, in μm.
+
+    Raises
+    ------
+    ValueError
+        If no radius has the volume.
+    '''
+    if not volume > 0.:
+        raise ValueError(f'the volume {volume:g} must be positive')
+    upper = (3. * volume / (4. * np.pi))**(1. / 3.) + 1e-9
+    root = brentq(lambda a: capsule_volume(a, length) - volume, 1e-3, upper)
+    return float(cast(float, root))
+
+
+@dataclass
+class Candidate:
+    '''A fit of a hologram with a spherocylinder.
+
+    Attributes
+    ----------
+    sign : int
+        Sign of the seed's tilt, +1 or -1.
+    params : dict
+        The fitted properties, with ``theta`` and ``phi`` in canonical form
+        (see :func:`~pylorenzmie.theory.Spherocylinder.canonical`).
+    redchi : float
+        Reduced chi-squared.
+    chi2 : float
+        Chi-squared.
+    errors : dict
+        Uncertainties of the parameters that the last stage varied.
+    accuracy : float or None
+        Estimate of the error of the field from the truncation of the
+        T-matrix.
+    stages : list of tuple
+        The name and the reduced chi-squared after each stage.
+    '''
+
+    sign: int
+    params: dict
+    redchi: float = np.nan
+    chi2: float = np.nan
+    errors: dict = field(default_factory=dict)
+    accuracy: float | None = None
+    stages: list = field(default_factory=list)
+
+
+@dataclass
+class CapsuleResult:
+    '''What :meth:`CapsuleEstimator.estimate` found.
+
+    Attributes
+    ----------
+    best : Candidate
+        The best fit.
+    mirror : Candidate
+        The fit of the mirror state, with the shape of ``best``.
+    dchi2 : float
+        Chi-squared of ``mirror`` minus that of ``best``.  A large positive
+        value says that the sign of the tilt is determined: about 20 is
+        significant at the noise of a good hologram.  It is undetermined
+        near zero tilt and near end-on.
+    sphere : dict
+        The effective sphere.
+    seconds : float
+        Time taken.
+    '''
+
+    best: Candidate
+    mirror: Candidate
+    dchi2: float
+    sphere: dict
+    seconds: float
+
+
+@dataclass
+class CapsuleEstimator(BaseEstimator):
+    '''Estimate the position, orientation and shape of a rod.
+
+    Inherits from :class:`~pylorenzmie.analysis.BaseEstimator.BaseEstimator`.
+
+    Parameters
+    ----------
+    model : TMatrixLorenzMie
+        Supplies the instrument.  Its particle is not changed.
+    lengths : tuple of float, optional
+        Straight lengths of the seeds, in μm.
+        Default: 0.5 to 3 in steps of 0.5.
+    n_prior : float, optional
+        Index of the seeds of the first strategy, the one of a bacterium.
+        The fit varies it. Default: 1.39.
+    subsample : int, optional
+        The seed grid uses every ``subsample``-th pixel in each direction.
+        Default: 4.
+    early_fraction : float, optional
+        Fraction of the pixels of the early stages of the refinement.
+        Default: 0.25.
+    sigmas : float, optional
+        A reduced chi-squared above ``1 + sigmas sqrt(2 / npix)`` is not at
+        the noise level, and the estimator tries harder. Default: 3.
+    check : callable, optional
+        Called with no arguments before every hologram that the estimate
+        computes.  A caller that wants to stop the estimate (a program that
+        runs it in a thread) raises an exception from it.  Default: none.
+
+    Attributes
+    ----------
+    result : CapsuleResult or None
+        Everything about the last estimate.
+
+    Notes
+    -----
+    The noise of the image is that of ``model.instrument``, which the
+    chi-squared needs.  The estimate takes 10 to 30 s for 80 x 80 pixels.
+    The model refuses cells longer than about 4 μm overall (see
+    :class:`~pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie`).
+
+    The quality of the result is in ``result``: the reduced chi-squared of
+    ``best`` should be near 1, and ``dchi2`` says how well the sign of the
+    tilt is determined.
+    '''
+
+    model: TMatrixLorenzMie
+    lengths: tuple[float, ...] = (0.5, 1., 1.5, 2., 2.5, 3.)
+    n_prior: float = 1.39
+    subsample: int = 4
+    early_fraction: float = 0.25
+    sigmas: float = 3.
+    check: Callable[[], None] | None = None
+
+    def __post_init__(self) -> None:
+        self.result: CapsuleResult | None = None
+
+    @BaseEstimator.properties.getter
+    def properties(self) -> Properties:
+        '''Properties of the best fit of the last estimate.'''
+        if self.result is None:
+            return {}
+        return dict(self.result.best.params)
+
+    # ------------------------------------------------------------------
+
+    def estimate(self, hologram: Hologram) -> pd.Series:
+        '''Fit a hologram with a spherocylinder.
+
+        Parameters
+        ----------
+        hologram : Hologram
+            Normalized hologram crop of one cell.
+
+        Returns
+        -------
+        result : pandas.Series
+            The properties of the best fit: position, shape and
+            orientation (in canonical form).  The reduced chi-squared and
+            the evidence for the sign are in :attr:`result`.
+
+        Raises
+        ------
+        RuntimeError
+            If no fit succeeded, because every shape that was tried is
+            beyond what the model computes.
+        '''
+        start = time.perf_counter()
+        instrument = self.model.instrument
+        sphere = self._effective_sphere(hologram)
+        usable = int(np.sum(~self._excluded(hologram)))
+        threshold = 1. + self.sigmas * np.sqrt(2. / usable)
+        best: Candidate | None = None
+        for mode in ('prior', 'volume'):
+            # full effort until a fit reaches the noise level; after that
+            # the other seed strategy gets one refinement as a cross-check
+            full = best is None or best.redchi > threshold
+            seeds = self._seeds(hologram, sphere, mode)
+            order = sorted(seeds, key=lambda sign: seeds[sign]['chi2'])
+            if not full:
+                order = order[:1]
+            candidate = None
+            for sign in order:
+                fit = self._refine(hologram, sphere, seeds[sign], sign)
+                if candidate is None or fit.chi2 < candidate.chi2:
+                    candidate = fit
+                if candidate.redchi <= threshold:
+                    break
+            if candidate is None:
+                continue
+            if full:
+                candidate = self._restarts(hologram,
+                                           candidate,
+                                           threshold,
+                                           instrument.n_m)
+            if best is None or candidate.chi2 < best.chi2:
+                best = candidate
+            self.logger.debug('seed mode %s: redchi %.4f',
+                              mode,
+                              candidate.redchi)
+        if best is None:
+            raise RuntimeError('no spherocylinder fits the hologram')
+        mirror = self._mirror(hologram, best)
+        self.result = CapsuleResult(best=best,
+                                    mirror=mirror,
+                                    dchi2=mirror.chi2 - best.chi2,
+                                    sphere=sphere,
+                                    seconds=time.perf_counter() - start)
+        return pd.Series(best.params)
+
+    # ------------------------------------------------------------------
+
+    def _checked(self, cls: type) -> type:
+        '''The calculator class, or a subclass of it that calls
+        :attr:`check` before each hologram.'''
+        check = self.check
+        if check is None:
+            return cls
+
+        class Checked(cls):
+            def hologram(self, **kwargs: Any) -> Any:
+                check()
+                return super().hologram(**kwargs)
+
+        return Checked
+
+    def _excluded(self, hologram: Hologram) -> np.ndarray:
+        '''Pixels that take no part: saturated, not finite, or excluded.'''
+        excluded = np.array(hologram.excluded, dtype=bool)
+        if self.exclude is not None:
+            excluded |= np.asarray(self.exclude, dtype=bool)
+        return excluded
+
+    def _model(self, hologram: Hologram, params: dict) -> TMatrixLorenzMie:
+        '''A calculator of this instrument, on the pixels of a hologram,
+        with the order of the partial waves chosen for the shape.'''
+        calculator = self._checked(TMatrixLorenzMie)
+        model = calculator(coordinates=hologram.flat_coordinates,
+                           instrument=self.model.instrument)
+        model.properties = params
+        model.fix_order()
+        return model
+
+    def _optimizer(self,
+                   model: BaseLorenzMie,
+                   hologram: Hologram,
+                   free: list[str],
+                   fraction: float = 1.) -> Optimizer:
+        '''An optimizer that varies exactly ``free``, on a fixed random
+        ``fraction`` of the usable pixels.'''
+        excluded = self._excluded(hologram)
+        mask = None
+        if fraction < 1. or excluded.any():
+            mask = Mask(fraction=fraction, seed=0, exclude=excluded)
+        # the optimizer types its model as the calculator that
+        # ``pylorenzmie.theory`` exports, which a calculator subclasses
+        optimizer = Optimizer(model=cast(LorenzMie, model), mask=mask)
+        optimizer.fixed = [p for p in model.properties if p not in free]
+        return optimizer
+
+    def _effective_sphere(self, hologram: Hologram) -> dict:
+        '''Position, radius and index of the sphere that fits best.'''
+        instrument = self.model.instrument
+        estimator = Estimator(instrument=instrument, n_p=1.4)
+        estimator.center = self.center
+        estimator.max_shift = self.max_shift
+        estimate = estimator.estimate(hologram)
+        calculator = self._checked(LorenzMie)
+        model = calculator(coordinates=hologram.flat_coordinates,
+                           instrument=instrument)
+        if not np.all(np.isfinite([estimate[k] for k in _SPHERE])):
+            # the profile of a small or noisy crop may not give a height:
+            # search the pixels instead
+            search = DEEstimator(model=model,
+                                 fraction=0.2,
+                                 seed=0,
+                                 exclude=self.exclude)
+            estimate = search.estimate(hologram)
+        model.properties = {k: number(estimate[k]) for k in _SPHERE}
+        optimizer = self._optimizer(model, hologram, _SPHERE)
+        fit = optimizer.optimize(hologram)
+        sphere = {k: number(fit[k]) for k in _SPHERE}
+        sphere['redchi'] = number(fit['redchi'])
+        self.logger.debug('effective sphere: %s', sphere)
+        return sphere
+
+    def _seeds(self,
+               hologram: Hologram,
+               sphere: dict,
+               mode: str) -> dict[int, dict]:
+        '''Best orientation and length of each sign of the tilt.
+
+        Parameters
+        ----------
+        mode : {'prior', 'volume'}
+            ``'prior'``: the seed has the excess polarizability of the
+            effective sphere at the index ``n_prior``, which suits a cell
+            that is nearly in the imaging plane (it looks like a large
+            sphere of a low index).  ``'volume'``: the volume of the
+            effective sphere at its index, which suits a cell seen
+            nearly end-on.
+        '''
+        instrument = self.model.instrument
+        shape = hologram.data.shape
+        pixels = np.arange(hologram.data.size).reshape(shape)
+        step = self.subsample
+        pixels = pixels[::step, ::step].ravel()
+        pixels = pixels[~self._excluded(hologram).ravel()[pixels]]
+        coordinates = np.ascontiguousarray(hologram.flat_coordinates[:,
+                                                                     pixels])
+        data = hologram.flat_data[pixels]
+        calculator = self._checked(TMatrixLorenzMie)
+        model = calculator(coordinates=coordinates, instrument=instrument)
+        n_m = instrument.n_m
+        if mode == 'prior':
+            n_p = self.n_prior
+            volume = (4. / 3. * np.pi * sphere['a_p']**3
+                      * (sphere['n_p'] - n_m) / (n_p - n_m))
+        else:
+            n_p = max(sphere['n_p'], n_m + 0.01)
+            volume = 4. / 3. * np.pi * sphere['a_p']**3
+        k = instrument.wavenumber(scaled=False)
+        best: dict[int, dict] = {}
+        for length in self.lengths:
+            try:
+                a = capsule_radius(volume, length)
+            except ValueError:
+                continue
+            kr = k * (a + length / 2.)
+            if kr > model.max_size - 4.:
+                continue
+            model.fixed_nmax = min(int(kr) + 8, 30)
+            for theta in _THETAS:
+                for phi in _PHIS:
+                    if abs(abs(theta) - np.pi / 2.) < 1e-9 \
+                            and phi != _PHIS[0]:
+                        continue                  # end-on: phi is moot
+                    model.properties = {'x_p': sphere['x_p'],
+                                                 'y_p': sphere['y_p'],
+                                                 'z_p': sphere['z_p'],
+                                                 'a_p': a,
+                                                 'l_p': length,
+                                                 'n_p': n_p,
+                                                 'theta': theta,
+                                                 'phi': phi}
+                    try:
+                        residual = (model.hologram() - data) \
+                            / instrument.noise
+                    except ModelDomainError:
+                        continue
+                    chi2 = float(np.sum(residual**2))
+                    sign = 1 if theta >= 0 else -1
+                    if sign not in best or chi2 < best[sign]['chi2']:
+                        best[sign] = {'chi2': chi2, 'a_p': a, 'l_p': length,
+                                      'theta': theta, 'phi': phi,
+                                      'n_p': n_p}
+        return best
+
+    def _refine(self,
+                hologram: Hologram,
+                sphere: dict,
+                seed: dict,
+                sign: int,
+                first_stage: int = 0) -> Candidate:
+        '''Refine a seed in stages: pose, then length, then radius and index.
+
+        The early stages use a fraction of the pixels, and the last stage,
+        all of them with every parameter free, polishes.
+        '''
+        params = {'x_p': sphere['x_p'], 'y_p': sphere['y_p'],
+                  'z_p': sphere['z_p'], 'a_p': seed['a_p'],
+                  'l_p': seed['l_p'], 'n_p': seed['n_p'],
+                  'theta': seed['theta'], 'phi': seed['phi']}
+        model = self._model(hologram, params)
+        candidate = Candidate(sign=sign,
+                              params=params,
+                              accuracy=model.accuracy)
+        early = self.early_fraction
+        everything = POSE + SHAPE
+        stages = (('pose', POSE, early),
+                  ('+ length', POSE + ['l_p'], early),
+                  ('+ radius, index', everything, early),
+                  ('polish', everything, 1.))
+        npix = 0
+        for name, free, fraction in stages[first_stage:]:
+            try:
+                optimizer = self._optimizer(model, hologram, free, fraction)
+                fit = optimizer.optimize(hologram)
+            except ModelDomainError:
+                break
+            npix = int(number(fit['npix']))
+            candidate.stages.append((name, number(fit['redchi'])))
+            candidate.params = {k: number(model.properties[k])
+                                for k in params}
+            candidate.redchi = number(fit['redchi'])
+            candidate.errors = {k: number(fit['d' + k]) for k in free
+                                if 'd' + k in fit}
+            self.logger.debug('sign %+d %s: redchi %.4f',
+                              sign,
+                              name,
+                              candidate.redchi)
+        if npix:
+            candidate.chi2 = candidate.redchi * (npix - len(candidate.errors))
+        else:
+            candidate.chi2 = np.inf
+        theta, phi = canonical(candidate.params['theta'],
+                               candidate.params['phi'])
+        candidate.params['theta'], candidate.params['phi'] = theta, phi
+        return candidate
+
+    def _restarts(self,
+                  hologram: Hologram,
+                  candidate: Candidate,
+                  threshold: float,
+                  n_m: float) -> Candidate:
+        '''Restart along the degeneracy of the radius and the index.
+
+        A reduced chi-squared well above 1 (the noise is known) means a
+        shallow valley, in which ``(n - n_m) V`` is constant.
+        '''
+        for _ in range(2):
+            if candidate.redchi <= threshold:
+                break
+            for factor in (1.2, 1. / 1.2):
+                p0 = dict(candidate.params)
+                volume = capsule_volume(p0['a_p'], p0['l_p'])
+                p0['a_p'] *= factor
+                scaled = volume / capsule_volume(p0['a_p'], p0['l_p'])
+                p0['n_p'] = n_m + (p0['n_p'] - n_m) * scaled
+                start = {k: p0[k] for k in ('x_p', 'y_p', 'z_p')}
+                try:
+                    fit = self._refine(hologram,
+                                       start,
+                                       p0,
+                                       candidate.sign,
+                                       first_stage=2)
+                except ModelDomainError:
+                    continue
+                if fit.chi2 < candidate.chi2:
+                    candidate = fit
+                if candidate.redchi <= threshold:
+                    break
+        return candidate
+
+    def _mirror(self, hologram: Hologram, best: Candidate) -> Candidate:
+        '''Fit the mirror state (``theta -> -theta``) with the shape of
+        ``best`` held fixed.'''
+        params = dict(best.params)
+        params['theta'] = -params['theta']
+        model = self._model(hologram, params)
+        optimizer = self._optimizer(model, hologram, POSE)
+        fit = optimizer.optimize(hologram)
+        found = {k: number(model.properties[k]) for k in params}
+        theta, phi = canonical(found['theta'], found['phi'])
+        found['theta'], found['phi'] = theta, phi
+        redchi = number(fit['redchi'])
+        return Candidate(sign=-1 if params['theta'] < 0. else 1,
+                         params=found,
+                         redchi=redchi,
+                         chi2=redchi * (int(number(fit['npix'])) - len(POSE)),
+                         accuracy=model.accuracy)

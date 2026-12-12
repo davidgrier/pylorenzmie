@@ -65,8 +65,13 @@ def report_exception(kind: type[BaseException],
         logger.exception('Could not show the exception')
 
 
-def _splash() -> QSplashScreen:
+def _splash(title: str = 'lmtool') -> QSplashScreen:
     '''A hologram of a particle, with the name and version on top.
+
+    Parameters
+    ----------
+    title : str
+        The name of the program. Default: ``'lmtool'``.
 
     The image is rendered by ``tools/make_splash.py``, at twice the size
     on the screen, so that it is sharp on high-resolution displays.
@@ -87,7 +92,7 @@ def _splash() -> QSplashScreen:
         width - 24,
         height - 62,
         Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
-        'lmtool',
+        title,
     )
     font.setPointSize(13)
     font.setBold(False)
@@ -107,7 +112,7 @@ def _splash() -> QSplashScreen:
     return splash
 
 
-def _show(splash: QSplashScreen, message: str) -> None:
+def show_message(splash: QSplashScreen, message: str) -> None:
     '''Display *message* and repaint before the next slow step.'''
     splash.showMessage(message,
                        Qt.AlignmentFlag.AlignBottom
@@ -138,19 +143,19 @@ def lmtool() -> None:
     splash.activateWindow()
 
     # Everything below is slow to import: keep it after the splash screen.
-    _show(splash, 'Loading the analysis pipeline...')
+    show_message(splash, 'Loading the analysis pipeline...')
     from pylorenzmie.theory import model_class
     from pylorenzmie.lmtool.ALMWidget import ALMWidget
     from pylorenzmie.lmtool.LMTool import LMTool
 
-    _show(splash, 'Preparing the scattering model...')
+    show_message(splash, 'Preparing the scattering model...')
     try:
         model = model_class(args.backend, args.distorted)
     except (ValueError, ImportError) as error:
         splash.close()
         parser.error(str(error))
 
-    _show(splash, 'Starting...')
+    show_message(splash, 'Starting...')
     tool = LMTool(ALMWidget.with_model(model),
                   args.filename,
                   args.background,
