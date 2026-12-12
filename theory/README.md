@@ -6,6 +6,11 @@ calculators that turn them into holograms.
 - `Instrument.py`, `Particle.py`, `Sphere.py`, `LayeredSphere.py`,
   `Cluster.py`, `Dimer.py` and `Pair.py` describe the scatterers and the
   microscope.  `_mie.py` has the recurrences of the Mie coefficients.
+- `Spherocylinder.py` is the rod-shaped scatterer, and
+  `TMatrixLorenzMie.py` its calculator, which needs Numba and is never
+  chosen automatically.  It computes the T-matrix of the particle
+  (`_tmatrix.py`, the extended boundary condition method) and sums the
+  vector spherical waves of its field (`_capsulefield.py`).
 - `LorenzMie.py` is the NumPy calculator.  `numbaLorenzMie.py`,
   `cupyLorenzMie.py`, `torchLorenzMie.py` (with `_tritonkernel.py` and
   `torchLorenzMieBatch.py`) and `jaxLorenzMie.py` are accelerated

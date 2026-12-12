@@ -1,0 +1,325 @@
+'''Hologram of a spherocylinder from its T-matrix.
+
+Provides :class:`TMatrixLorenzMie`, a calculator in the framework of
+:class:`~pylorenzmie.theory.LorenzMie.LorenzMie` for
+:class:`~pylorenzmie.theory.Spherocylinder.Spherocylinder`, the shape of a
+rod-like bacterium.  The T-matrix of the particle comes from the extended
+boundary condition method, and the
+field from the sum over its vector spherical waves, which Numba compiles and
+evaluates on all of the processor's cores.  An
+:class:`~pylorenzmie.analysis.Optimizer.Optimizer` fits the position, the
+orientation and the shape of the particle with it.
+
+Requires the ``numba`` package (``pip install pylorenzmie[numba]``) and
+raises :exc:`ImportError` if it is missing.  It is never chosen
+automatically: import it from this module.
+'''
+
+from collections import OrderedDict
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+import pylorenzmie.theory.numbaLorenzMie as _numba
+from pylorenzmie.lib.lmtypes import Coordinates, Field
+from pylorenzmie.theory._capsulefield import (
+    Tables, coefficient_tables, frame, make_kernel, pack,
+    plane_wave_coeffs)
+from pylorenzmie.theory._tmatrix import Blocks, capsule_profile, tmatrix
+from pylorenzmie.theory.Instrument import Instrument
+from pylorenzmie.theory.LorenzMie import LorenzMie
+from pylorenzmie.theory.Particle import Particle
+from pylorenzmie.theory.Sphere import ModelDomainError
+from pylorenzmie.theory.Spherocylinder import Spherocylinder
+
+_serial_kernel = make_kernel(False)
+_parallel_kernel = make_kernel(True)
+_TABLES: dict[int, Tables] = {}
+
+
+def _tables(nmax: int) -> Tables:
+    '''The recurrence coefficients of the Legendre functions, cached.'''
+    if nmax not in _TABLES:
+        _TABLES[nmax] = coefficient_tables(nmax)
+    return _TABLES[nmax]
+
+
+class TMatrixLorenzMie(LorenzMie):
+    '''Lorenz-Mie calculator for spherocylinders.
+
+    Double-precision EBCM computes the T-matrix of a particle up to a size
+    parameter ``k r_max`` (``r_max`` is half the length overall) of about 30,
+    which is a length of 4 μm for a radius of 0.5 μm in water, and the model
+    refuses a particle with more than :attr:`max_size`.  Larger particles
+    need another method.
+
+    The number of partial waves is chosen from the convergence of the
+    field, once for a shape (:meth:`select_nmax`), and a fit that changes
+    the shape keeps it until the radius changes by more than 10%, the
+    length by more than 20% of its value (or 0.1 μm) or the index by more
+    than 0.05.  :attr:`accuracy` is the estimate of the error of the field
+    that goes with the order.  Set :attr:`fixed_nmax` to use one order
+    always.
+
+    The T-matrix has rounding noise of order 1e-7 as a function of the
+    shape, so a finite difference over the default step of the optimizer is
+    noise; :attr:`diff_steps` gives steps that resolve the derivative.
+
+    Parameters
+    ----------
+    coordinates : numpy.ndarray
+        Pixel coordinates, as for
+        :class:`~pylorenzmie.theory.LorenzMie.LorenzMie`.
+    particle : Spherocylinder or list of Spherocylinder
+        Default: a :class:`~pylorenzmie.theory.Spherocylinder.Spherocylinder`.
+    instrument : Instrument
+        Default: the default instrument.
+
+    Attributes
+    ----------
+    nmax : int or None
+        Number of partial waves of the last calculation.
+    accuracy : float or None
+        Relative change of the field from ``nmax - 1`` to ``nmax``, an
+        estimate of its error.
+    fixed_nmax : int or None
+        If not None, the number of partial waves, in place of the choice of
+        :meth:`select_nmax`. Default: None.
+    cache_size : int
+        Number of T-matrices that the calculator keeps. Default: 8.
+
+    Notes
+    -----
+    The field is Cartesian, with light propagating along ``+z``.  Setting
+    ``cartesian`` or ``bohren`` to a value other than its default raises
+    :exc:`NotImplementedError`.
+
+    Examples
+    --------
+    >>> from pylorenzmie.theory import Instrument
+    >>> from pylorenzmie.theory.Spherocylinder import Spherocylinder
+    >>> from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
+    >>> coordinates = TMatrixLorenzMie.meshgrid((81, 81))
+    >>> particle = Spherocylinder(x_p=40., y_p=40., z_p=200., theta=0.3)
+    >>> model = TMatrixLorenzMie(coordinates=coordinates,
+    ...                          particle=particle,
+    ...                          instrument=Instrument(magnification=0.1))
+    >>> hologram = model.hologram()
+    '''
+
+    method: str = 'numpy capsule'
+    parallel: bool = True
+
+    #: See :class:`~pylorenzmie.theory.LorenzMie.LorenzMie`.  Steps that
+    #: the rounding noise of the T-matrix does not dominate; the position
+    #: and the angles do not rebuild the T-matrix and keep the default step.
+    diff_steps: Mapping[str, float] = MappingProxyType({'a_p': 1e-4,
+                                                        'l_p': 1e-3,
+                                                        'n_p': 1e-5,
+                                                        'k_p': 1e-5})
+
+    #: Largest size parameter ``k r_max`` that the model computes.
+    max_size: float = 36.
+
+    def __init__(self,
+                 coordinates: Coordinates | None = None,
+                 particle: Particle | list[Particle] | None = None,
+                 instrument: Instrument | None = None) -> None:
+        self._tcache: OrderedDict[tuple, tuple[Blocks, int]] = OrderedDict()
+        self._shape0: tuple[float, float, complex] | None = None
+        self._scatter: tuple[tuple, tuple] | None = None
+        self.nmax: int | None = None
+        self.accuracy: float | None = None
+        self.fixed_nmax: int | None = None
+        self.cache_size: int = 8
+        super().__init__(coordinates=coordinates,
+                         particle=particle or Spherocylinder(),
+                         instrument=instrument)
+
+    def select_nmax(self,
+                    a: float,
+                    length: float,
+                    m: complex,
+                    k: float,
+                    maxstep: int = 16) -> tuple[int, float]:
+        '''Number of partial waves from the convergence of the field.
+
+        Scans the order upward from ``k r_max``, evaluates the field at 49
+        sample points for a generic orientation, stops at the first
+        blow-up and takes the order at which the field changes least.
+
+        Parameters
+        ----------
+        a, length : float
+            Radius and straight length of the particle, in μm.
+        m : complex
+            Refractive index of the particle relative to the medium.
+        k : float
+            Wave number in the medium, in rad/μm.
+        maxstep : int
+            Number of orders to try. Default: 16.
+
+        Returns
+        -------
+        nmax : int
+            The order.
+        change : float
+            The relative change of the field from ``nmax - 1``, an
+            estimate of its error.
+        '''
+        kr = k * (a + length / 2.)
+        R = frame(self._director(0.5, 0.4))
+        g = np.arange(-60., 61., 20.)
+        gx, gy = np.meshgrid(g, g)
+        pts = np.ascontiguousarray(R.T @ np.stack(
+            [gx.ravel() * 0.1, gy.ravel() * 0.1, np.full(gx.size, -15.)]))
+        profile = capsule_profile(a, length, self._nodes(k, a, length))
+        previous, best = None, (np.inf, int(kr) + 6)
+        for nmax in range(int(kr) + 1, int(kr) + 1 + maxstep):
+            blocks = tmatrix(nmax, k, k * m, profile)
+            coefficients = self._coefficients(blocks, nmax, R)
+            field = self._evaluate(pts, coefficients, k, nmax, False)
+            if previous is not None:
+                change = abs(field - previous).max() / abs(field).max()
+                if not np.isfinite(change) or (change > 0.1
+                                               and nmax > kr + 3):
+                    break
+                best = min(best, (change, nmax))
+            previous = field
+        return best[1], float(best[0])
+
+    @staticmethod
+    def _director(theta: float, phi: float) -> NDArray[np.float64]:
+        return np.array([np.cos(phi) * np.cos(theta),
+                         np.sin(phi) * np.cos(theta),
+                         np.sin(theta)])
+
+    @staticmethod
+    def _nodes(k: float, a: float, length: float) -> int:
+        '''Quadrature nodes of each panel of the surface.'''
+        return max(60, int(2.4 * k * (a + length / 2.)))
+
+    @staticmethod
+    def _coefficients(blocks: Blocks,
+                      nmax: int,
+                      R: NDArray[np.float64]
+                      ) -> tuple[NDArray[np.complex128],
+                                 NDArray[np.complex128]]:
+        '''Coefficients of the scattered wave of a plane wave along ``-z``.'''
+        incident = plane_wave_coeffs(nmax,
+                                     R.T @ np.array([0., 0., -1.]),
+                                     R.T @ np.array([1., 0., 0.]))
+        return pack({m: (ns, blocks[m][1] @ c)
+                     for m, (ns, c) in incident.items()}, nmax)
+
+    def _evaluate(self,
+                  pts: NDArray[np.float64],
+                  coefficients: tuple[NDArray[np.complex128],
+                                      NDArray[np.complex128]],
+                  k: float,
+                  nmax: int,
+                  parallel: bool) -> Field:
+        '''Cartesian field in the particle frame at points in μm.'''
+        arguments = (np.ascontiguousarray(pts), *coefficients, k, nmax,
+                     *_tables(nmax))
+        if parallel and not _numba._FORKED:
+            with _numba._PARALLEL_LOCK:
+                return _parallel_kernel(*arguments)
+        return _serial_kernel(*arguments)
+
+    def _check(self, a: float, length: float, n: complex, k: float) -> None:
+        '''Raise :exc:`ModelDomainError` for a shape the model refuses.'''
+        if not (a > 0. and length >= 0.):
+            raise ModelDomainError(f'a_p = {a:g} must be positive and '
+                                   f'l_p = {length:g} must not be negative')
+        if k * (a + length / 2.) > self.max_size:
+            raise ModelDomainError(
+                f'a particle with k r_max = {k * (a + length / 2.):.0f} is '
+                f'larger than the {self.max_size:g} that the model computes')
+        if not n.real > 0.:
+            raise ModelDomainError(f'n_p = {n} is not physical')
+
+    def _tmatrix(self,
+                 a: float,
+                 length: float,
+                 n: complex,
+                 k: float) -> tuple[Blocks, int]:
+        '''T-matrix of a shape and its order, from the cache if possible.'''
+        self._check(a, length, n, k)
+        key = (a, length, n, k, self.fixed_nmax)
+        if key in self._tcache:
+            self._tcache.move_to_end(key)
+            return self._tcache[key]
+        m = n / self.instrument.n_m
+        shape0 = self._shape0
+        if self.fixed_nmax is not None:
+            self.nmax = self.fixed_nmax
+        elif (shape0 is None
+              or abs(a - shape0[0]) > 0.1 * shape0[0]
+              or abs(length - shape0[1]) > 0.2 * max(shape0[1], 0.5)
+              or abs(n - shape0[2]) > 0.05):
+            self.nmax, self.accuracy = self.select_nmax(a, length, m, k)
+            self._shape0 = (a, length, n)
+        assert self.nmax is not None
+        profile = capsule_profile(a, length, self._nodes(k, a, length))
+        self._tcache[key] = (tmatrix(self.nmax, k, k * m, profile), self.nmax)
+        if len(self._tcache) > self.cache_size:
+            self._tcache.popitem(last=False)
+        return self._tcache[key]
+
+    def scattered_field(self,
+                        particle: Particle,
+                        **kwargs: Any) -> Field:
+        '''Electric field scattered by a spherocylinder.
+
+        Parameters
+        ----------
+        particle : Spherocylinder
+            The scattering particle.
+
+        Returns
+        -------
+        field : numpy.ndarray, shape (3, npts), dtype complex
+            Complex scattered field, including the propagation phase
+            ``exp(-i k z_p)``.
+
+        Raises
+        ------
+        TypeError
+            If the particle is not a spherocylinder.
+        NotImplementedError
+            If ``cartesian`` or ``bohren`` is not True.
+        ModelDomainError
+            If the shape is not one that the model computes: a
+            non-positive radius or index, or a particle larger than
+            :attr:`max_size`.
+        '''
+        if not isinstance(particle, Spherocylinder):
+            raise TypeError('TMatrixLorenzMie computes Spherocylinder, '
+                            f'not {type(particle).__name__}')
+        if not (kwargs.get('cartesian', True) and kwargs.get('bohren', True)):
+            raise NotImplementedError('the field is Cartesian and '
+                                      'propagates along +z')
+        k = self.instrument.wavenumber(scaled=False)
+        n = complex(particle.n_p, particle.k_p)
+        blocks, nmax = self._tmatrix(particle.a_p, particle.l_p, n, k)
+        R = frame(particle.u)
+        r_p = particle.r_p + particle.r_0
+        mag = self.instrument.magnification
+        points = (self.coordinates - r_p[:, None]) * mag
+        # the coefficients of the scattered wave depend on the shape and the
+        # orientation only: the columns of a Jacobian in x, y and z reuse
+        # them
+        key = (particle.a_p, particle.l_p, n, k, particle.theta,
+               particle.phi, nmax)
+        if self._scatter is None or self._scatter[0] != key:
+            self._scatter = (key, self._coefficients(blocks, nmax, R))
+        parallel = (self.parallel
+                    and points.shape[1] >= self.parallel_threshold)
+        coefficients = self._scatter[1]
+        field = self._evaluate(R.T @ points, coefficients, k, nmax, parallel)
+        return (R @ field) * np.exp(-1j * k * r_p[2] * mag)
+

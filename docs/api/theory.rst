@@ -23,6 +23,10 @@ calculator as ``pylorenzmie.theory.LorenzMie``; the NumPy one is
 :func:`~pylorenzmie.theory.model_class` returns the aberrated or the distorted
 model for a named backend, which is how the ``--backend`` and ``--distorted``
 options of :doc:`lmtool <../lmtool>` choose theirs.
+:class:`~pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie` is the one
+calculator for another shape, the
+:class:`~pylorenzmie.theory.Spherocylinder.Spherocylinder` of a rod-like
+bacterium; it needs Numba and is imported from its module.
 
 .. autofunction:: pylorenzmie.theory.model_class
 
@@ -51,6 +55,12 @@ LayeredSphere
 -------------
 
 .. automodule:: pylorenzmie.theory.LayeredSphere
+   :members:
+
+Spherocylinder
+--------------
+
+.. automodule:: pylorenzmie.theory.Spherocylinder
    :members:
 
 Cluster
@@ -117,6 +127,12 @@ torchLorenzMieBatch
 -------------------
 
 .. automodule:: pylorenzmie.theory.torchLorenzMieBatch
+   :members:
+
+TMatrixLorenzMie
+----------------
+
+.. automodule:: pylorenzmie.theory.TMatrixLorenzMie
    :members:
 
 jaxLorenzMie

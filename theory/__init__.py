@@ -7,6 +7,7 @@ from pylorenzmie.backends import BACKENDS
 from .Particle import Particle
 from .Sphere import Sphere, mie_coefficients, ModelDomainError
 from .LayeredSphere import LayeredSphere
+from .Spherocylinder import Spherocylinder
 from .Cluster import Cluster
 from .Dimer import Dimer
 from .Pair import Pair

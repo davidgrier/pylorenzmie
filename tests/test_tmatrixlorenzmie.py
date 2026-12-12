@@ -1,0 +1,204 @@
+import copy
+import unittest
+
+import numpy as np
+
+from pylorenzmie.analysis import Optimizer
+from pylorenzmie.analysis.Hologram import Hologram
+from pylorenzmie.theory import Instrument, LorenzMie, ModelDomainError, Sphere
+from pylorenzmie.theory.Spherocylinder import Spherocylinder
+
+try:
+    from pylorenzmie.theory import _tmatrix
+    from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
+except ImportError:                                  # pragma: no cover
+    TMatrixLorenzMie = None
+
+
+def close(a, b, rtol=0., atol=1e-12):
+    return np.allclose(a, b, rtol=rtol, atol=atol)
+
+
+SHAPE = {'x_p': 20., 'y_p': 21., 'z_p': 200., 'a_p': 0.43, 'l_p': 1.5,
+         'n_p': 1.39, 'theta': 0.5, 'phi': -1.1}
+
+
+def instrument():
+    return Instrument(magnification=0.1, wavelength=0.447, n_m=1.34)
+
+
+@unittest.skipIf(TMatrixLorenzMie is None, 'numba is not available')
+class TestTMatrix(unittest.TestCase):
+    '''The T-matrix of a sphere is the Mie coefficients.'''
+
+    def test_sphere_limit(self):
+        k = 2. * np.pi * 1.34 / 0.447
+        a, n_p, nmax = 0.5, 1.38, 14
+        profile = _tmatrix.capsule_profile(a, 0., 60)
+        blocks = _tmatrix.tmatrix(nmax, k, k * n_p / 1.34, profile)
+        ab = Sphere(a_p=a, n_p=n_p).ab(1.34, 0.447)
+        for m in (0, 1, 3, -2):
+            orders, T = blocks[m]
+            N = len(orders)
+            self.assertTrue(close(np.diag(T)[:N], -ab[orders, 1], 1e-8))
+            self.assertTrue(close(np.diag(T)[N:], -ab[orders, 0], 1e-8))
+            off = T - np.diag(np.diag(T))
+            self.assertLess(abs(off).max(), 1e-10)
+
+    def test_symmetry_of_blocks(self):
+        k = 2. * np.pi * 1.34 / 0.447
+        profile = _tmatrix.capsule_profile(0.4, 1., 60)
+        blocks = _tmatrix.tmatrix(12, k, k * 1.38 / 1.34, profile)
+        orders, T = blocks[2]
+        N = len(orders)
+        S = np.diag(np.r_[np.ones(N), -np.ones(N)])
+        self.assertTrue(np.allclose(blocks[-2][1], S @ T @ S))
+
+    def test_profile_is_a_closed_surface(self):
+        theta, weights, r, dr = _tmatrix.capsule_profile(0.5, 2., 40)
+        # the area of revolution of r(theta) is the area of the particle
+        area = np.sum(weights * 2. * np.pi * r * np.sin(theta)
+                      * np.sqrt(r**2 + dr**2))
+        expected = 2. * np.pi * 0.5 * 2. + 4. * np.pi * 0.25
+        self.assertAlmostEqual(area, expected, places=10)
+
+    def test_bessel_tables(self):
+        from scipy.special import spherical_jn, spherical_yn
+        x = np.array([0.7, 3.14159265358979, 12., 31.])
+        j, y = _tmatrix.spherical_bessel_tables(20, x)
+        for n in (0, 1, 5, 20):
+            self.assertTrue(close(j[n], spherical_jn(n, x), 1e-10, 1e-14))
+            self.assertTrue(close(y[n], spherical_yn(n, x), 1e-10, 1e-14))
+
+
+@unittest.skipIf(TMatrixLorenzMie is None, 'numba is not available')
+class TestTMatrixLorenzMie(unittest.TestCase):
+
+    def setUp(self):
+        self.coordinates = LorenzMie.meshgrid((41, 41))
+
+    def model(self, **kwargs):
+        particle = Spherocylinder()
+        particle.properties = {**SHAPE, **kwargs}
+        return TMatrixLorenzMie(coordinates=self.coordinates,
+                                particle=particle,
+                                instrument=instrument())
+
+    def test_default_particle(self):
+        model = TMatrixLorenzMie(coordinates=self.coordinates)
+        self.assertIsInstance(model.particle, Spherocylinder)
+        self.assertIn('numpy', model.method)
+
+    def test_sphere_limit_is_the_hologram_of_a_sphere(self):
+        model = self.model(l_p=0., a_p=0.5, n_p=1.45)
+        particle = Sphere(x_p=20., y_p=21., z_p=200., a_p=0.5, n_p=1.45)
+        sphere = LorenzMie(coordinates=self.coordinates,
+                           particle=particle,
+                           instrument=instrument())
+        self.assertLess(abs(model.hologram() - sphere.hologram()).max(),
+                        1e-6)
+
+    def test_a_sphere_has_no_orientation(self):
+        model = self.model(l_p=0., a_p=0.5)
+        reference = model.hologram().copy()
+        model.particle.properties = {'theta': -1.2, 'phi': 0.4}
+        self.assertLess(abs(model.hologram() - reference).max(), 1e-6)
+
+    def test_the_axis_is_a_director(self):
+        model = self.model()
+        reference = model.hologram().copy()
+        model.particle.properties = {'theta': -0.5, 'phi': -1.1 + np.pi}
+        self.assertLess(abs(model.hologram() - reference).max(), 1e-6)
+
+    def test_orientation_matters(self):
+        model = self.model(theta=0.)
+        reference = model.hologram().copy()
+        model.particle.phi = 0.
+        self.assertGreater(abs(model.hologram() - reference).max(), 1e-2)
+
+    def test_serial_and_parallel_agree(self):
+        model = self.model()
+        model.parallel_threshold = 0
+        parallel = model.hologram().copy()
+        model.parallel = False
+        self.assertTrue(close(model.hologram(), parallel))
+
+    def test_accuracy_of_the_truncation(self):
+        model = self.model()
+        model.hologram()
+        self.assertIsNotNone(model.nmax)
+        self.assertLess(model.accuracy, 1e-3)
+        reference = model.hologram().copy()
+        model.fixed_nmax = model.nmax + 2
+        self.assertLess(abs(model.hologram() - reference).max(), 1e-3)
+        self.assertEqual(model.nmax, model.fixed_nmax)
+
+    def test_cache_is_bounded(self):
+        model = self.model()
+        model.cache_size = 2
+        for a_p in (0.40, 0.41, 0.42, 0.43):
+            model.particle.a_p = a_p
+            model.hologram()
+        self.assertEqual(len(model._tcache), 2)
+
+    def test_a_move_does_not_rebuild_the_tmatrix(self):
+        model = self.model()
+        model.hologram()
+        model.particle.properties = {'x_p': 22., 'theta': 0.2}
+        model.hologram()
+        self.assertEqual(len(model._tcache), 1)
+
+    def test_deepcopy(self):
+        model = self.model()
+        reference = model.hologram().copy()
+        clone = copy.deepcopy(model)
+        self.assertTrue(close(clone.hologram(), reference))
+
+    def test_diff_steps_are_declared(self):
+        steps = TMatrixLorenzMie.diff_steps
+        for name in ('a_p', 'l_p', 'n_p'):
+            self.assertGreater(steps[name], 1e-6)
+
+    def test_refuses_what_it_cannot_compute(self):
+        for properties in ({'a_p': -0.1}, {'a_p': 2.0, 'l_p': 2.},
+                           {'n_p': 0.}):
+            with self.assertRaises(ModelDomainError):
+                self.model(**properties).hologram()
+
+    def test_refuses_other_particles(self):
+        model = TMatrixLorenzMie(coordinates=self.coordinates,
+                                 particle=Sphere())
+        with self.assertRaises(TypeError):
+            model.hologram()
+
+    def test_refuses_other_field_conventions(self):
+        model = self.model()
+        with self.assertRaises(NotImplementedError):
+            model.hologram(cartesian=False)
+        with self.assertRaises(NotImplementedError):
+            model.hologram(bohren=False)
+
+    def test_absorbing_particle(self):
+        clear = self.model().hologram().copy()
+        absorbing = self.model(k_p=0.01).hologram()
+        self.assertTrue(np.all(np.isfinite(absorbing)))
+        self.assertGreater(abs(absorbing - clear).max(), 1e-5)
+
+    def test_fit_recovers_the_particle(self):
+        true = self.model()
+        data = true.hologram().copy()
+        start = {'x_p': 20.4, 'y_p': 20.7, 'z_p': 204., 'theta': 0.45,
+                 'phi': -1.05}
+        model = self.model(**start)
+        optimizer = Optimizer(model=model)
+        free = ['x_p', 'y_p', 'z_p', 'theta', 'phi']
+        optimizer.fixed = [p for p in model.properties if p not in free]
+        result = optimizer.optimize(Hologram(data.reshape(41, 41)))
+        for name in free:
+            expected = true.properties[name]
+            delta = 2e-3 * max(1., abs(expected))
+            self.assertAlmostEqual(result[name], expected, delta=delta)
+
+
+if __name__ == '__main__':  # pragma: no cover
+    unittest.main()

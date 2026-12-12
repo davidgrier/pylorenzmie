@@ -6,6 +6,26 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+## [3.17.0] - 2026-12-12
+
+### Added
+
+* `Spherocylinder`, a rod with hemispherical caps (radius `a_p`, straight
+  length `l_p`, index `n_p`, absorption `k_p`, and an axis with inclination
+  `theta` from the imaging plane and azimuth `phi` from the polarization),
+  and `pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie`, the
+  calculator of its hologram.  The T-matrix comes from the extended
+  boundary condition method and the field from its vector spherical waves,
+  compiled with Numba (the calculator needs it and is never chosen
+  automatically).  The `Optimizer` fits the position, the orientation and
+  the shape with it.  Double precision computes particles up to a size
+  parameter `k r_max` of about 30 (4 um overall for a radius of 0.5 um in
+  water) and the model refuses larger ones with `ModelDomainError`; the
+  number of partial waves is chosen from the convergence of the field.
+  The calculator declares `diff_steps` for the shape, because the
+  T-matrix has rounding noise of 1e-7 that a difference over the default
+  step would amplify.
+
 ## [3.16.2] - 2026-12-12
 
 ### Fixed
