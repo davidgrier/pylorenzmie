@@ -112,6 +112,10 @@ class EColiTool(LMTool):
         self.actionCATCH.setChecked(False)
         self.actionCATCH.setEnabled(False)
         self.actionCATCH.setVisible(False)
+        # the radial profile of a cell is not symmetric, and the curve of
+        # the model is a cut along one line: they would never agree.  The
+        # widget stays, for the code of LMTool that feeds it, without a tab.
+        self.tabs.removeTab(self.tabs.indexOf(self.profileWidget))
         self.actionFlipTilt = QAction('Flip Tilt', self)
         self.actionFlipTilt.setShortcut('Ctrl+T')
         self.actionFlipTilt.setToolTip(

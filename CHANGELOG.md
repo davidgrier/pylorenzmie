@@ -11,6 +11,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 * `lmtool.launch.show_message` is public (it was `_show`); `ecolitool`
   uses it.
 
+* `ecolitool` has no Profile tab: the hologram of a cell is not radially
+  symmetric, so the azimuthal average of the data never agreed with the cut
+  of the model along one line.
+
 ### Tests
 
 * `ecolitool` starts from its launcher.

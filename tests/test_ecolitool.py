@@ -97,6 +97,17 @@ class TestWindow(EColiToolTestCase):
         self.assertFalse(tool.useCATCH)
         self.assertFalse(tool.actionCATCH.isEnabled())
 
+    def test_there_is_no_profile_tab(self):
+        tool = self.tool()
+        names = [tool.tabs.tabText(i) for i in range(tool.tabs.count())]
+        self.assertNotIn('profile', names)
+        self.assertEqual(names, ['image', 'fit', 'particles'])
+
+    def test_moving_the_cell_still_works_without_the_profile(self):
+        tool = self.loaded()
+        tool.session.update({'x_p': 31., 'y_p': 30.})
+        self.assertAlmostEqual(tool.imageWidget.x_p, 31.)
+
     def test_the_outline_follows_the_cell(self):
         tool = self.loaded()
         tool.session.update({'x_p': 30., 'y_p': 30., 'theta': 0.,
