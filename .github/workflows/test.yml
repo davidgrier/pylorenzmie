@@ -272,7 +272,9 @@ jobs:
         run: pip check
 
       - name: The command line works
-        run: lmtool --help
+        run: |
+          lmtool --help
+          ecolitool --help
 
       - name: Import the package and read its files, from outside the checkout
         working-directory: ${{ runner.temp }}
@@ -301,5 +303,11 @@ jobs:
           app = QApplication([])
           from pylorenzmie.lmtool.ALMWidget import ALMWidget
           ALMWidget()      # reads the layout
+
+          # ecolitool: its layout ships (its calculator needs Numba, which
+          # this job does not install)
+          import pylorenzmie.ecolitool as ecolitool
+          folder = Path(next(iter(ecolitool.__path__)))
+          assert (folder / 'EColiWidget.ui').is_file()
           print('the installed package works:', pylorenzmie.__file__)
           EOF

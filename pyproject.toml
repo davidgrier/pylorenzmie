@@ -159,7 +159,8 @@ faulthandler_exit_on_timeout = true
 # Triton, JAX or CuPy are left out, because their libraries are too large
 # for the job and their types are unknown without them.
 # pyright cannot read ``__all__ = 'a b'.split()``, which is the style.
-include = ["lib", "theory", "analysis", "utilities", "lmtool", "tools"]
+include = ["lib", "theory", "analysis", "utilities", "lmtool", "ecolitool",
+           "tools"]
 exclude = [
     "**/__pycache__",
     "**/devel",
