@@ -10,7 +10,7 @@ from pylorenzmie.theory import Instrument, LorenzMie, ModelDomainError, Sphere
 from pylorenzmie.theory.Spherocylinder import Spherocylinder
 
 try:
-    from pylorenzmie.theory import _tmatrix
+    from pylorenzmie.theory import _capsulefield, _tmatrix
     from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
 except ImportError:                                  # pragma: no cover
     TMatrixLorenzMie = None
@@ -45,6 +45,41 @@ class TestTMatrix(unittest.TestCase):
             self.assertTrue(close(np.diag(T)[N:], -ab[orders, 0], 1e-8))
             off = T - np.diag(np.diag(T))
             self.assertLess(abs(off).max(), 1e-10)
+
+    def test_dense_plane_wave_is_the_dictionary(self):
+        khat = np.array([0.3, -0.2, 0.9])
+        khat /= np.linalg.norm(khat)
+        ehat = np.cross(khat, [0., 1., 0.])
+        ehat /= np.linalg.norm(ehat)
+        nmax = 9
+        alpha, beta = _capsulefield.plane_wave_dense(nmax, khat, ehat)
+        blocks = _capsulefield.plane_wave_coeffs(nmax, khat, ehat)
+        self.assertEqual(sorted(blocks), list(range(-nmax, nmax + 1)))
+        for m, (ns, c) in blocks.items():
+            self.assertTrue(close(c[:len(ns)], alpha[m + nmax, ns]))
+            self.assertTrue(close(c[len(ns):], beta[m + nmax, ns]))
+
+    def test_a_plane_wave_along_the_axis_has_only_m_of_one(self):
+        nmax = 8
+        blocks = _capsulefield.plane_wave_coeffs(
+            nmax, np.array([0., 0., 1.]), np.array([1., 0., 0.]))
+        for m, (_ns, c) in blocks.items():
+            if abs(m) == 1:
+                self.assertGreater(abs(c).max(), 0.1)
+            else:
+                self.assertLess(abs(c).max(), 1e-6)
+
+    def test_assembly_agrees_with_the_integrals_term_by_term(self):
+        # the sum over eight terms made as one product is the integral of
+        # the reciprocity form; a sphere checks it at every order
+        k = 2. * np.pi * 1.34 / 0.447
+        profile = _tmatrix.capsule_profile(0.45, 0., 70)
+        for n_p in (1.38, 1.42):
+            blocks = _tmatrix.tmatrix(12, k, k * n_p / 1.34, profile)
+            ab = Sphere(a_p=0.45, n_p=n_p).ab(1.34, 0.447)
+            orders, T = blocks[2]
+            N = len(orders)
+            self.assertTrue(close(np.diag(T)[:N], -ab[orders, 1], 1e-8))
 
     def test_symmetry_of_blocks(self):
         k = 2. * np.pi * 1.34 / 0.447

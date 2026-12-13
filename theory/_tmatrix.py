@@ -342,39 +342,51 @@ def tmatrix_m(m: int,
     wr = w * r * r * st
     wt = -w * r * dr * st
     s = (-1.)**m
-    # the fields inside (regular, wave number k1), by order
+    # The fields of the surface integrals, by order.  The magnetic field is
+    # the curl of the electric one, which swaps the two types of wave and
+    # multiplies by the wave number, so only two sets are needed.
     rows = ns - 1
     J, D1 = (t[rows] for t in tables['in'])
     R1 = J / (k1 * r[None, :])
     zero = np.zeros_like(J)
-    E = {1: (zero, 1j * A * J, -B * J),
-         2: (nn1 * R1 * P, D1 * B, 1j * D1 * A)}
-    h = {1: tuple(k1 * v for v in (nn1 * R1 * P, D1 * B, 1j * D1 * A)),
-         2: tuple(k1 * v for v in (zero, 1j * A * J, -B * J))}
+    Ein = {1: (zero, 1j * A * J, -B * J),
+           2: (nn1 * R1 * P, D1 * B, 1j * D1 * A)}
+    Hin = {1: tuple(k1 * v for v in Ein[2]),
+           2: tuple(k1 * v for v in Ein[1])}
     Ap, Bp, Pp = -s * A, s * B, s * P
 
-    def block(kind: str) -> Complexes:
+    def test_functions(kind: str) -> dict[int, tuple[Complexes, ...]]:
+        '''Electric fields of the test waves (of ``kind``) by type.'''
         Z, D = (t[rows] for t in tables[kind])
         R = Z / (k * r[None, :])
-        Ep = {1: (zero, 1j * Ap * Z, -Bp * Z),
-              2: (nn1 * R * Pp, D * Bp, 1j * D * Ap)}
-        hp = {1: tuple(k * v for v in (nn1 * R * Pp, D * Bp, 1j * D * Ap)),
-              2: tuple(k * v for v in (zero, 1j * Ap * Z, -Bp * Z))}
-        Q = np.empty((2 * N, 2 * N), dtype=complex)
-        for tp in (1, 2):           # test type (rows)
-            for t in (1, 2):        # field type (columns)
-                ev, hv = E[t], h[t]
-                ep, hq = Ep[tp], hp[tp]
-                t1 = ((hq[2] * wr) @ ev[1].T - (hq[1] * wr) @ ev[2].T
-                      + (hq[0] * wt) @ ev[2].T - (hq[2] * wt) @ ev[0].T)
-                t2 = ((ep[1] * wr) @ hv[2].T - (ep[2] * wr) @ hv[1].T
-                      + (ep[2] * wt) @ hv[0].T - (ep[0] * wt) @ hv[2].T)
-                Q[(tp - 1) * N:tp * N, (t - 1) * N:t * N] = t1 - t2
-        return Q
+        return {1: (zero, 1j * Ap * Z, -Bp * Z),
+                2: (nn1 * R * Pp, D * Bp, 1j * D * Ap)}
 
-    Q = block('h')
-    RgQ = block('j')
-    X = np.linalg.solve(Q.T, RgQ.T).T          # RgQ Q^-1
+    # Every term of Q is a row set (weighted test function) times a column
+    # set (field function), summed over the quadrature points:
+    #   Q[tp, t] = sum_q  hq2 wr ev1 - hq1 wr ev2 + hq0 wt ev2 - hq2 wt ev0
+    #                   - ep1 wr hv2 + ep2 wr hv1 - ep2 wt hv0 + ep0 wt hv2
+    # so the eight terms are the blocks of two matrices that are put side by
+    # side along the quadrature, and one product makes every block of Q for
+    # the outgoing ('h') and the regular ('j') test waves.
+    left = []
+    for kind in ('h', 'j'):
+        Ep = test_functions(kind)
+        for tp in (1, 2):
+            ep, hq = Ep[tp], tuple(k * v for v in Ep[3 - tp])
+            left.append(np.concatenate(
+                [hq[2] * wr, -hq[1] * wr, hq[0] * wt, -hq[2] * wt,
+                 -ep[1] * wr, ep[2] * wr, -ep[2] * wt, ep[0] * wt], axis=1))
+    right = []
+    for t in (1, 2):
+        ev, hv = Ein[t], Hin[t]
+        right.append(np.concatenate(
+            [ev[1], ev[2], ev[2], ev[0], hv[2], hv[1], hv[0], hv[2]],
+            axis=1))
+    product: Complexes = np.asarray(
+        np.concatenate(left) @ np.concatenate(right).T, dtype=complex)
+    Q, RgQ = product[:2 * N], product[2 * N:]
+    X: Complexes = np.linalg.solve(Q.T, RgQ.T).T          # RgQ Q^-1
     c = np.concatenate([nn1[:, 0], nn1[:, 0]])
     return ns, -X * c[None, :] / c[:, None]
 

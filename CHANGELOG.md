@@ -15,6 +15,15 @@ All notable changes to pylorenzmie are recorded here. The format follows
   symmetric, so the azimuthal average of the data never agreed with the cut
   of the model along one line.
 
+* `TMatrixLorenzMie`: the surface integrals of the T-matrix are one matrix
+  product per azimuthal order (the eight terms of each integral side by
+  side along the quadrature) in place of 32 small ones, and the
+  coefficients of the incident plane wave are computed as arrays.  A
+  T-matrix is built 1.3 to 1.9 times faster, the coefficients 4.4 times,
+  and a `CapsuleEstimator` run on a 61 x 61 crop takes 10 s instead of 15 s.
+  The T-matrix agrees with the old one to 1e-13 (1e-10 for a shape that is
+  near the limit of the method) and the coefficients are identical.
+
 ### Fixed
 
 * `TMatrixLorenzMie` refuses a shape whose field does not converge in double

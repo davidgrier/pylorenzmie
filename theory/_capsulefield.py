@@ -69,6 +69,52 @@ def frame(u: Reals) -> Reals:
     return np.column_stack([e1, e2, u])
 
 
+def plane_wave_dense(nmax: int,
+                     khat: Reals,
+                     ehat: Reals) -> tuple[Complexes, Complexes]:
+    '''Coefficients of a plane wave in the regular vector spherical waves.
+
+    Parameters
+    ----------
+    nmax : int
+        Highest order.
+    khat : numpy.ndarray, shape (3,)
+        Direction of propagation, in the particle frame.
+    ehat : numpy.ndarray, shape (3,)
+        Polarization, in the particle frame.
+
+    Returns
+    -------
+    alpha, beta : numpy.ndarray, shape (2 nmax + 1, nmax + 1)
+        The coefficients of the ``M`` and the ``N`` waves, indexed by
+        ``[m + nmax, n]``; the entries with ``n < max(1, |m|)`` are
+        meaningless and are left out by the caller.
+    '''
+    kx, ky, kz = khat
+    th = np.arccos(np.clip(kz, -1., 1.))
+    ph = np.arctan2(ky, kx)
+    that = np.array([np.cos(th) * np.cos(ph), np.cos(th) * np.sin(ph),
+                     -np.sin(th)])
+    phat = np.array([-np.sin(ph), np.cos(ph), 0.])
+    et, ep = ehat @ that, ehat @ phat
+    tq = min(max(th, 1e-9), np.pi - 1e-9)       # keep off the poles
+    P, B = angular_tables(nmax, np.array([tq]))
+    st = np.sin(tq)
+    m = np.arange(-nmax, nmax + 1)
+    mu = np.abs(m)
+    sign = np.where((m < 0) & (mu % 2 == 1), -1., 1.)[:, None]
+    Pn = sign * P[:, mu, 0].T                   # [m, n]
+    Bn = sign * B[:, mu, 0].T
+    A = m[:, None] * Pn / st
+    n = np.arange(nmax + 1, dtype=float)
+    nn1 = np.maximum(n * (n + 1.), 1.)          # n = 0 is never used
+    pref = (4. * np.pi * (1j) ** np.arange(nmax + 1) / nn1)[None, :] \
+        * np.exp(-1j * m * ph)[:, None]
+    alpha = pref * (-Bn * ep - 1j * A * et)
+    beta = -1j * pref * (Bn * et - 1j * A * ep)
+    return alpha, beta
+
+
 def plane_wave_coeffs(nmax: int,
                       khat: Reals,
                       ehat: Reals) -> Blocks:
@@ -90,29 +136,12 @@ def plane_wave_coeffs(nmax: int,
         coefficients of the ``M`` waves followed by those of the ``N``
         waves, to be multiplied by the blocks of the T-matrix.
     '''
-    kx, ky, kz = khat
-    th = np.arccos(np.clip(kz, -1., 1.))
-    ph = np.arctan2(ky, kx)
-    that = np.array([np.cos(th) * np.cos(ph), np.cos(th) * np.sin(ph),
-                     -np.sin(th)])
-    phat = np.array([-np.sin(ph), np.cos(ph), 0.])
-    et, ep = ehat @ that, ehat @ phat
-    tq = min(max(th, 1e-9), np.pi - 1e-9)       # keep off the poles
-    P, B = angular_tables(nmax, np.array([tq]))
-    st = np.sin(tq)
+    alpha, beta = plane_wave_dense(nmax, khat, ehat)
     out: Blocks = {}
     for m in range(-nmax, nmax + 1):
-        mu = abs(m)
-        ns = np.arange(max(1, mu), nmax + 1)
-        sign = -1. if (m < 0 and mu % 2) else 1.
-        Pn = sign * P[ns, mu, 0]
-        Bn = sign * B[ns, mu, 0]
-        A = m * Pn / st
-        n = ns.astype(float)
-        pref = 4. * np.pi * (1j)**ns / (n * (n + 1.)) * np.exp(-1j * m * ph)
-        alpha = pref * (-Bn * ep - 1j * A * et)
-        beta = -1j * pref * (Bn * et - 1j * A * ep)
-        out[m] = (ns, np.concatenate([alpha, beta]))
+        ns = np.arange(max(1, abs(m)), nmax + 1)
+        out[m] = (ns, np.concatenate([alpha[m + nmax, ns],
+                                      beta[m + nmax, ns]]))
     return out
 
 

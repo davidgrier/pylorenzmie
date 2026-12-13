@@ -77,8 +77,7 @@ from numpy.typing import NDArray
 import pylorenzmie.theory.numbaLorenzMie as _numba
 from pylorenzmie.lib.lmtypes import Coordinates, Field
 from pylorenzmie.theory._capsulefield import (
-    Tables, coefficient_tables, frame, make_kernel, pack,
-    plane_wave_coeffs)
+    Tables, coefficient_tables, frame, make_kernel, plane_wave_dense)
 from pylorenzmie.theory._tmatrix import Blocks, capsule_profile, tmatrix
 from pylorenzmie.theory.Instrument import Instrument
 from pylorenzmie.theory.LorenzMie import LorenzMie
@@ -294,11 +293,19 @@ class TMatrixLorenzMie(LorenzMie):
                       ) -> tuple[NDArray[np.complex128],
                                  NDArray[np.complex128]]:
         '''Coefficients of the scattered wave of a plane wave along ``-z``.'''
-        incident = plane_wave_coeffs(nmax,
-                                     R.T @ np.array([0., 0., -1.]),
-                                     R.T @ np.array([1., 0., 0.]))
-        return pack({m: (ns, blocks[m][1] @ c)
-                     for m, (ns, c) in incident.items()}, nmax)
+        alpha, beta = plane_wave_dense(nmax,
+                                       R.T @ np.array([0., 0., -1.]),
+                                       R.T @ np.array([1., 0., 0.]))
+        cM = np.zeros((2 * nmax + 1, nmax + 1), np.complex128)
+        cN = np.zeros_like(cM)
+        for m in range(-nmax, nmax + 1):
+            low = max(1, abs(m))
+            row = m + nmax
+            c = blocks[m][1] @ np.concatenate([alpha[row, low:],
+                                               beta[row, low:]])
+            cM[row, low:] = c[:nmax + 1 - low]
+            cN[row, low:] = c[nmax + 1 - low:]
+        return cM, cN
 
     def _evaluate(self,
                   pts: NDArray[np.float64],
