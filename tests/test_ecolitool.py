@@ -208,6 +208,10 @@ class TestEstimate(EColiToolTestCase):
         tool.session.update({'x_p': 30.8, 'y_p': 29.0, 'z_p': 176.,
                              'a_p': 0.52, 'l_p': 1.7, 'n_p': 1.395,
                              'theta': 0.5, 'phi': 0.8})
+        # all of the pixels: the random quarter that Optimize draws by
+        # default depends on the numerical libraries, and the angle and the
+        # shape have a valley that a quarter does not always resolve
+        tool.fitWidget.optimizer.fraction = 1.
         tool.optimize()
         self.wait(tool, seconds=240)
         for name, tolerance in (('x_p', 0.2), ('y_p', 0.2), ('z_p', 6.),

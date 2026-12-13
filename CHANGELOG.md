@@ -15,6 +15,13 @@ All notable changes to pylorenzmie are recorded here. The format follows
   symmetric, so the azimuthal average of the data never agreed with the cut
   of the model along one line.
 
+### Fixed
+
+* The thread that runs a task of `lmtool` has a stack of 64 MiB.  On macOS
+  the default of 512 KiB overflowed in the LAPACK of numpy 1.26, the lowest
+  version that the package accepts, when `ecolitool` solved the system of the
+  T-matrix: a bus error that ended the process.
+
 ### Documentation
 
 * The modules of the spherocylinder model, the estimator and the tracker, the

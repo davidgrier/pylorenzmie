@@ -37,6 +37,13 @@ from pylorenzmie.theory import Instrument, LorenzMie
 logger = logging.getLogger(__name__)
 
 
+#: Stack of the thread of a task, in bytes.  The default of a secondary thread
+#: on macOS is 512 KiB, and LAPACK of the numpy that the package accepts at
+#: the lowest (1.26) overflows it in the solution of a large complex system,
+#: as the T-matrix of ecolitool needs: a bus error that ends the process.
+#: The memory is reserved, not used.
+STACK_SIZE = 64 * 1024 * 1024
+
 class Task(StrEnum):
     '''The tasks that the program runs in the background.
 
@@ -402,6 +409,7 @@ class TaskRunner(QObject):
         self._event = threading.Event()
         worker = _Worker(function, snapshot, self._event)
         thread = QThread()
+        thread.setStackSize(STACK_SIZE)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
         worker.finished.connect(self._onFinished)

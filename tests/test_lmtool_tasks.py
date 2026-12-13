@@ -292,6 +292,21 @@ class TestTaskRunner(unittest.TestCase):
             time.sleep(0.005)
         mkQApp().processEvents()
 
+    def test_the_thread_of_a_task_has_a_large_stack(self):
+        from pylorenzmie.lmtool import tasks
+        made = []
+        original = tasks.QThread
+
+        class Recorded(original):
+            def start(self, *args, **kwargs):
+                made.append(self.stackSize())
+                super().start(*args, **kwargs)
+
+        with mock.patch.object(tasks, 'QThread', Recorded):
+            self.runner.start('sum', lambda s, c: s + 1, 41)
+            self.wait()
+        self.assertEqual(made, [tasks.STACK_SIZE])
+
     def test_a_result_arrives_on_the_interface_thread(self):
         self.assertTrue(self.runner.start('sum', lambda s, c: s + 1, 41))
         self.assertTrue(self.runner.busy)
