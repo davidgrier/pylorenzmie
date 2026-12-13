@@ -17,6 +17,13 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* `TMatrixLorenzMie` refuses a shape whose field does not converge in double
+  precision (`ModelDomainError`; `max_error`, 0.01, limits `accuracy`).  Large
+  cells, from `k r_max` of 22 to 35 depending on the shape and the index,
+  gave a hologram that was wrong by tens of percent, with no warning: a
+  third of random cells of 1.2 to 5 um at 445 to 632 nm.  `max_size`
+  alone did not catch them.  `CapsuleEstimator` shortens a seed that the model
+  refuses by 10% until it is computable, and `lmtool` shows the message.
 * The thread that runs a task of `lmtool` has a stack of 64 MiB.  On macOS
   the default of 512 KiB overflowed in the LAPACK of numpy 1.26, the lowest
   version that the package accepts, when `ecolitool` solved the system of the

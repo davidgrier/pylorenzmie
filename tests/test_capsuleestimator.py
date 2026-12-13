@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from pylorenzmie.analysis import Hologram
-from pylorenzmie.theory import Instrument
+from pylorenzmie.theory import Instrument, ModelDomainError
 from pylorenzmie.theory.Spherocylinder import canonical, director
 
 try:
@@ -100,6 +100,39 @@ class TestCapsuleEstimator(unittest.TestCase):
         estimator = CapsuleEstimator(
             model=TMatrixLorenzMie(instrument=self.instrument))
         self.assertEqual(estimator.properties, {})
+
+
+@unittest.skipIf(CapsuleEstimator is None, 'numba is not available')
+class TestSeedsThatTheModelRefuses(unittest.TestCase):
+
+    def test_a_seed_is_shortened_until_the_field_converges(self):
+        instrument = Instrument(wavelength=0.447,
+                                magnification=0.1,
+                                n_m=1.34,
+                                noise=NOISE)
+        estimator = CapsuleEstimator(
+            model=TMatrixLorenzMie(instrument=instrument))
+        hologram = Hologram(np.ones((21, 21)))
+        # k r_max = 34.8: below max_size, and the field does not converge
+        params = {'x_p': 10., 'y_p': 10., 'z_p': 150., 'a_p': 0.5,
+                  'l_p': 2.7, 'n_p': 1.39, 'theta': 0.6, 'phi': 0.9}
+        model = estimator._computable(hologram, params)
+        self.assertLess(params['l_p'], 2.7)
+        self.assertEqual(model.single().l_p, params['l_p'])
+        self.assertLessEqual(model.accuracy, model.max_error)
+
+    def test_a_seed_that_cannot_be_computed_raises(self):
+        instrument = Instrument(wavelength=0.447,
+                                magnification=0.1,
+                                n_m=1.34,
+                                noise=NOISE)
+        estimator = CapsuleEstimator(
+            model=TMatrixLorenzMie(instrument=instrument))
+        hologram = Hologram(np.ones((21, 21)))
+        params = {'x_p': 10., 'y_p': 10., 'z_p': 150., 'a_p': 3.,
+                  'l_p': 2.7, 'n_p': 1.39, 'theta': 0.6, 'phi': 0.9}
+        with self.assertRaises(ModelDomainError):
+            estimator._computable(hologram, params)
 
 
 @unittest.skipIf(CapsuleEstimator is None, 'numba is not available')

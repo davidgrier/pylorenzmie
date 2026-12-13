@@ -136,6 +136,10 @@ class TMatrixLorenzMie(LorenzMie):
     accuracy : float or None
         Relative change of the field from ``nmax - 1`` to ``nmax``, an
         estimate of its error.
+    max_error : float
+        The model refuses a shape whose :attr:`accuracy` is worse than
+        this (``ModelDomainError``).  Default: 0.01, below the noise of a
+        hologram.
     fixed_nmax : int or None
         If not None, the number of partial waves, in place of the choice of
         :meth:`select_nmax`. Default: None.
@@ -172,8 +176,16 @@ class TMatrixLorenzMie(LorenzMie):
                                                         'n_p': 1e-5,
                                                         'k_p': 1e-5})
 
-    #: Largest size parameter ``k r_max`` that the model computes.
+    #: Largest size parameter ``k r_max`` that the model computes.  Some
+    #: shapes do not converge sooner (``k r_max`` of 22 to 35, depending
+    #: on the shape and the index): see :attr:`max_error`.
     max_size: float = 36.
+
+    #: Worst :attr:`accuracy` that the model accepts.  In double precision
+    #: the EBCM breaks down at orders that a large particle needs, and the
+    #: field then changes by a large fraction from one order to the next:
+    #: a hologram that is wrong, not a hologram that is noisy.
+    max_error: float = 1e-2
 
     def __init__(self,
                  coordinates: Coordinates | None = None,
@@ -266,6 +278,7 @@ class TMatrixLorenzMie(LorenzMie):
         m = n / self.instrument.n_m
         a, length = particle.a_p, particle.l_p
         nmax, self.accuracy = self.select_nmax(a, length, m, k)
+        self._converged(a, length, k)
         self.nmax = self.fixed_nmax = nmax
         return nmax
 
@@ -302,6 +315,16 @@ class TMatrixLorenzMie(LorenzMie):
                 return _parallel_kernel(*arguments)
         return _serial_kernel(*arguments)
 
+    def _converged(self, a: float, length: float, k: float) -> None:
+        '''Raise :exc:`ModelDomainError` if the last order did not converge.'''
+        if self.accuracy is not None and not self.accuracy <= self.max_error:
+            raise ModelDomainError(
+                f'the field of a particle with k r_max = '
+                f'{k * (a + length / 2.):.1f} does not converge in double '
+                f'precision: it changes by {self.accuracy:.2g} between '
+                f'orders, more than the {self.max_error:g} that the model '
+                f'accepts; make the particle smaller')
+
     def _check(self, a: float, length: float, n: complex, k: float) -> None:
         '''Raise :exc:`ModelDomainError` for a shape the model refuses.'''
         if not (a > 0. and length >= 0.):
@@ -333,7 +356,11 @@ class TMatrixLorenzMie(LorenzMie):
               or abs(a - shape0[0]) > 0.1 * shape0[0]
               or abs(length - shape0[1]) > 0.2 * max(shape0[1], 0.5)
               or abs(n - shape0[2]) > 0.05):
-            self.nmax, self.accuracy = self.select_nmax(a, length, m, k)
+            nmax, self.accuracy = self.select_nmax(a, length, m, k)
+            self._converged(a, length, k)
+            # only after the check: a refused order must not be reused for
+            # a shape that is close to this one
+            self.nmax = nmax
             self._shape0 = (a, length, n)
         assert self.nmax is not None
         profile = capsule_profile(a, length, self._nodes(k, a, length))

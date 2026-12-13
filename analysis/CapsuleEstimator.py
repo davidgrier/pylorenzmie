@@ -322,7 +322,10 @@ class CapsuleEstimator(BaseEstimator):
                 order = order[:1]
             candidate = None
             for sign in order:
-                fit = self._refine(hologram, sphere, seeds[sign], sign)
+                try:
+                    fit = self._refine(hologram, sphere, seeds[sign], sign)
+                except ModelDomainError:
+                    continue            # the model cannot compute the seed
                 if candidate is None or fit.chi2 < candidate.chi2:
                     candidate = fit
                 if candidate.redchi <= threshold:
@@ -381,6 +384,27 @@ class CapsuleEstimator(BaseEstimator):
         model.properties = params
         model.fix_order()
         return model
+
+    def _computable(self, hologram: Hologram, params: dict
+                    ) -> TMatrixLorenzMie:
+        '''A calculator for the shape of ``params``, shortened if needed.
+
+        A seed that the model refuses (its field does not converge, see
+        :attr:`~pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie.max_error`)
+        is made 10% shorter, up to ten times; ``params`` holds the length
+        that the calculator has.
+
+        Raises
+        ------
+        ModelDomainError
+            If no length down to a third of the seed is computable.
+        '''
+        for _ in range(10):
+            try:
+                return self._model(hologram, params)
+            except ModelDomainError:
+                params['l_p'] *= 0.9
+        raise ModelDomainError('the seed cannot be made computable')
 
     def _optimizer(self,
                    model: BaseLorenzMie,
@@ -512,7 +536,7 @@ class CapsuleEstimator(BaseEstimator):
                   'z_p': sphere['z_p'], 'a_p': seed['a_p'],
                   'l_p': seed['l_p'], 'n_p': seed['n_p'],
                   'theta': seed['theta'], 'phi': seed['phi']}
-        model = self._model(hologram, params)
+        model = self._computable(hologram, params)
         candidate = Candidate(sign=sign,
                               params=params,
                               accuracy=model.accuracy)

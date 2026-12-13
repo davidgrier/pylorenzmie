@@ -281,7 +281,9 @@ chosen by `PYLORENZMIE_BACKEND`).  `theory/_tmatrix.py` is the EBCM T-matrix
 of an axisymmetric particle (only m >= 0 is computed; T(-m) follows by
 symmetry), `theory/_capsulefield.py` the field kernel.  Double precision
 limits the size parameter k r_max to about 36 (`max_size`): a longer cell
-raises `ModelDomainError`.  The T-matrix has about 5e-7 of rounding noise as
+raises `ModelDomainError`, and so does a shape whose field does not converge
+with the order (`accuracy` above `max_error`, 0.01; for some shapes from
+k r_max of 22, a wrong hologram otherwise).  The T-matrix has about 5e-7 of rounding noise as
 a function of the shape, so `diff_steps` are declared and larger than for a
 sphere.  `nmax` is chosen by convergence of the field (`select_nmax`) and
 held fixed by `fix_order()`.  The Bessel tables are serial on purpose: a

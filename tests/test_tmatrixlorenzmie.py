@@ -190,6 +190,34 @@ class TestTMatrixLorenzMie(unittest.TestCase):
             with self.assertRaises(ModelDomainError):
                 self.model(**properties).hologram()
 
+    def test_refuses_a_field_that_does_not_converge(self):
+        # k r_max = 34.8 is below max_size, and the field of this shape
+        # still changes by 6% between orders in double precision
+        model = self.model(a_p=0.5, l_p=2.7)
+        with self.assertRaisesRegex(ModelDomainError, 'converge'):
+            model.hologram()
+        self.assertGreater(model.accuracy, model.max_error)
+
+    def test_a_refused_order_is_not_reused(self):
+        model = self.model(a_p=0.5, l_p=2.7)
+        for _ in range(2):
+            with self.assertRaises(ModelDomainError):
+                model.hologram()
+        model.particle.l_p = 2.69           # close, so the order is reused
+        with self.assertRaises(ModelDomainError):
+            model.hologram()
+
+    def test_fix_order_refuses_it_too(self):
+        model = self.model(a_p=0.5, l_p=2.7)
+        with self.assertRaises(ModelDomainError):
+            model.fix_order()
+        self.assertIsNone(model.fixed_nmax)
+
+    def test_a_looser_limit_accepts_it(self):
+        model = self.model(a_p=0.5, l_p=2.7)
+        model.max_error = 1.
+        self.assertTrue(np.isfinite(model.hologram()).all())
+
     def test_refuses_other_particles(self):
         model = TMatrixLorenzMie(coordinates=self.coordinates,
                                  particle=Sphere())
