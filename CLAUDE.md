@@ -64,6 +64,11 @@ part of the package and stay where they are: the test images in
 `utilities/data/` and `lmtool/splash.png` (`.gitignore` lets them through).
 Do not commit others elsewhere.
 
+Do not commit publishers' PDFs (papers, book chapters): the repository may not
+hold the copyright.  Keep the ones that you read in `devel/` (for example
+`devel/ecoli/references/`), which git ignores, and cite them in the docstrings
+and the documentation.  `.gitignore` excludes `*.pdf` for that reason.
+
 ## Scratchpad directories
 
 Any directory named `devel/` (at any depth) is a local scratchpad and is

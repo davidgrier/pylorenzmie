@@ -27,6 +27,39 @@ See Also
 --------
 ~pylorenzmie.analysis.CapsuleTracker.CapsuleTracker : follow a cell through
     a sequence of holograms.
+
+Notes
+-----
+The fit of a model of the hologram to the data follows the Lorenz-Mie
+analysis of colloidal spheres (references 1 and 2), and that of a
+spherocylinder to the hologram of a swimming *E. coli* (reference 3).  The
+stages, the seeds from the polarizability of the effective sphere and the
+test of the sign of the tilt with the mirror state are developed for this
+package: we know of no published description of them.  The prior index of
+1.39 is the upper end of the range of 1.36 to 1.39 that reference 3 gives
+for *E. coli* in water at 660 nm.  The index of the cells depends on the
+wavelength: the T-matrix analysis of their extinction (reference 4) gives
+1.395 at 660 nm, 1.400 at 532 nm and 1.405 at 447 nm, from 1.3864 +
+3631/lambda^2 + 2.0e7/lambda^4 with lambda in nm.  The prior is a starting
+value, and the refinement moves the index.
+
+References
+----------
+1. S.-H. Lee, Y. Roichman, G.-R. Yi, S.-H. Kim, S.-M. Yang, A. van
+   Blaaderen, P. van Oostrum and D. G. Grier, "Characterizing and tracking
+   single colloidal particles with video holographic microscopy," *Optics
+   Express* **15**, 18275-18282 (2007).
+2. C. Martin, L. E. Altman, S. Rawat, A. Wang, D. G. Grier and V. N.
+   Manoharan, "In-line holographic microscopy with model-based analysis,"
+   *Nature Reviews Methods Primers* **2**, 83 (2022).
+3. A. Wang, R. F. Garmann and V. N. Manoharan, "Tracking E. coli runs and
+   tumbles with scattering solutions and digital holographic microscopy,"
+   *Optics Express* **24**, 23719-23725 (2016).
+4. A. E. Balaev, K. N. Dvoretski and V. A. Doubrovski, "Determination of
+   refractive index of rod-shaped bacteria from spectral extinction
+   measurements," *Proceedings of SPIE* **5068**, 375-380 (2003).
+   The refractive index of *E. coli* K12 from the T-matrix analysis of its
+   extinction: 1.397 at 589 nm, and rising toward short wavelengths.
 '''
 
 from collections.abc import Callable

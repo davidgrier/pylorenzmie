@@ -13,6 +13,35 @@ the valley is different for each orientation, so several frames fix it.
 3. :meth:`CapsuleTracker.track` fits the pose of every frame at the fixed
    shape, each from the pose of the previous frame.  No T-matrix is built
    after the first, so a frame takes about 0.1 to 0.25 s.
+
+Notes
+-----
+Fitting each frame of a video with the model and starting it from the fit of
+the previous frame is the tracking of reference 1.  Wang, Garmann and
+Manoharan followed *E. coli* through runs and tumbles that way, fitting the
+index, the radius and the length in every frame (reference 2).  Holding the
+shape of a cell fixed along its trajectory, and fitting it to several frames
+at once, are developed for this package; we know of no published description
+of them.
+
+References
+----------
+1. S.-H. Lee, Y. Roichman, G.-R. Yi, S.-H. Kim, S.-M. Yang, A. van
+   Blaaderen, P. van Oostrum and D. G. Grier, "Characterizing and tracking
+   single colloidal particles with video holographic microscopy," *Optics
+   Express* **15**, 18275-18282 (2007).
+2. A. Wang, R. F. Garmann and V. N. Manoharan, "Tracking E. coli runs and
+   tumbles with scattering solutions and digital holographic microscopy,"
+   *Optics Express* **24**, 23719-23725 (2016).
+3. F. C. Cheong, C. C. Wong, Y. Gao, M. H. Nai, Y. Cui, S. Park, L. J.
+   Kenney and C. T. Lim, "Rapid, high-throughput tracking of bacterial
+   motility in 3D via phase-contrast holographic video microscopy,"
+   *Biophysical Journal* **108**, 1248-1256 (2015).
+   Tracking of bacteria in three dimensions by holographic microscopy.
+4. S. A. Matthews et al., "Real-time 3D tracking of swimming microbes
+   using digital holographic microscopy and deep learning," *PLoS ONE*
+   **19**, e0301182 (2024).
+   Tracking of swimming microbes with a neural network that detects them.
 '''
 
 from dataclasses import dataclass

@@ -15,6 +15,18 @@ All notable changes to pylorenzmie are recorded here. The format follows
   symmetric, so the azimuthal average of the data never agreed with the cut
   of the model along one line.
 
+### Documentation
+
+* The modules of the spherocylinder model, the estimator and the tracker, the
+  README and the page of `ecolitool` cite the literature that they follow:
+  the T-matrix method (Waterman; Mishchenko and Travis), the fits of
+  holograms of swimming *E. coli* with a spherocylinder (Wang, Garmann and
+  Manoharan, which used the discrete dipole approximation), the holographic
+  tracking of bacteria (Cheong *et al.*; Matthews *et al.*; Tai *et al.*),
+  the refractive index of *E. coli* and its dependence on the wavelength
+  (Balaev *et al.*),
+  and the angles of that work, which differ from those of `Spherocylinder`.
+
 ### Tests
 
 * `ecolitool` starts from its launcher.

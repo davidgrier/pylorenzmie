@@ -16,4 +16,9 @@ this directory is a package without an `__init__.py`.
 - `launch.py`, `arguments.py` and `__main__.py` start the program, with
   the splash screen and the exception hook of `lmtool`.
 
+The literature that the model and the fits follow is listed at the end of
+`docs/ecolitool.rst` and in the docstrings of `theory/_tmatrix.py`,
+`theory/TMatrixLorenzMie.py`, `analysis/CapsuleEstimator.py` and
+`analysis/CapsuleTracker.py`.
+
 Update this file when the role or contents of the directory change.

@@ -41,7 +41,7 @@ def problems(estimate: pd.Series, redchi: float, dchi2: float) -> list[str]:
         messages.append(
             f'The fit is poor (reduced χ² = {redchi:.1f}): check that the '
             'region is on a cell, and try another candidate')
-    if estimate['z_p'] <= 0.:
+    if number(estimate['z_p']) <= 0.:
         messages.append('The height z_p is not positive: not a real fit')
     if dchi2 < SIGN_EVIDENCE:
         messages.append(

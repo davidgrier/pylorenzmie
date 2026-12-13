@@ -9,6 +9,22 @@ is tabulated per point.  The terms of ``+m`` and ``-m`` share the
 Legendre functions.
 
 Requires Numba.
+
+References
+----------
+1. M. I. Mishchenko, L. D. Travis and A. A. Lacis, *Scattering,
+   Absorption, and Emission of Light by Small Particles* (Cambridge
+   University Press, 2002).  The T-matrix and the fields in vector
+   spherical waves.
+2. M. I. Mishchenko, L. D. Travis and D. W. Mackowski, "T-matrix
+   computations of light scattering by nonspherical particles: a review,"
+   *Journal of Quantitative Spectroscopy and Radiative Transfer* **55**,
+   535-575 (1996).  The method and its numerical aspects, including the
+   instability for large or elongated particles.
+3. C. F. Bohren and D. R. Huffman, *Absorption and Scattering of Light
+   by Small Particles* (Wiley, 1983), Chapter 4.  The vector spherical
+   waves, the expansion of a plane wave, and the sphere, which the
+   T-matrix reduces to.
 '''
 
 from collections.abc import Callable

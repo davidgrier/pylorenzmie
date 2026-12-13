@@ -13,6 +13,57 @@ orientation and the shape of the particle with it.
 Requires the ``numba`` package (``pip install pylorenzmie[numba]``) and
 raises :exc:`ImportError` if it is missing.  It is never chosen
 automatically: import it from this module.
+
+Notes
+-----
+The hologram is the interference of the incident plane wave with the field
+that the particle scatters, as in the Lorenz-Mie analysis of spheres
+(references 1 and 2).  Here the field of a sphere is replaced by the one that
+the T-matrix of a spherocylinder gives (references 4 to 6; the
+implementation is in ``pylorenzmie.theory._tmatrix``).
+
+Wang, Garmann and Manoharan fitted holograms of swimming *E. coli* with the
+scattered field of a spherocylinder from the discrete dipole approximation
+(the code ADDA, through HoloPy), adjusting the refractive index, the radius,
+the length, the position and the orientation with the Levenberg-Marquardt
+algorithm (references 3, 7 and 8; reference 7 introduced the method for rods
+and Janus particles).  This calculator takes the T-matrix of the body of
+revolution in place of the discrete dipole approximation, and lets
+:class:`~pylorenzmie.analysis.Optimizer.Optimizer` do the fit.
+
+References
+----------
+1. S.-H. Lee, Y. Roichman, G.-R. Yi, S.-H. Kim, S.-M. Yang, A. van
+   Blaaderen, P. van Oostrum and D. G. Grier, "Characterizing and tracking
+   single colloidal particles with video holographic microscopy," *Optics
+   Express* **15**, 18275-18282 (2007).
+2. C. Martin, L. E. Altman, S. Rawat, A. Wang, D. G. Grier and V. N.
+   Manoharan, "In-line holographic microscopy with model-based analysis,"
+   *Nature Reviews Methods Primers* **2**, 83 (2022).
+3. A. Wang, R. F. Garmann and V. N. Manoharan, "Tracking E. coli runs and
+   tumbles with scattering solutions and digital holographic microscopy,"
+   *Optics Express* **24**, 23719-23725 (2016).
+4. P. C. Waterman, "Symmetry, unitarity, and geometry in electromagnetic
+   scattering," *Physical Review D* **3**, 825-839 (1971).  The extended
+   boundary condition method (T-matrix method).
+5. M. I. Mishchenko, L. D. Travis and D. W. Mackowski, "T-matrix
+   computations of light scattering by nonspherical particles: a review,"
+   *Journal of Quantitative Spectroscopy and Radiative Transfer* **55**,
+   535-575 (1996).  The method and its numerical aspects, including the
+   instability for large or elongated particles.
+6. M. I. Mishchenko and L. D. Travis, "Capabilities and limitations of a
+   current FORTRAN implementation of the T-matrix method for randomly
+   oriented, rotationally symmetric scatterers," *Journal of Quantitative
+   Spectroscopy and Radiative Transfer* **60**, 309-324 (1998).  The
+   limits of double precision for rotationally symmetric particles.
+7. A. Wang, T. G. Dimiduk, J. Fung, S. Razavi, I. Kretzschmar, K. Chaudhary
+   and V. N. Manoharan, "Using the discrete dipole approximation and
+   holographic microscopy to measure rotational dynamics of non-spherical
+   colloidal particles," *Journal of Quantitative Spectroscopy and Radiative
+   Transfer* **146**, 499-509 (2014).
+8. M. A. Yurkin and A. G. Hoekstra, "The discrete-dipole-approximation code
+   ADDA: capabilities and known limitations," *Journal of Quantitative
+   Spectroscopy and Radiative Transfer* **112**, 2234-2247 (2011).
 '''
 
 from collections import OrderedDict
@@ -343,4 +394,3 @@ class TMatrixLorenzMie(LorenzMie):
         coefficients = self._scatter[1]
         field = self._evaluate(R.T @ points, coefficients, k, nmax, parallel)
         return (R @ field) * np.exp(-1j * k * r_p[2] * mag)
-

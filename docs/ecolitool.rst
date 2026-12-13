@@ -154,3 +154,91 @@ the default optics), and refuses a longer one: the status bar says so while
 the parameters are changed.  The model of the cell is a spherocylinder; a
 cell of another shape fits with a systematic error that grows with the
 difference.
+
+The refractive index of a cell is not a constant of the species.  That of
+*E. coli* K12 rises toward short wavelengths, about 1.395 at 660 nm and 1.405
+at 447 nm (Balaev *et al.*, 2003, in the references), and Wang, Garmann and
+Manoharan found 1.36 to 1.39 at 660 nm for different cells.  Compare fitted
+values of ``n_p`` only at one wavelength.
+
+References
+----------
+
+The model and the fits of ecolitool follow the holographic analysis of
+colloidal spheres (Lee *et al.*, 2007; Martin *et al.*, 2022) with the
+scattering model of a rod-like cell that Wang, Garmann and Manoharan used for
+*E. coli*: they fitted the scattered field of a spherocylinder, from the
+discrete dipole approximation, to each hologram with the Levenberg-Marquardt
+algorithm, starting each frame from the fit of the previous one.  ecolitool
+computes the field from the T-matrix of the cell instead.  The stages of the
+estimate, the seeds from the polarizability of the effective sphere, the test
+of the sign of the tilt, and the shape held fixed along a trajectory are
+developed for this package: we know of no published description of them.
+
+Wang, Garmann and Manoharan measure the polar angle of the cell from the
+optical axis and its azimuth from the laboratory y axis, and follow it in the
+direction of its travel.  ecolitool measures ``theta`` from the imaging plane
+(``pi/2`` minus their angle) and ``phi`` from the polarization, and its
+orientation is an axis, without a sense.
+
+Holography of swimming bacteria
+
+1. A. Wang, R. F. Garmann and V. N. Manoharan, "Tracking E. coli runs and
+   tumbles with scattering solutions and digital holographic microscopy,"
+   *Optics Express* **24**, 23719-23725 (2016).  Fits a scattering model of
+   a spherocylinder to holograms of swimming *E. coli*; the refractive
+   index of the cells is 1.36 to 1.39.
+2. F. C. Cheong, C. C. Wong, Y. Gao, M. H. Nai, Y. Cui, S. Park, L. J.
+   Kenney and C. T. Lim, "Rapid, high-throughput tracking of bacterial
+   motility in 3D via phase-contrast holographic video microscopy,"
+   *Biophysical Journal* **108**, 1248-1256 (2015).
+3. S. A. Matthews *et al.*, "Real-time 3D tracking of swimming microbes
+   using digital holographic microscopy and deep learning," *PLoS ONE*
+   **19**, e0301182 (2024).  A neural network detects the microbes, which
+   makes tracking fast.
+4. C.-W. Tai, A. Ahmadzadegan, A. Ardekani and V. Narsimhan, "A forward
+   reconstruction, holographic method to overcome the lens effect during 3D
+   detection of semi-transparent, non-spherical particles," *Soft Matter*
+   **19**, 115-127 (2023).  Reconstruction without a scattering model;
+   it follows the 3D motion of *E. coli* in holographic video.
+5. P. Liu, L. Chin, W. Ser, T. Ayi, P. Yap, T. Bourouina and Y. Leprince-Wang,
+   "Real-time measurement of single bacterium's refractive index using
+   optofluidic immersion refractometry," *Procedia Engineering* **87**,
+   356-359 (2014).
+6. A. Wang, T. G. Dimiduk, J. Fung, S. Razavi, I. Kretzschmar, K. Chaudhary
+   and V. N. Manoharan, "Using the discrete dipole approximation and
+   holographic microscopy to measure rotational dynamics of non-spherical
+   colloidal particles," *Journal of Quantitative Spectroscopy and Radiative
+   Transfer* **146**, 499-509 (2014).  The discrete dipole approximation and
+   holography for rods and Janus particles.
+7. A. E. Balaev, K. N. Dvoretski and V. A. Doubrovski, "Determination of
+   refractive index of rod-shaped bacteria from spectral extinction
+   measurements," *Proceedings of SPIE* **5068**, 375-380 (2003).
+   The refractive index of *E. coli* K12 from the T-matrix analysis of its
+   extinction: 1.397 at 589 nm, and rising toward short wavelengths.
+8. M. A. Yurkin and A. G. Hoekstra, "The discrete-dipole-approximation code
+   ADDA: capabilities and known limitations," *Journal of Quantitative
+   Spectroscopy and Radiative Transfer* **112**, 2234-2247 (2011).
+
+Holographic analysis of colloids
+
+9. S.-H. Lee, Y. Roichman, G.-R. Yi, S.-H. Kim, S.-M. Yang, A. van
+   Blaaderen, P. van Oostrum and D. G. Grier, "Characterizing and tracking
+   single colloidal particles with video holographic microscopy," *Optics
+   Express* **15**, 18275-18282 (2007).
+10. C. Martin, L. E. Altman, S. Rawat, A. Wang, D. G. Grier and V. N.
+    Manoharan, "In-line holographic microscopy with model-based analysis,"
+    *Nature Reviews Methods Primers* **2**, 83 (2022).
+
+T-matrix method
+
+11. P. C. Waterman, "Symmetry, unitarity, and geometry in electromagnetic
+    scattering," *Physical Review D* **3**, 825-839 (1971).
+12. M. I. Mishchenko, L. D. Travis and D. W. Mackowski, "T-matrix
+    computations of light scattering by nonspherical particles: a review,"
+    *Journal of Quantitative Spectroscopy and Radiative Transfer* **55**,
+    535-575 (1996).
+13. M. I. Mishchenko and L. D. Travis, "Capabilities and limitations of a
+    current FORTRAN implementation of the T-matrix method for randomly
+    oriented, rotationally symmetric scatterers," *Journal of Quantitative
+    Spectroscopy and Radiative Transfer* **60**, 309-324 (1998).

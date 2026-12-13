@@ -25,6 +25,37 @@ overall (``k r_max`` of about 30).  :mod:`~pylorenzmie.theory.TMatrixLorenzMie`
 chooses the truncation order and refuses larger particles.
 
 Requires Numba.
+
+Notes
+-----
+The code was written for this package and is not a port of the FORTRAN
+codes of reference 3.  The size limit above was measured here, with the
+chosen quadrature and normalization; reference 3 explains why the method
+loses accuracy as the particle grows.
+
+References
+----------
+1. P. C. Waterman, "Symmetry, unitarity, and geometry in electromagnetic
+   scattering," *Physical Review D* **3**, 825-839 (1971).  The extended
+   boundary condition method (T-matrix method).
+2. M. I. Mishchenko, L. D. Travis and D. W. Mackowski, "T-matrix
+   computations of light scattering by nonspherical particles: a review,"
+   *Journal of Quantitative Spectroscopy and Radiative Transfer* **55**,
+   535-575 (1996).  The method and its numerical aspects, including the
+   instability for large or elongated particles.
+3. M. I. Mishchenko and L. D. Travis, "Capabilities and limitations of a
+   current FORTRAN implementation of the T-matrix method for randomly
+   oriented, rotationally symmetric scatterers," *Journal of Quantitative
+   Spectroscopy and Radiative Transfer* **60**, 309-324 (1998).  The
+   limits of double precision for rotationally symmetric particles.
+4. M. I. Mishchenko, L. D. Travis and A. A. Lacis, *Scattering,
+   Absorption, and Emission of Light by Small Particles* (Cambridge
+   University Press, 2002).  The T-matrix and the fields in vector
+   spherical waves.
+5. C. F. Bohren and D. R. Huffman, *Absorption and Scattering of Light
+   by Small Particles* (Wiley, 1983), Chapter 4.  The vector spherical
+   waves, the expansion of a plane wave, and the sphere, which the
+   T-matrix reduces to.
 '''
 
 import numpy as np

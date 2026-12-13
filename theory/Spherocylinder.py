@@ -18,6 +18,38 @@ See Also
 ~pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie : calculator of the
     hologram of a spherocylinder.
 ~pylorenzmie.theory.Sphere.Sphere : homogeneous sphere.
+
+Notes
+-----
+The orientation is a director, so ``u`` and ``-u`` are the same axis, and its
+angles differ from those of Wang, Garmann and Manoharan (reference 1), who
+follow a cell in the direction of its travel: their polar angle is measured
+from the optical axis (``pi/2 - theta`` here), and their azimuth from the
+laboratory y axis, where ``phi`` is measured from the polarization.
+
+References
+----------
+1. A. Wang, R. F. Garmann and V. N. Manoharan, "Tracking E. coli runs and
+   tumbles with scattering solutions and digital holographic microscopy,"
+   *Optics Express* **24**, 23719-23725 (2016).
+   Holograms of swimming *E. coli* fitted with a scattering model of a
+   spherocylinder, the shape of this class.
+2. A. Wang, T. G. Dimiduk, J. Fung, S. Razavi, I. Kretzschmar, K. Chaudhary
+   and V. N. Manoharan, "Using the discrete dipole approximation and
+   holographic microscopy to measure rotational dynamics of non-spherical
+   colloidal particles," *Journal of Quantitative Spectroscopy and Radiative
+   Transfer* **146**, 499-509 (2014).
+   The same method for silica rods, which diffuse as spherocylinders do.
+3. F. C. Cheong, C. C. Wong, Y. Gao, M. H. Nai, Y. Cui, S. Park, L. J.
+   Kenney and C. T. Lim, "Rapid, high-throughput tracking of bacterial
+   motility in 3D via phase-contrast holographic video microscopy,"
+   *Biophysical Journal* **108**, 1248-1256 (2015).
+   Three-dimensional tracking of bacteria, *E. coli* among them, with
+   phase-contrast holographic microscopy.
+4. S. A. Matthews *et al.*, "Real-time 3D tracking of swimming microbes
+   using digital holographic microscopy and deep learning," *PLoS ONE*
+   **19**, e0301182 (2024).
+   Fast detection of swimming microbes in holograms by a neural network.
 '''
 
 from dataclasses import dataclass

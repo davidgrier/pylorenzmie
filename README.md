@@ -112,6 +112,32 @@ Jackie Sustiel
    "In-line holographic microscopy with model-based analysis,"
    _Nature Reviews Methods Primers_ **2**, 83 (2022).
 
+### Holography of swimming bacteria
+1. A. Wang, R. F. Garmann and V. N. Manoharan, "Tracking E. coli runs and
+   tumbles with scattering solutions and digital holographic microscopy,"
+   _Optics Express_ **24**, 23719-23725 (2016).
+   Fits a scattering model of a spherocylinder to holograms of E. coli;
+   the model of `ecolitool`.
+1. F. C. Cheong, C. C. Wong, Y. Gao, M. H. Nai, Y. Cui, S. Park,
+   L. J. Kenney and C. T. Lim, "Rapid, high-throughput tracking of
+   bacterial motility in 3D via phase-contrast holographic video
+   microscopy," _Biophysical Journal_ **108**, 1248-1256 (2015).
+1. S. A. Matthews _et al._, "Real-time 3D tracking of swimming microbes
+   using digital holographic microscopy and deep learning," _PLoS ONE_
+   **19**, e0301182 (2024).
+1. A. E. Balaev, K. N. Dvoretski and V. A. Doubrovski, "Determination of
+   refractive index of rod-shaped bacteria from spectral extinction
+   measurements," _Proceedings of SPIE_ **5068**, 375-380 (2003).
+1. C.-W. Tai, A. Ahmadzadegan, A. Ardekani and V. Narsimhan, "A forward
+   reconstruction, holographic method to overcome the lens effect during 3D
+   detection of semi-transparent, non-spherical particles," _Soft Matter_
+   **19**, 115-127 (2023).
+1. A. Wang, T. G. Dimiduk, J. Fung, S. Razavi, I. Kretzschmar,
+   K. Chaudhary and V. N. Manoharan, "Using the discrete dipole
+   approximation and holographic microscopy to measure rotational dynamics
+   of non-spherical colloidal particles," _Journal of Quantitative
+   Spectroscopy and Radiative Transfer_ **146**, 499-509 (2014).
+
 ### Lorenz-Mie theory of light scattering
 1. C. F. Bohren and D. R. Huffman, Absorption and Scattering of Light
    by Small Particles (Wiley 1983).
@@ -120,6 +146,18 @@ Jackie Sustiel
    University Press, 2002).
 1. G. Gouesbet and G. Gréhan, Generalized Lorenz-Mie Theories
    (Springer, 2011).
+
+### T-matrix method (the spherocylinder of `ecolitool`)
+1. P. C. Waterman, "Symmetry, unitarity, and geometry in electromagnetic
+   scattering," _Physical Review D_ **3**, 825-839 (1971).
+1. M. I. Mishchenko, L. D. Travis and D. W. Mackowski, "T-matrix
+   computations of light scattering by nonspherical particles: a review,"
+   _Journal of Quantitative Spectroscopy and Radiative Transfer_ **55**,
+   535-575 (1996).
+1. M. I. Mishchenko and L. D. Travis, "Capabilities and limitations of a
+   current FORTRAN implementation of the T-matrix method for randomly
+   oriented, rotationally symmetric scatterers," _Journal of Quantitative
+   Spectroscopy and Radiative Transfer_ **60**, 309-324 (1998).
 
 ### Computational methods
 1. W. Yang, "Improved recursive algorithm for light scattering
