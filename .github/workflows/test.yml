@@ -50,9 +50,10 @@ jobs:
           cache-dependency-path: pyproject.toml
       # one Qt binding, and no other: with PyQt5 beside it, pyright reads the
       # stubs of PyQt5
-      # PyQt6 6.12.1 types every Signal(...) as missing an argument; stay on
-      # 6.12.0 until a release has the stubs right
-      - run: pip install -e ".[dev,numba,pyqt6]" pyright==1.1.414 PyQt6==6.12.0 PyQt6-Qt6==6.12.0
+      # PyQt6 is pinned because the stubs of a release can be wrong: 6.12.1
+      # types every Signal(...) as missing an argument.  There is no PyQt6-Qt6
+      # 6.12.2: PyQt6 6.12.2 runs on the Qt of 6.12.1
+      - run: pip install -e ".[dev,numba,pyqt6]" pyright==1.1.414 PyQt6==6.12.2 PyQt6-Qt6==6.12.1
       - run: pyright
 
   test:

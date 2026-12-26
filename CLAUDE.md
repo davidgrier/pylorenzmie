@@ -121,9 +121,9 @@ update it when the role or contents of the directory change.
   absent from the wheel.
 - `pyright` checks everything but the backends that need Torch, Triton, JAX
   or CuPy (CI installs Numba and PyQt6 only).  Run it in an environment with
-  exactly one Qt binding, PyQt6 (the code needs 6.12.0 or later, but pyright
-  needs exactly 6.12.0 until a release has its stubs right: 6.12.1 types every
-  `Signal(...)` as missing an argument, and CI pins 6.12.0 for that job),
+  exactly one Qt binding, PyQt6 (the code needs 6.12.0 or later, and
+  pyright anything but 6.12.1, a release whose stubs type every `Signal(...)`
+  as missing an argument; CI pins 6.12.2 for that job),
   because pyright reads the stubs of a second one.  Fix
   what it reports rather than silencing it; a `# pyright: ignore` says why.
   A model that can scatter from a list of particles has no position of its
