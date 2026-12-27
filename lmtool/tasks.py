@@ -384,6 +384,7 @@ class TaskRunner(QObject):
         self._thread: QThread | None = None
         self._worker: _Worker | None = None
         self._event = threading.Event()
+        self._closed = False        # shutdown() has been called
         # A thread and its worker leave together, once the thread is done
         # (see _release).
         self._retired: list[tuple[QThread, _Worker]] = []
@@ -402,8 +403,9 @@ class TaskRunner(QObject):
               name: str,
               function: Callable[..., Any],
               snapshot: Snapshot | LocalizeRequest) -> bool:
-        '''Start a task; returns False, and does nothing, if one is running.'''
-        if self.busy:
+        '''Start a task; returns False, and does nothing, if one is running
+        or if the runner has been shut down.'''
+        if self.busy or self._closed:
             return False
         self._name = name
         self._event = threading.Event()
@@ -429,7 +431,14 @@ class TaskRunner(QObject):
         self._event.set()
 
     def shutdown(self) -> None:
-        '''Stop the task that is running and wait for the threads to end.'''
+        '''Stop the task that is running and wait for the threads to end.
+
+        No task starts afterwards.  How the last one ended is still
+        announced if the event loop runs, and what is done about it (another
+        search) must not start a thread that nobody stops: Qt aborts the
+        program when a thread that is running is destroyed.
+        '''
+        self._closed = True
         self.cancel()
         threads = [thread for thread, _ in self._retired]
         if self._thread is not None:

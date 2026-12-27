@@ -339,6 +339,14 @@ class TestTaskRunner(unittest.TestCase):
             time.sleep(0.005)
         self.assertEqual(self.runner._retired, [])
 
+    def test_nothing_starts_after_a_shutdown(self):
+        self.runner.shutdown()
+        started = self.runner.start('late',
+                                    lambda snapshot, cancel: None,
+                                    None)
+        self.assertFalse(started)
+        self.assertFalse(self.runner.busy)
+
     def test_shutdown_stops_a_task_that_is_running(self):
         started = threading.Event()
 

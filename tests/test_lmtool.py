@@ -82,6 +82,16 @@ class ToolTestCase(unittest.TestCase):
 @unittest.skipUnless(_qt, 'a Qt binding is not available')
 class TestSession(ToolTestCase):
 
+    def test_closing_the_window_does_not_start_a_search(self):
+        tool = self.tool()
+        started = self.slowly('localize')
+        tool.findParticles()
+        self.assertTrue(started.wait(10))
+        tool.findParticles()          # replaces the search that is running
+        tool.close()
+        mkQApp().processEvents()      # the first search was cancelled
+        self.assertFalse(tool.tasks.busy)
+
     def test_a_session(self):
         tool = self.tool()
         self.assertEqual(tool.data.shape, (390, 390))
