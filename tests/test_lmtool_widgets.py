@@ -455,6 +455,17 @@ class TestParameterSpecifications(unittest.TestCase):
                          ['astigmatism', 'coma', 'defocus', 'distortion',
                           'x_c', 'y_c'])
 
+    def test_the_polarization_can_be_set_and_stays_fixed(self):
+        for panel in (LMWidget(), ALMWidget()):
+            control = panel.control('polarization')
+            self.assertTrue(control.isEnabled())
+            control.setValue(np.pi / 2.)       # a camera that is rotated
+            panel.session.set('polarization', control.value())
+            self.assertAlmostEqual(panel.model.instrument.polarization,
+                                   np.pi / 2.,
+                                   places=3)
+            self.assertIn('polarization', panel.fixed)
+
     def test_the_specifications_are_valid_and_unique(self):
         from pylorenzmie.lmtool.parameters import PARAMETERS, ParameterSpec
         names = [spec.name for spec in PARAMETERS]

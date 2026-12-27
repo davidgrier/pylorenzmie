@@ -4,7 +4,8 @@ A :class:`Spherocylinder` is the shape of a rod-like bacterium: a cylinder of
 radius ``a_p`` and straight length ``l_p`` with a hemisphere of the same
 radius at each end.  Its axis points along the director whose inclination
 ``theta`` is measured from the imaging plane and whose azimuth ``phi`` is
-measured from the polarization of the illumination.
+measured from the x axis of the camera, along which the illumination is
+polarized unless ``Instrument.polarization`` says otherwise.
 
 A spherocylinder has no Mie coefficients.  Its scattered field comes from
 the T-matrix of the particle, which
@@ -25,7 +26,7 @@ The orientation is a director, so ``u`` and ``-u`` are the same axis, and its
 angles differ from those of Wang, Garmann and Manoharan (reference 1), who
 follow a cell in the direction of its travel: their polar angle is measured
 from the optical axis (``pi/2 - theta`` here), and their azimuth from the
-laboratory y axis, where ``phi`` is measured from the polarization.
+laboratory y axis, where ``phi`` is measured from the x axis.
 
 References
 ----------
@@ -69,7 +70,7 @@ def director(theta: float, phi: float) -> NDArray[np.float64]:
     theta : float
         Inclination from the imaging plane, in radians.
     phi : float
-        Azimuth from the polarization, in radians.
+        Azimuth from the x axis of the camera, in radians.
 
     Returns
     -------
@@ -132,7 +133,7 @@ class Spherocylinder(Particle):
         Default: 0.
     phi : float
         Azimuth of the projection of the axis on the imaging plane,
-        measured from the polarization of the illumination (the x axis),
+        measured from the x axis of the camera,
         in radians. Default: 0.
     '''
 

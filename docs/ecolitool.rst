@@ -27,8 +27,9 @@ The panel is that of lmtool with the shape of the cell, ``a_p`` (radius),
 ``l_p`` (straight length of the cylinder, so that the length overall is
 ``l_p + 2 a_p``) and ``n_p``, and its orientation: ``theta``, the inclination
 of its axis from the imaging plane (0: in the plane; pi/2: along the optical
-axis), and ``phi``, the azimuth of the axis from the polarization of the
-light, both in radians.  The yellow outline on the image is the shadow of the
+axis), and ``phi``, the azimuth of the axis from the x axis of the image, both
+in radians.  The **polarization** control is the direction of the light from
+the same axis: 0, or 1.571 if the camera is rotated by 90 degrees.  The yellow outline on the image is the shadow of the
 cell where the model has it.
 
 Getting started
@@ -178,7 +179,7 @@ developed for this package: we know of no published description of them.
 Wang, Garmann and Manoharan measure the polar angle of the cell from the
 optical axis and its azimuth from the laboratory y axis, and follow it in the
 direction of its travel.  ecolitool measures ``theta`` from the imaging plane
-(``pi/2`` minus their angle) and ``phi`` from the polarization, and its
+(``pi/2`` minus their angle) and ``phi`` from the x axis, and its
 orientation is an axis, without a sense.
 
 Holography of swimming bacteria

@@ -231,6 +231,16 @@ PARAMETERS = (
         decimals=3,
         step=0.01,
         fixed=True),
+    ParameterSpec(
+        name='polarization',
+        text='polarization',
+        range=(-1.5708, 1.5708),
+        value=0.0,
+        decimals=3,
+        step=0.01,
+        suffix=' rad',
+        fixed=True,
+        editable_when_fixed=True),
 )
 
 

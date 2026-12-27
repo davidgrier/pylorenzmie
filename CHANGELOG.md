@@ -6,6 +6,14 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+* `Instrument.polarization` is the direction of the linear polarization of
+  the illumination, in radians from the x axis of the camera toward y.  The
+  default is 0, as before.  An `Optimizer` holds it fixed, and `lmtool` and
+  `ecolitool` have a control for it.  The CuPy
+  calculator, and the Torch calculator on CUDA GPUs, refuse any other value.
+
 ### Changed
 
 * A misspelled name is an error.  Setting the `properties` of any object

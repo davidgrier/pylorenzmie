@@ -35,8 +35,8 @@ logger = logging.getLogger(__name__)
 
 # Optimizer.fixed for a Pair: the single-sphere default names 'k_p',
 # which a Pair does not have; hold both spheres' absorption instead.
-_PAIR_FIXED = ['wavelength', 'magnification', 'n_m', 'noise', 'k_p1',
-               'k_p2']
+_PAIR_FIXED = ['wavelength', 'magnification', 'n_m', 'noise',
+               'polarization', 'k_p1', 'k_p2']
 
 
 TRIAL_SHARE = 0.25

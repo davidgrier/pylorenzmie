@@ -30,6 +30,7 @@ with several Python threads is described in the documentation of
 '''
 
 from collections.abc import Callable
+import math
 import os
 import threading
 
@@ -43,13 +44,14 @@ from pylorenzmie.theory.LorenzMie import LorenzMie
 
 Reals = NDArray[np.float64]
 Complexes = NDArray[np.complex128]
-#: ``kernel(kdr, an0, an, bn, c2, c3, out, cartesian, bohren)``
+#: ``kernel(kdr, an0, an, bn, c2, c3, cosψ, sinψ, out, cartesian, bohren)``
 Kernel = Callable[[Reals, Complexes, Complexes, Complexes, Reals, Reals,
-                   Complexes, bool, bool], None]
-#: ``kernel(coordinates, r_p, k, phase, seidel, an0, an, bn, c2, c3, out,
-#: bohren)``
+                   float, float, Complexes, bool, bool], None]
+#: ``kernel(coordinates, r_p, k, phase, seidel, an0, an, bn, c2, c3, cosψ,
+#: sinψ, out, bohren)``
 IntensityKernel = Callable[[Reals, Reals, float, complex, Reals, Complexes,
-                            Complexes, Complexes, Reals, Reals, Reals, bool],
+                            Complexes, Complexes, Reals, Reals, float, float,
+                            Reals, bool],
                            None]
 
 
@@ -87,13 +89,16 @@ def _point(kx: float,
            bn: Complexes,
            c2: Reals,
            c3: Reals,
+           cosψ: float,
+           sinψ: float,
            bohren: bool) -> tuple[complex, complex, complex,
                                   float, float, float, float]:
     '''Scattered field at one point, in spherical coordinates.
 
     The point is carried through the Riccati-Bessel and Legendre upward
     recurrences with scalar variables, and nothing is allocated, so the
-    kernels can call this in a parallel loop.
+    kernels can call this in a parallel loop.  The light is polarized along
+    ``(cosψ, sinψ)`` in the image plane.
 
     Returns
     -------
@@ -171,9 +176,12 @@ def _point(kx: float,
         ξ_nm1 = ξ_n
 
     # restore geometric factors divided out of VSH for accuracy
-    Er *= cosφ * sinθ * inv_kr * inv_kr
-    Eθ *= cosφ * inv_kr
-    Eφ *= sinφ * inv_kr
+    # ... the amplitudes depend on the azimuth from the polarization
+    cosα = cosφ * cosψ + sinφ * sinψ
+    sinα = sinφ * cosψ - cosφ * sinψ
+    Er *= cosα * sinθ * inv_kr * inv_kr
+    Eθ *= cosα * inv_kr
+    Eφ *= sinα * inv_kr
     return Er, Eθ, Eφ, cosθ, sinθ, cosφ, sinφ
 
 
@@ -251,8 +259,9 @@ def _make_kernel(parallel: bool) -> Kernel:
     Returns
     -------
     kernel : numba.core.registry.CPUDispatcher
-        ``kernel(kdr, an0, an, bn, c2, c3, out, cartesian, bohren)``,
-        which writes the field of every point of ``kdr`` into ``out``.
+        ``kernel(kdr, an0, an, bn, c2, c3, cosψ, sinψ, out, cartesian,
+        bohren)``, which writes the field of every point of ``kdr`` into
+        ``out``.
     '''
     loop = prange if parallel else range
 
@@ -263,6 +272,8 @@ def _make_kernel(parallel: bool) -> Kernel:
                bn: Complexes,
                c2: Reals,
                c3: Reals,
+               cosψ: float,
+               sinψ: float,
                out: Complexes,
                cartesian: bool,
                bohren: bool) -> None:
@@ -282,9 +293,11 @@ def _make_kernel(parallel: bool) -> Kernel:
                 bn,
                 c2,
                 c3,
+                cosψ,
+                sinψ,
                 bohren,
             )
-            if cartesian:       # incident wave along z, polarized along x
+            if cartesian:       # the axes of the camera
                 out[0, i] = (Er * sinθ * cosφ + Eθ * cosθ * cosφ
                              - Eφ * sinφ)
                 out[1, i] = (Er * sinθ * sinφ + Eθ * cosθ * sinφ
@@ -311,8 +324,8 @@ def _make_intensity_kernel(parallel: bool) -> IntensityKernel:
     -------
     kernel : numba.core.registry.CPUDispatcher
         ``kernel(coordinates, r_p, k, phase, seidel, an0, an, bn, c2, c3,
-        out, bohren)``, which writes the intensity at every point of
-        ``coordinates`` into ``out``.  ``seidel`` has the constants of
+        cosψ, sinψ, out, bohren)``, which writes the intensity at every
+        point of ``coordinates`` into ``out``.  ``seidel`` has the constants of
         :func:`_aberration_phase`, or is empty without aberrations.
     '''
     loop = prange if parallel else range
@@ -328,6 +341,8 @@ def _make_intensity_kernel(parallel: bool) -> IntensityKernel:
                bn: Complexes,
                c2: Reals,
                c3: Reals,
+               cosψ: float,
+               sinψ: float,
                out: Reals,
                bohren: bool) -> None:
         '''Intensity of the field and the reference wave, by points.
@@ -350,15 +365,20 @@ def _make_intensity_kernel(parallel: bool) -> IntensityKernel:
                 bn,
                 c2,
                 c3,
+                cosψ,
+                sinψ,
                 bohren,
             )
-            # |x + E|^2 = 1 + 2 Re(Ex) + |E|^2, where |E|^2 is the same in
-            # spherical coordinates and does not depend on the phase
-            Ex = phase * (Er * sinθ * cosφ + Eθ * cosθ * cosφ - Eφ * sinφ)
+            # |ε + E|^2 = 1 + 2 Re(ε.E) + |E|^2 for the polarization ε, where
+            # |E|^2 is the same in spherical coordinates and does not depend
+            # on the phase
+            cosα = cosφ * cosψ + sinφ * sinψ
+            sinα = sinφ * cosψ - cosφ * sinψ
+            Eε = phase * (Er * sinθ * cosα + Eθ * cosθ * cosα - Eφ * sinα)
             if aberrated:
                 angle = _aberration_phase(dx, dy, zsq, seidel)
-                Ex *= np.cos(angle) + 1.j * np.sin(angle)
-            out[i] = (1. + 2. * Ex.real
+                Eε *= np.cos(angle) + 1.j * np.sin(angle)
+            out[i] = (1. + 2. * Eε.real
                       + Er.real * Er.real + Er.imag * Er.imag
                       + Eθ.real * Eθ.real + Eθ.imag * Eθ.imag
                       + Eφ.real * Eφ.real + Eφ.imag * Eφ.imag)
@@ -550,13 +570,19 @@ class numbaLorenzMie(LorenzMie):
         out = self.buffers[3] if cartesian else self.buffers[2]
         if out.shape[1] != kdr.shape[1]:
             out = np.empty((3, kdr.shape[1]), dtype=complex)
-        constants = _partial_wave_constants(ab)
+        args = (kdr, *_partial_wave_constants(ab), *self._polarized(),
+                out, cartesian, bohren)
         if self._use_threads(kdr.shape[1]):
             with _PARALLEL_LOCK:
-                _parallel_kernel(kdr, *constants, out, cartesian, bohren)
+                _parallel_kernel(*args)
         else:
-            _serial_kernel(kdr, *constants, out, cartesian, bohren)
+            _serial_kernel(*args)
         return out
+
+    def _polarized(self) -> tuple[float, float]:
+        '''Direction of the polarization in the image plane.'''
+        angle = float(self.instrument.polarization)
+        return math.cos(angle), math.sin(angle)
 
     def _use_threads(self, npts: int) -> bool:
         '''Whether to evaluate this many points on all Numba threads.'''
@@ -607,7 +633,7 @@ class numbaLorenzMie(LorenzMie):
         seidel = (_NO_ABERRATIONS if coefficients is None else
                   _seidel_constants(coefficients, r_p, self.instrument.n_m))
         args = (coordinates, r_p, k, phase, seidel,
-                *_partial_wave_constants(ab), out, bohren)
+                *_partial_wave_constants(ab), *self._polarized(), out, bohren)
         if self._use_threads(npts):
             with _PARALLEL_LOCK:
                 _parallel_intensity(*args)

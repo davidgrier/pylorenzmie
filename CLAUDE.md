@@ -246,8 +246,13 @@ which trade accuracy for speed and are for a live display, not for fits.
 ### `theory/` — Physical models
 
 **`Instrument`** — dataclass with microscope parameters: `wavelength` (μm),
-`magnification` (μm/pixel), `n_m` (medium refractive index), `noise`. All four
-appear in `properties` and are therefore adjustable during fitting.
+`magnification` (μm/pixel), `n_m` (medium refractive index), `noise`,
+`polarization` (radians from the x axis of the camera toward y; 0 by default).
+All appear in `properties` and are therefore adjustable during fitting.  Fields
+are in the axes of the camera for every polarization: only the amplitudes and
+the reference wave depend on it.  A calculator that does not support it calls
+`_require_x_polarization()` (CuPy, Triton).  Code that takes a radial line for
+the profile of a sphere takes it along the polarization.
 
 **`Particle`** — abstract dataclass base for scatterers; holds 3D position
 `r_p = [x_p, y_p, z_p]` and offset `r_0`. Implements `__len__`, `__iter__`,
@@ -277,7 +282,7 @@ coefficients that the kernel does not).  A thin shell fixes only
 **`Spherocylinder(Particle)`** — a rod-like cell (E. coli): a cylinder with a
 hemispherical cap at each end.  `a_p` (radius), `l_p` (straight length),
 `n_p`, `k_p`, and the orientation `theta` (inclination from the imaging
-plane) and `phi` (azimuth from the polarization); `length` is `l_p + 2 a_p`.
+plane) and `phi` (azimuth from the x axis of the camera); `length` is `l_p + 2 a_p`.
 The axis is a director (`u` and `-u` are the same), so `canonical(theta,
 phi)` puts the angles in `theta` in [-pi/2, pi/2], `phi` in (-pi/2, pi/2].
 It has no Mie coefficients: `ab()` raises `TypeError`.

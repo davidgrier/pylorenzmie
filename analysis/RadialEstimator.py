@@ -60,8 +60,9 @@ class RadialEstimator(_DESearch, BaseEstimator):
     varied.
 
     The model coordinates are temporarily replaced by a 1-D radial spoke
-    ``(x_p + r, y_p)`` for ``r = 0, 1, …, n_radii - 1`` and restored on
-    exit, even if an exception occurs.
+    from ``(x_p, y_p)`` along the polarization of the illumination (the x
+    axis by default), at ``r = 0, 1, …, n_radii - 1``, and restored on exit,
+    even if an exception occurs.
 
     This estimator assumes the hologram is rotationally symmetric about the
     particle position, which holds for spherical particles.  For non-spherical
@@ -120,7 +121,9 @@ class RadialEstimator(_DESearch, BaseEstimator):
                                 center=(x_p - cx, y_p - cy))
         n_radii = len(profile)
         radii = np.arange(n_radii, dtype=float)
-        coords = np.vstack([x_p + radii, np.full(n_radii, y_p)])
+        angle = self.model.instrument.polarization
+        coords = np.vstack([x_p + radii * np.cos(angle),
+                            y_p + radii * np.sin(angle)])
         self._search(profile, coords, self._bounds())
         return pd.Series(self.model.single().properties)
 

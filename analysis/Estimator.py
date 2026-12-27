@@ -22,7 +22,7 @@ on the radial profile) and
 network).
 '''
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar
 
 import pandas as pd
@@ -190,8 +190,11 @@ class Estimator(BaseEstimator):
                 'No fringes found; a_p could not be estimated')
             return
         r, profile, n = self._profile_about_center()
+        # The model is of the profile along the polarization, whatever that
+        # is: the light of the model is polarized along x, as the profile is.
         model = LorenzMie(coordinates=np.vstack([r, np.zeros_like(r)]),
-                          instrument=self.instrument)
+                          instrument=replace(self.instrument,
+                                             polarization=0.))
         model.parallel = False
         sphere = Sphere(n_p=self.n_p, k_p=self.k_p)
         k = self.instrument.wavenumber()

@@ -43,6 +43,15 @@ history: `git show 2d2d0a2:TODO.md`.
 - **`Aberrated` and `Distorted` both stay.**  The first applies aberrations as
   phase factors and works with every calculator; the second is exact within
   the operator formalism and works with NumPy and Numba.
+- **The polarization is a property of the instrument, set and not fitted**
+  (2026-12-27).  With the wrong axis (y for x, 201 x 201 pixels at 0.048 um),
+  a sphere of 0.75 um and index 1.45 at 10 um changes by less than 0.1 nm in
+  height and radius, and the reduced chi-squared rises to 1.09 at a noise of
+  0.02.  One of 1.5 um and index 1.59 at 19 um is off by 46 nm in height and
+  9 nm in radius, with 1.38.  An error of 5 degrees moves the height of that
+  sphere by 0.4 nm: only a camera that is rotated by 90 degrees matters.  The holograms that ship with the package do not
+  tell the direction.  The orientation of a cell is measured from the x axis
+  of the camera, so that it does not depend on the setting.
 - **A fitted piston is a diagnostic.**  `Aberrated` has it, and fits hold it
   fixed until it is freed, because it has no physical explanation yet and is
   nearly degenerate with the index of the particle.

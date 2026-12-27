@@ -81,10 +81,12 @@ class Preview(QObject):
                 self._model.properties = properties
                 self._model.coordinates = self._coordinates
                 hologram = self._model.hologram()
-            # the profile is of a particle at the origin
+            # the profile is of a particle at the origin, along the
+            # polarization, which is x for the model of the profile
             self._profile.properties = {name: value
                                         for name, value in properties.items()
-                                        if name not in ('x_p', 'y_p')}
+                                        if name not in ('x_p', 'y_p',
+                                                        'polarization')}
             self._profile.coordinates = np.arange(self._radius)
             profile = self._profile.hologram()
         except ModelDomainError as error:

@@ -1,11 +1,13 @@
 '''Lorenz-Mie scattered field and hologram, in NumPy.
 
 :class:`LorenzMie` is the reference calculator.  For each particle it forms
-the scattered field of a plane wave that is linearly polarized along x and
+the scattered field of a plane wave that is linearly polarized and
 propagates along -z, so that a particle above the focal plane has a positive
 ``z_p``, evaluates it at the pixel ``coordinates``, and interferes it with
-the incident wave to give the hologram :math:`|\\hat{x} + E_s|^2`, with the
-background normalized to 1.  The partial-wave sum uses the upward recurrences
+the incident wave to give the hologram :math:`|\\hat{\\epsilon} + E_s|^2`,
+with the background normalized to 1.  The polarization
+:math:`\\hat{\\epsilon}` is along x unless ``Instrument.polarization`` says
+otherwise.  The partial-wave sum uses the upward recurrences
 of Wiscombe for the angular functions and of the Riccati-Bessel functions
 with Deirmendjian's derivative.
 
@@ -48,8 +50,8 @@ class LorenzMie(LMObject):
     Computes the electric field scattered by one or more particles,
     then forms a synthetic hologram by interfering the scattered field
     with the incident plane wave.  The incident illumination is assumed
-    to be a plane wave linearly polarized along x and propagating
-    along -z.
+    to be a plane wave propagating along -z and linearly polarized in the
+    direction of ``Instrument.polarization``, by default along x.
 
     The class attribute ``method`` is used by
     :class:`~pylorenzmie.analysis.Optimizer.Optimizer` to select a compatible
@@ -281,7 +283,10 @@ class LorenzMie(LMObject):
             Computed hologram intensity at each coordinate.
         '''
         field = self.field(bohren=bohren)
-        field[0, :] += 1.0
+        polarization = self.instrument.polarization
+        field[0, :] += np.cos(polarization)
+        if polarization:
+            field[1, :] += np.sin(polarization)
         return np.sum(field.real**2 + field.imag**2, axis=0)
 
     def scattered_field(self,
@@ -308,6 +313,14 @@ class LorenzMie(LMObject):
         ab = particle.ab(self.instrument.n_m, self.instrument.wavelength)
         return (self.lorenzmie(ab, kdr, **kwargs) *
                 np.exp(-1.j * k * r_p[2]))
+
+    def _require_x_polarization(self) -> None:
+        '''Raise an error for a calculator that knows no other direction.'''
+        if self.instrument.polarization:
+            raise NotImplementedError(
+                f'{type(self).__name__} computes light that is polarized '
+                f'along x: use another calculator, or set the polarization '
+                f'of the instrument to 0')
 
     def _check_components(self, cartesian: bool) -> None:
         '''Raise a ValueError for spherical components of several fields.'''
@@ -489,15 +502,20 @@ class LorenzMie(LMObject):
         # geometric factors were divided out of the vector
         # spherical harmonics for accuracy and efficiency ...
         # ... put them back at the end.
-        Es[0] *= cosφ * sinθ / kr
-        Es[1] *= cosφ
-        Es[2] *= sinφ
+        # The amplitudes depend on the azimuth from the polarization.
+        cosψ = np.cos(self.instrument.polarization)
+        sinψ = np.sin(self.instrument.polarization)
+        cosα = cosφ * cosψ + sinφ * sinψ
+        sinα = sinφ * cosψ - cosφ * sinψ
+        Es[0] *= cosα * sinθ / kr
+        Es[1] *= cosα
+        Es[2] *= sinα
         Es /= kr
 
         # By default, the scattered wave is returned in spherical
         # coordinates.  Project components onto Cartesian coordinates.
-        # Assumes that the incident wave propagates along z and
-        # is linearly polarized along x
+        # The incident wave propagates along z.  The axes are those of the
+        # camera, whatever the polarization.
         if cartesian:
             Ec[0] = Es[0] * sinθ * cosφ
             Ec[0] += Es[1] * cosθ * cosφ

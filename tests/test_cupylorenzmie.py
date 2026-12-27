@@ -36,6 +36,11 @@ class TestCupyLorenzMie(unittest.TestCase):
         self.method.double_precision = False
         self.assertEqual(self.method.diff_steps['a_p'], 1e-4)
 
+    def test_only_a_polarization_along_x_is_supported(self):
+        self.method.instrument.polarization = 0.5
+        with self.assertRaises(NotImplementedError):
+            self.method.field()
+
     def test_doubleprecision(self):
         self.method.double_precision = False
         self.assertFalse(self.method.double_precision)

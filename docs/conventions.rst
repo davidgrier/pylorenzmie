@@ -24,8 +24,15 @@ Units and coordinates
   the parameter they bound: ``z_p`` in pixels, ``a_p`` in micrometers.  A
   range of heights from a sample in micrometers is divided by the
   ``magnification``.
-* The illumination is a plane wave that propagates along -z and is polarized
-  along x.  The scattered field is returned in Cartesian components
+* The illumination is a plane wave that propagates along -z and is linearly
+  polarized.  ``Instrument.polarization`` is the direction of the
+  polarization in the image plane, in radians from the +x axis toward the +y
+  axis, and 0 (along x) by default.  It is ``pi/2`` if the camera is rotated by
+  90 degrees; a few degrees make no difference.  Set it from what is known of the
+  microscope: a hologram of a sphere seldom determines it.  The orientation
+  of a rod-like cell is measured from the x axis, not from the polarization.
+  The CuPy calculator, and the Torch calculator on CUDA GPUs, support only 0.
+* The scattered field is returned in Cartesian components
   ``(x, y, z)`` as an array of shape ``(3, npts)``, or in spherical components
   with ``cartesian=False``.  Spherical components are about the center of the
   particle, so they are for a single particle only.

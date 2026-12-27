@@ -349,6 +349,7 @@ class torchLorenzMieBatch(torchLorenzMie):
         n_m = self.instrument.n_m
         wavelength = self.instrument.wavelength
 
+        self._require_x_polarization()
         B = len(particle_lists)
         npts = self._coords.shape[1]
         P = max((len(pl) for pl in particle_lists), default=0)

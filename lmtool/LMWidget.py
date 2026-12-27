@@ -43,6 +43,7 @@ class LMWidget(QFrame):
     wavelength: ParameterWidget
     magnification: ParameterWidget
     n_m: ParameterWidget
+    polarization: ParameterWidget
     a_p: ParameterWidget
     n_p: ParameterWidget
     x_p: ParameterWidget

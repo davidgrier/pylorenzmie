@@ -289,13 +289,16 @@ class TMatrixLorenzMie(LorenzMie):
     @staticmethod
     def _coefficients(blocks: Blocks,
                       nmax: int,
-                      R: NDArray[np.float64]
+                      R: NDArray[np.float64],
+                      polarization: float = 0.
                       ) -> tuple[NDArray[np.complex128],
                                  NDArray[np.complex128]]:
         '''Coefficients of the scattered wave of a plane wave along ``-z``.'''
         alpha, beta = plane_wave_dense(nmax,
                                        R.T @ np.array([0., 0., -1.]),
-                                       R.T @ np.array([1., 0., 0.]))
+                                       R.T @ np.array([np.cos(polarization),
+                                                       np.sin(polarization),
+                                                       0.]))
         cM = np.zeros((2 * nmax + 1, nmax + 1), np.complex128)
         cN = np.zeros_like(cM)
         for m in range(-nmax, nmax + 1):
@@ -420,9 +423,10 @@ class TMatrixLorenzMie(LorenzMie):
         # orientation only: the columns of a Jacobian in x, y and z reuse
         # them
         key = (particle.a_p, particle.l_p, n, k, particle.theta,
-               particle.phi, nmax)
+               particle.phi, nmax, self.instrument.polarization)
         if self._scatter is None or self._scatter[0] != key:
-            self._scatter = (key, self._coefficients(blocks, nmax, R))
+            self._scatter = (key, self._coefficients(
+                blocks, nmax, R, self.instrument.polarization))
         parallel = (self.parallel
                     and points.shape[1] >= self.parallel_threshold)
         coefficients = self._scatter[1]

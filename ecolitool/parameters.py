@@ -56,4 +56,5 @@ PARAMETERS = (
         step=0.01,
         suffix=' rad'),
     specification('noise'),
+    specification('polarization'),
 )

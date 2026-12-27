@@ -13,6 +13,7 @@ tested; ROCm and XPU should work but have not been run.
 
 import cmath
 import logging
+import math
 import warnings
 from types import MappingProxyType
 from typing import Any, Union
@@ -71,6 +72,8 @@ kernel void lorenzmie(device const float* coords  [[buffer(0)]],  // (3, npts)
                       device const float* aberr   [[buffer(15)]],  // (8)
                       constant uint&      has_ab  [[buffer(16)]],
                       constant float&     nm      [[buffer(17)]],
+                      constant float&     cpol    [[buffer(18)]],
+                      constant float&     spol    [[buffer(19)]],
                       uint i [[thread_position_in_grid]]) {
     if (i >= npts) return;
     float kx = k * (coords[i] - xp);
@@ -116,9 +119,12 @@ kernel void lorenzmie(device const float* coords  [[buffer(0)]],  // (3, npts)
         xm2 = xm1;
         xm1 = xn;
     }
-    Er *= cosp * sint * inv_kr * inv_kr;
-    Et *= cosp * inv_kr;
-    Ep *= sinp * inv_kr;
+    // the amplitudes depend on the azimuth from the polarization
+    float cosa = cosp * cpol + sinp * spol;
+    float sina = sinp * cpol - cosp * spol;
+    Er *= cosa * sint * inv_kr * inv_kr;
+    Et *= cosa * inv_kr;
+    Ep *= sina * inv_kr;
     // the phase s k r - k z_p of the field, without the part of it that the
     // host supplies in (phre, phim): the piston, and for bohren == 0 also
     // -2 k z_p
@@ -152,8 +158,8 @@ kernel void lorenzmie(device const float* coords  [[buffer(0)]],  // (3, npts)
         ph = cmul(ph, float2(precise::cos(phase), precise::sin(phase)));
     }
     if (mode != 0) {
-        // hologram of a single particle: |E|^2 + 2 Re(E_x) + 1, with no
-        // field written out
+        // hologram of a single particle: |E|^2 + 2 Re(E.p) + 1 for the
+        // polarization p, with no field written out
         float2 e0, e1, e2;
         if (cart != 0) {
             e0 = cmul(Er*sint*cosp + Et*cost*cosp - Ep*sinp, ph);
@@ -162,7 +168,8 @@ kernel void lorenzmie(device const float* coords  [[buffer(0)]],  // (3, npts)
         } else {
             e0 = cmul(Er, ph); e1 = cmul(Et, ph); e2 = cmul(Ep, ph);
         }
-        inten[i] = dot(e0, e0) + dot(e1, e1) + dot(e2, e2) + 2.0f*e0.x + 1.0f;
+        inten[i] = dot(e0, e0) + dot(e1, e1) + dot(e2, e2)
+                 + 2.0f*(cpol*e0.x + spol*e1.x) + 1.0f;
         return;
     }
     if (cart != 0) {
@@ -305,7 +312,7 @@ class torchLorenzMie(LorenzMie):
         'wavelength': 1e-5, 'magnification': 1e-6, 'n_m': 1e-4,
         'defocus': 1e-3, 'spherical': 1e-3, 'coma': 1e-4,
         'astigmatism': 1e-5, 'distortion': 1e-6, 'piston': 1e-4,
-        'x_c': 3e-3, 'y_c': 3e-3})
+        'x_c': 3e-3, 'y_c': 3e-3, 'polarization': 3e-2})
 
     def __init__(self,
                  *args: Any,
@@ -388,7 +395,11 @@ class torchLorenzMie(LorenzMie):
             return self._hologram_metal(bohren, device)
         field = self.field(bohren=bohren)
         intensity = (field.real**2 + field.imag**2).sum(dim=0)
-        hologram = intensity + 2.*field[0].real + 1.
+        polarization = float(self.instrument.polarization)
+        reference = math.cos(polarization) * field[0].real
+        if polarization:
+            reference = reference + math.sin(polarization) * field[1].real
+        hologram = intensity + 2.*reference + 1.
         if device:
             return hologram
         # float64 only on the host: Apple GPUs have no double precision
@@ -420,6 +431,7 @@ class torchLorenzMie(LorenzMie):
         '''
         if self._device.type == 'mps':
             return self._scattered_field_metal(particle, cartesian, bohren)
+        self._require_x_polarization()
         k = float(self.instrument.wavenumber())
         r_p = torch.tensor(
             particle.r_p + particle.r_0,
@@ -532,6 +544,7 @@ class torchLorenzMie(LorenzMie):
             self._host_tables.append(coefficients)
         out = self._metal_out
         npts = self._coords.shape[1]
+        polarization = float(self.instrument.polarization)
         _metal().lorenzmie(self._coords,
                            table,
                            torch.view_as_real(out),
@@ -550,6 +563,8 @@ class torchLorenzMie(LorenzMie):
                            self._metal_aberration,
                            int(coefficients is not None),
                            float(self.instrument.n_m),
+                           math.cos(polarization),
+                           math.sin(polarization),
                            threads=npts)
         return out
 

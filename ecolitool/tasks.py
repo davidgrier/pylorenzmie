@@ -90,7 +90,8 @@ def run_capsule_estimate(snapshot: Snapshot,
                              for name in ('wavelength',
                                           'magnification',
                                           'n_m',
-                                          'noise')}
+                                          'noise',
+                                          'polarization')}
     hologram = Hologram.from_coordinates(snapshot.data,
                                          snapshot.coordinates,
                                          snapshot.saturated)

@@ -236,9 +236,11 @@ The bottom section of the window holds two groups of controls.
 **Parameter controls** (left) — sliders for every particle and instrument
 parameter.  Each slider has a lock button; locked parameters are held fixed
 during optimization and are excluded from uncertainty estimates.  A locked
-slider cannot be moved, except those of the wavelength, the magnification and
-the index of the medium, which describe the microscope: set them with their
-locks closed, and release one only if a fit is to adjust it.
+slider cannot be moved, except those of the wavelength, the magnification, the
+index of the medium and the polarization, which describe the microscope: set
+them with their locks closed, and release one only if a fit is to adjust it.
+The **polarization** is the direction of the light in the image, in radians
+from the x axis: 0, or 1.571 if the camera is rotated by 90 degrees.
 
 **Optimizer settings** (right) — controls the behavior of the least-squares
 solver: pixel fraction, method, loss function, scale of the loss

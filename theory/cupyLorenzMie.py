@@ -169,6 +169,7 @@ class cupyLorenzMie(LorenzMie):
             so they cannot be added.
         '''
         self._check_components(cartesian)
+        self._require_x_polarization()
         k = self.dtype(self.instrument.wavenumber())
         n_m = self.instrument.n_m
         wavelength = self.instrument.wavelength

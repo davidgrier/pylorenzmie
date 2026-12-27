@@ -120,6 +120,9 @@ Open work only.  What has been decided, tried or measured is in
       `hologram()` 0.6 and 0.8 ms; a call is bound by launch and host
       overhead, not by the kernel, so these constants would not help until a
       call does more per launch (a batch does)
+- [ ] `Instrument.polarization` in `cupyLorenzMie` and the Triton kernels, which
+      refuse a value other than 0: the amplitudes take the azimuth from the
+      polarization, as in the Metal kernel.  Needs CUDA hardware to test.
 - [ ] Missing pixels in `MLPEstimator`: its estimate is NaN if the crop has
       one, because the azimuthal average takes them in
 - [ ] `LayeredSphere`: estimators that start a layered sphere (the effective

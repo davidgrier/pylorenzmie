@@ -160,7 +160,10 @@ def _jax_mie_ab(a_p: Scalar,
     return ab.at[0].set(0. + 0.j)
 
 
-def _jax_lorenzmie(ab: Array, kdr: Array, bohren: bool = True) -> Array:
+def _jax_lorenzmie(ab: Array,
+                   kdr: Array,
+                   bohren: bool = True,
+                   polarization: Scalar = 0.) -> Array:
     '''JAX partial-wave sum for the scattered electric field.
 
     Implements Bohren & Huffman §4.4 (Eqs. 4.45–4.50) using
@@ -175,6 +178,8 @@ def _jax_lorenzmie(ab: Array, kdr: Array, bohren: bool = True) -> Array:
         Wavenumber-scaled displacement from particle to coordinates.
     bohren : bool
         Selects h_n^(1) (True, default) or h_n^(2) (False).
+    polarization : JAX float scalar
+        Direction of the polarization from the x axis [radians].
 
     Returns
     -------
@@ -256,9 +261,13 @@ def _jax_lorenzmie(ab: Array, kdr: Array, bohren: bool = True) -> Array:
         step, init, jnp.arange(1, norders))
 
     # restore geometric factors
-    Es = Es.at[0].multiply(cosphi * sintheta / (kr * kr))
-    Es = Es.at[1].multiply(cosphi / kr)
-    Es = Es.at[2].multiply(sinphi / kr)
+    # ... the amplitudes depend on the azimuth from the polarization
+    cospsi, sinpsi = jnp.cos(polarization), jnp.sin(polarization)
+    cosalpha = cosphi * cospsi + sinphi * sinpsi
+    sinalpha = sinphi * cospsi - cosphi * sinpsi
+    Es = Es.at[0].multiply(cosalpha * sintheta / (kr * kr))
+    Es = Es.at[1].multiply(cosalpha / kr)
+    Es = Es.at[2].multiply(sinalpha / kr)
 
     # project spherical → Cartesian
     return jnp.stack([
@@ -322,7 +331,8 @@ def _jax_hologram_core(r_p: Array,
                        coordinates: Array,
                        nmax: int,
                        aberration: Optional[Array] = None,
-                       piston: Scalar = 0.) -> Array:
+                       piston: Scalar = 0.,
+                       polarization: Scalar = 0.) -> Array:
     '''Pure JAX hologram, differentiable w.r.t. all non-static args.
 
     Parameters
@@ -347,6 +357,8 @@ def _jax_hologram_core(r_p: Array,
     piston : JAX float scalar
         Constant phase of the scattered field relative to the
         reference field [radians].
+    polarization : JAX float scalar
+        Direction of the polarization from the x axis [radians].
 
     Returns
     -------
@@ -354,12 +366,13 @@ def _jax_hologram_core(r_p: Array,
     '''
     ab = _jax_mie_ab(a_p, n_p, k_p, n_m, wavelength, nmax)
     kdr = k * (coordinates - r_p[:, None])
-    field = _jax_lorenzmie(ab, kdr)
+    field = _jax_lorenzmie(ab, kdr, polarization=polarization)
     field = field * jnp.exp(1.j * (piston - k * r_p[2]))
     if aberration is not None:
         phase = _jax_aberration_phase(r_p, coordinates, n_m, aberration)
         field = field * jnp.exp(1.j * phase)
-    field = field.at[0].add(1.)
+    field = field.at[0].add(jnp.cos(polarization))
+    field = field.at[1].add(jnp.sin(polarization))
     return jnp.sum(field.real**2 + field.imag**2, axis=0)
 
 
@@ -456,7 +469,8 @@ class jaxLorenzMie(LorenzMie):
             aberration = jnp.asarray(aberration, dtype=float)
         piston = jnp.asarray(2.*np.pi*float(self.piston))
         return (r_p, a_p, n_p, k_p, k, n_m, wavelength, coords,
-                self._compute_nmax(), aberration, piston)
+                self._compute_nmax(), aberration, piston,
+                jnp.asarray(float(self.instrument.polarization)))
 
     def _compute_nmax(self) -> int:
         # Use the unscaled (rad/μm) wavenumber, as Sphere.mie_coefficients

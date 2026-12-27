@@ -121,6 +121,12 @@ class TestTorchLorenzMie(unittest.TestCase):
         self.model.field()
         self.assertTrue(_torch.equal(field, kept))
 
+    @unittest.skipIf(_device == 'mps', 'the Metal kernel supports it')
+    def test_only_a_polarization_along_x_is_supported(self) -> None:
+        self.model.instrument.polarization = 0.5
+        with self.assertRaises(NotImplementedError):
+            self.model.field()
+
     def test_spherical_components_are_for_one_particle(self) -> None:
         self.model.particle = [self.model.particle, self.ref.particle]
         with self.assertRaisesRegex(ValueError, 'several particles'):

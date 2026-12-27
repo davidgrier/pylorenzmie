@@ -12,8 +12,9 @@ class EColiWidget(LMWidget):
     The shape of the cell is its radius ``a_p``, the straight length
     ``l_p`` of its cylinder and its index ``n_p``, and its orientation is
     the inclination ``theta`` of its axis from the imaging plane and the
-    azimuth ``phi`` of the axis from the polarization, in radians.  The
-    model is a :class:`~pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie`.
+    azimuth ``phi`` of the axis from the x axis of the camera, in radians.
+    The model is a
+    :class:`~pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie`.
     '''
 
     cls = TMatrixLorenzMie
