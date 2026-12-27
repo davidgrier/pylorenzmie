@@ -281,3 +281,12 @@ Open findings of the review of the code base.
 
 - [ ] CI cannot test GPU code (no CUDA or Metal on hosted runners); the torch
       tests need an occasional run on real hardware
+
+## PySide6: a hang when the tests end
+
+- [ ] With PySide6 on macOS (Python 3.14), about half of the runs of the
+      `lmtool` tests never exit.  Every test has passed; the process then
+      stays in the destructors of a window, in the `QGraphicsWidget`s of
+      `pyqtgraph`, after `'LabelItem' object has no attribute
+      '_previousGeometry'`.  Find out whether closing `lmtool` can hang too,
+      and make a small reproducer for `pyqtgraph`.
