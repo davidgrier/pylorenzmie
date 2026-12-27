@@ -142,7 +142,7 @@ class MLPNetwork:
         return y
 
 
-@dataclass
+@dataclass(eq=False)
 class MLPEstimator(BaseEstimator):
     '''Fast particle parameter estimator using a pre-trained MLP.
 

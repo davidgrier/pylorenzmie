@@ -13,7 +13,7 @@ from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.theory import LorenzMie
 
 
-@dataclass
+@dataclass(eq=False)
 class RadialEstimator(_DESearch, BaseEstimator):
     '''Estimate particle parameters by global search on the azimuthal profile.
 

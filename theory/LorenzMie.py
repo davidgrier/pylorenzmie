@@ -309,6 +309,13 @@ class LorenzMie(LMObject):
         return (self.lorenzmie(ab, kdr, **kwargs) *
                 np.exp(-1.j * k * r_p[2]))
 
+    def _check_components(self, cartesian: bool) -> None:
+        '''Raise a ValueError for spherical components of several fields.'''
+        if not cartesian and len(self.particle) > 1:
+            raise ValueError('the spherical components of the fields of '
+                             'several particles cannot be added: each has '
+                             'its own origin')
+
     def field(self, **kwargs: Any) -> Field:
         '''Electric field scattered by the particle(s).
 
@@ -327,7 +334,15 @@ class LorenzMie(LMObject):
         field : numpy.ndarray, shape (3, npts), dtype complex
             Complex electric field scattered by the particle, in an array
             that later calls do not change.
+
+        Raises
+        ------
+        ValueError
+            If ``cartesian`` is False for more than one particle.  The
+            spherical components of each field refer to its own particle,
+            so they cannot be added.
         '''
+        self._check_components(kwargs.get('cartesian', True))
         field = np.zeros(self.coordinates.shape, dtype=complex)
         for particle in self.particle:
             field += self.scattered_field(particle, **kwargs)

@@ -392,6 +392,10 @@ class torchLorenzMieBatch(torchLorenzMie):
         #
         # Wrappers such as Aberrated modulate scattered_field() with a
         # per-particle phase mask; apply the same mask on the batch path.
+        if P > 1 and not cartesian:
+            raise ValueError('the spherical components of the fields of '
+                             'several particles cannot be added: each has '
+                             'its own origin')
         aberration = self._aberration
         for p in range(P):
             ab_p  = ab_all[:, p, :, :]   # [B, norders, 2] — view, no copy

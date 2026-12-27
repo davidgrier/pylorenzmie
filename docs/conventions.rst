@@ -27,7 +27,8 @@ Units and coordinates
 * The illumination is a plane wave that propagates along -z and is polarized
   along x.  The scattered field is returned in Cartesian components
   ``(x, y, z)`` as an array of shape ``(3, npts)``, or in spherical components
-  with ``cartesian=False``.
+  with ``cartesian=False``.  Spherical components are about the center of the
+  particle, so they are for a single particle only.
 
 Clusters
 --------

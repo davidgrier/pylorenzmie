@@ -156,7 +156,7 @@ class _DESearch:
         self.model.properties = dict(zip(variables, result.x, strict=True))
 
 
-@dataclass
+@dataclass(eq=False)
 class DEEstimator(_DESearch, BaseEstimator):
     '''Estimate initial particle parameters by global search.
 

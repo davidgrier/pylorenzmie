@@ -63,6 +63,9 @@ All notable changes to pylorenzmie are recorded here. The format follows
 * Results that `lmtool` saves as CSV include the instrument, the fixed
   parameters and the settings.  In every format, a particle has those of its
   own fit, not of the last one.
+* `lmtool` starts no search after its window has been closed.  Closing it
+  while a search was being replaced started another, in a thread that nobody
+  stopped, and Qt can abort the program for that.
 * `from pylorenzmie.analysis import *` works without CuPy or Numba.
 * The array that `field()` of a calculator returns belongs to the caller.  It
   was a buffer that the next `field()` or `hologram()` overwrote, and
@@ -71,7 +74,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 * The coordinates of a `Hologram` follow a change of its `data` or `corner`.
 * `Optimizer.robust` can be read if the settings have no `loss`.
 * `Frame.bboxes` is empty after new `data`, as `features` is.
-* Two `Mask` objects that have an `exclude` can be compared.
+* Two `Mask` objects, or two estimators, that have an `exclude` can be
+  compared, and estimators that differ in `exclude` or `center` are not equal.
+* `field(cartesian=False)` raises a `ValueError` for more than one particle.
+  It added components that refer to different centers.
 * `TMatrixLorenzMie` refuses a shape whose field does not converge in double
   precision (`ModelDomainError`; `max_error`, 0.01, limits `accuracy`).  Large
   cells, from `k r_max` of 22 to 35 depending on the shape and the index,
@@ -105,6 +111,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 ### Tests
 
 * `ecolitool` starts from its launcher.
+* The Qt application is made before any test module is imported: with PyQt5
+  5.15.12 on Linux, making it later crashed.
 * The Python examples of the README and of the guides are run, and every
   signal of the applications connects to a `@Slot` method.
 

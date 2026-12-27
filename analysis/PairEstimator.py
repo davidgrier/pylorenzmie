@@ -8,7 +8,7 @@ from pylorenzmie.analysis.Mask import Mask
 from pylorenzmie.theory import Pair
 
 
-@dataclass
+@dataclass(eq=False)
 class PairEstimator(DEEstimator):
     '''Estimate initial parameters of a two-particle Pair by global search.
 

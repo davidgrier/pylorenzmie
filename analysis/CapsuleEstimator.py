@@ -218,7 +218,7 @@ class CapsuleResult:
     seconds: float
 
 
-@dataclass
+@dataclass(eq=False)
 class CapsuleEstimator(BaseEstimator):
     '''Estimate the position, orientation and shape of a rod.
 

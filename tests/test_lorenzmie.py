@@ -228,6 +228,14 @@ class TestFieldAndHologram(unittest.TestCase):
             with self.assertRaises(TypeError):
                 model.hologram(cartesian=False)
 
+    def test_spherical_components_are_for_one_particle(self) -> None:
+        for model in self.models():
+            if len(model.particle) == 1:
+                self.assertEqual(model.field(cartesian=False).shape[0], 3)
+            else:
+                with self.assertRaisesRegex(ValueError, 'several particles'):
+                    model.field(cartesian=False)
+
 
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

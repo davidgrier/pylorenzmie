@@ -1,7 +1,8 @@
 '''Abstract base class for hologram parameter estimators.'''
 
 from abc import abstractmethod
-from typing import ClassVar
+from dataclasses import fields, is_dataclass
+from typing import Any, ClassVar
 
 import numpy as np
 import pandas as pd
@@ -14,6 +15,14 @@ from pylorenzmie.analysis.Hologram import Hologram
 _NPIXELS = 20000      # pixels used to find the center
 _RING = 0.5           # width (pixels) of the rings used to find the center
 _NEAR = 5.            # search (pixels) about where a particle was seen
+
+
+def _same(a: Any, b: Any) -> bool:
+    '''Whether two settings are equal; either may be an array.'''
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return (a is not None and b is not None
+                and bool(np.array_equal(a, b)))
+    return bool(a == b)
 
 
 class BaseEstimator(LMObject):
@@ -58,6 +67,23 @@ class BaseEstimator(LMObject):
     '''The search (pixels) about the middle of the crop when there is no
     ``center``.  0, because a wide search can leave the middle of a crop
     that holds two particles for one of them.'''
+
+    def _settings(self) -> dict[str, Any]:
+        '''What an estimate depends on, apart from the hologram.'''
+        names = {'exclude', 'center', 'max_shift', 'unhinted_shift'}
+        if is_dataclass(self):
+            names |= {f.name for f in fields(self) if f.compare}
+        return {name: getattr(self, name) for name in names}
+
+    def __eq__(self, other: object) -> bool:
+        '''True for an estimator of the same class with the same settings.
+
+        The results of the last estimate are not compared.
+        '''
+        if type(other) is not type(self):
+            return NotImplemented
+        mine, theirs = self._settings(), other._settings()
+        return all(_same(mine[name], theirs[name]) for name in mine)
 
     def find_center(self, hologram: Hologram) -> tuple[float, float]:
         '''Center of the most rotationally symmetric pattern near a start.

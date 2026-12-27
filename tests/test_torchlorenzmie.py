@@ -121,6 +121,11 @@ class TestTorchLorenzMie(unittest.TestCase):
         self.model.field()
         self.assertTrue(_torch.equal(field, kept))
 
+    def test_spherical_components_are_for_one_particle(self) -> None:
+        self.model.particle = [self.model.particle, self.ref.particle]
+        with self.assertRaisesRegex(ValueError, 'several particles'):
+            self.model.field(cartesian=False)
+
     def test_field_conventions_match_numpy(self) -> None:
         for kwargs in (dict(), dict(cartesian=False), dict(bohren=False),
                        dict(cartesian=False, bohren=False)):

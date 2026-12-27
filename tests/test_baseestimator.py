@@ -2,8 +2,10 @@ import unittest
 import pandas as pd
 import numpy as np
 
-from pylorenzmie.analysis import BaseEstimator, Hologram
+from pylorenzmie.analysis import (BaseEstimator, DEEstimator, Estimator,
+                                  Hologram, RadialEstimator)
 from pylorenzmie.lib.lmtypes import Result
+from pylorenzmie.theory import Instrument, LorenzMie
 
 
 class _ConcreteEstimator(BaseEstimator):
@@ -54,6 +56,35 @@ class TestBaseEstimator(unittest.TestCase):
 
         with self.assertRaises(TypeError):
             _NoProperties()
+
+    def test_estimators_can_be_compared(self):
+        some = np.zeros((4, 5), dtype=bool)
+        other = some.copy()
+        other[1, 2] = True
+
+        def settings(exclude=None, center=None):
+            result = [_ConcreteEstimator(),
+                      Estimator(instrument=Instrument()),
+                      DEEstimator(model=LorenzMie()),
+                      RadialEstimator(model=LorenzMie())]
+            for estimator in result:
+                estimator.exclude = exclude
+                estimator.center = center
+            return result
+
+        for a, same, *different in zip(settings(some),
+                                       settings(some.copy()),
+                                       settings(other),
+                                       settings(),
+                                       settings(some, (1., 2.)),
+                                       strict=True):
+            with self.subTest(type(a).__name__):
+                self.assertEqual(a, same)
+                for b in different:
+                    self.assertNotEqual(a, b)
+        self.assertNotEqual(settings()[1], settings()[2])
+        self.assertNotEqual(DEEstimator(model=LorenzMie(), seed=1),
+                            DEEstimator(model=LorenzMie()))
 
 
 if __name__ == '__main__':  # pragma: no cover

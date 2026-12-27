@@ -160,7 +160,15 @@ class cupyLorenzMie(LorenzMie):
             If True, return the field on the GPU.  Otherwise return a
             NumPy array.
             Default: False
+
+        Raises
+        ------
+        ValueError
+            If ``cartesian`` is False for more than one particle.  The
+            spherical components of each field refer to its own particle,
+            so they cannot be added.
         '''
+        self._check_components(cartesian)
         k = self.dtype(self.instrument.wavenumber())
         n_m = self.instrument.n_m
         wavelength = self.instrument.wavelength

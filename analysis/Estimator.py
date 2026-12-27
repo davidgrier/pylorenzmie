@@ -40,7 +40,7 @@ from pylorenzmie.theory import Instrument, LorenzMie, Sphere
 _RADII = (0.1, 5.)    # range (um) searched for the radius
 
 
-@dataclass
+@dataclass(eq=False)
 class Estimator(BaseEstimator):
     '''Estimate initial parameters of a holographic feature.
 

@@ -68,7 +68,7 @@ def _fit(feature: Feature) -> pd.Series:
     return result
 
 
-@dataclass
+@dataclass(eq=False)
 class _Detected(BaseEstimator):
     '''The estimate that came with a detection.'''
 

@@ -154,7 +154,7 @@ def as_starts(candidates: Any) -> list[dict[str, float]]:
             for start in candidates if np.isfinite(start).all()]
 
 
-@dataclass
+@dataclass(eq=False)
 class CATCHAnalyzer(BaseEstimator):
     '''Find and estimate particles with CATCH.
 

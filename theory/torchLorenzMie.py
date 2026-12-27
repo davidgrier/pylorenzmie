@@ -573,7 +573,15 @@ class torchLorenzMie(LorenzMie):
         field : torch.Tensor, shape (3, npts), dtype complex64
             Complex electric field scattered by the particle(s), in a
             tensor that later calls do not change.
+
+        Raises
+        ------
+        ValueError
+            If ``cartesian`` is False for more than one particle.  The
+            spherical components of each field refer to its own particle,
+            so they cannot be added.
         '''
+        self._check_components(cartesian)
         self._release_host_tables()
         field = torch.zeros(self.coordinates.shape,
                             dtype=torch.complex64,
