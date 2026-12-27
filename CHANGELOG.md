@@ -43,6 +43,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
   and a `CapsuleEstimator` run on a 61 x 61 crop takes 10 s instead of 15 s.
   The T-matrix agrees with the old one to 1e-13 (1e-10 for a shape that is
   near the limit of the method) and the coefficients are identical.
+* PySide6 is experimental: `lmtool` may hang or crash with it.  PyQt6 and
+  PyQt5 are supported.
 
 ### Fixed
 

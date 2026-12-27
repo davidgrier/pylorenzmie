@@ -1,7 +1,8 @@
 # lmtool
 
 `lmtool`, the interactive program for fitting holograms, built with
-pyqtgraph and `qtpy`, which runs on PyQt6, PyQt5 and PySide6.  It is started by the `lmtool` command or
+pyqtgraph and `qtpy`, which runs on PyQt6 and PyQt5 (PySide6 is
+experimental).  It is started by the `lmtool` command or
 `python -m pylorenzmie.lmtool`.  This directory is a package without an
 `__init__.py`: the program is launched by name and not imported.
 

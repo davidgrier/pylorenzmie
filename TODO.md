@@ -282,7 +282,7 @@ Open findings of the review of the code base.
 - [ ] CI cannot test GPU code (no CUDA or Metal on hosted runners); the torch
       tests need an occasional run on real hardware
 
-## PySide6: a hang when the tests end
+## PySide6 (experimental, low priority): a hang when the tests end
 
 - [ ] With PySide6 on macOS (Python 3.14), about half of the runs of the
       `lmtool` tests never exit.  Every test has passed; the process then

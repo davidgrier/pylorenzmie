@@ -169,10 +169,12 @@ a release.
 ## Qt bindings
 
 `lmtool` imports Qt through `qtpy` (`Signal`, `Slot`, `from qtpy import uic`),
-never from `pyqtgraph.Qt` or a binding.  PyQt6, PyQt5 and PySide6 are tested
-in CI (`pip install pylorenzmie[pyqt6]`, `[pyqt5]` or `[pyside6]`;
-`[gui]` is `[pyqt6]`), and the environment variable `QT_API` chooses among
-the ones that are installed.  `pyqtgraph` is a core dependency.
+never from `pyqtgraph.Qt` or a binding.  PyQt6 and PyQt5 are supported and
+tested in CI (`pip install pylorenzmie[pyqt6]` or `[pyqt5]`; `[gui]` is
+`[pyqt6]`).  PySide6 (`[pyside6]`) is experimental: its CI job does not fail
+the workflow, and a failure under it alone does not hold up work.  The
+environment variable `QT_API` chooses among the bindings that are installed.
+`pyqtgraph` is a core dependency.
 
 * Import `qtpy` before `pyqtgraph` in every module, script and example:
   `qtpy` honors `QT_API`, but `pyqtgraph` chooses a binding of its own when

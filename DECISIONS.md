@@ -89,6 +89,10 @@ history: `git show 2d2d0a2:TODO.md`.
   in an application of its own, downstream of pylorenzmie as CATCH is.
 - **Signals connect to `@Slot` methods** (2026-12-27), as in QVideo, and not
   to plain methods or lambdas.  `tests/test_slots.py` checks it.
+- **PySide6 is experimental** (2026-12-27); PyQt6 and PyQt5 are supported.
+  It crashes or hangs in QVideo and here, and the maintainer does not use it.
+  Its CI job stays, and does not fail the workflow.  A user who needs it
+  would reopen the question.
 - **pylorenzmie does not train a localizer.**  `Localizer` is an algorithm;
   CATCH has the trained one.
 

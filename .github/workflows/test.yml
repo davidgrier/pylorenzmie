@@ -131,7 +131,7 @@ jobs:
     name: GUI ${{ matrix.binding }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    # PySide6 is new to lmtool; its failures do not fail the workflow yet
+    # PySide6 is experimental; its failures do not fail the workflow
     continue-on-error: ${{ matrix.binding == 'pyside6' }}
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true

@@ -10,8 +10,9 @@ Launching
 
 **lmtool** needs a Qt binding, which pylorenzmie does not install by default:
 ``pip install pylorenzmie[pyqt6]`` (or ``[gui]``, which is the same) adds PyQt6
-and PyTables; ``[pyqt5]`` and ``[pyside6]`` add PyQt5 and PySide6 instead, and
-all three are tested.  Without PyTables, results are saved as JSON.  The
+and PyTables, and ``[pyqt5]`` adds PyQt5 instead.  PySide6 (``[pyside6]``) is
+experimental: the program may hang or crash.  Without PyTables, results are
+saved as JSON.  The
 environment variable ``QT_API`` (``pyqt6``, ``pyqt5`` or ``pyside6``) chooses
 among several bindings that are installed.  Then launch from the command
 line::

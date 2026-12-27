@@ -63,6 +63,7 @@ torch   = ["torch", "triton; sys_platform == 'linux'"]
 gui     = ["PyQt6>=6.12.0", "tables"]
 pyqt5   = ["PyQt5>=5.15", "tables"]
 pyqt6   = ["PyQt6>=6.12.0", "tables"]
+# experimental
 pyside6 = ["PySide6", "tables"]
 # scikit-learn trains the network of MLPEstimator (tools/train_mlp_estimator.py);
 # the network that ships needs only NumPy

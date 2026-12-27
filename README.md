@@ -55,9 +55,9 @@ Optional extras add faster calculators:
 `pip install pylorenzmie[numba]` (recommended: a fast CPU calculator),
 `pylorenzmie[torch]` (GPUs, including Apple silicon), `pylorenzmie[gpu]`
 (NVIDIA GPUs with CuPy for CUDA 13; `pylorenzmie[gpu12]` for CUDA 12),
-`pylorenzmie[jax]`, and one of `pylorenzmie[pyqt6]`, `[pyqt5]` and
-`[pyside6]` (a Qt binding and PyTables, which the `lmtool` application
-needs; `[gui]` is the same as `[pyqt6]`).
+`pylorenzmie[jax]`, and `pylorenzmie[pyqt6]` or `[pyqt5]` (a Qt binding and
+PyTables, which the `lmtool` application needs; `[gui]` is the same as
+`[pyqt6]`).  PySide6 (`[pyside6]`) is experimental.
 Extras can be combined, as in `pip install pylorenzmie[numba,torch]`.
 
 ## Example
