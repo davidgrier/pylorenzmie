@@ -8,14 +8,14 @@ from unittest.mock import patch
 from pylorenzmie.utilities import imread
 import numpy as np
 import pandas as pd
-from scipy.optimize import least_squares
+from scipy.optimize import OptimizeResult, least_squares
 
 from pylorenzmie.analysis import Optimizer
 from pylorenzmie.analysis.Optimizer import PENALTY
 from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.analysis.Mask import Mask
 from pylorenzmie.lib import LMObject
-from pylorenzmie.theory import LorenzMie
+from pylorenzmie.theory import LayeredSphere, LorenzMie, Sphere
 from pylorenzmie.theory.Sphere import MAX_RADIUS, ModelDomainError
 try:
     from pylorenzmie.theory.jaxLorenzMie import jaxLorenzMie
@@ -729,6 +729,78 @@ class TestOptimizerDifferences(unittest.TestCase):
         with patch.object(optimizer, '_difference_jac') as ours:
             optimizer.optimize(self.hologram)
         ours.assert_not_called()
+
+
+class TestResultIsThatOfTheFit(unittest.TestCase):
+
+    def fit(self, particle, variables):
+        model = LorenzMie(coordinates=LorenzMie.meshgrid((61, 61)),
+                          particle=particle)
+        noise = np.random.default_rng(0).normal(0., 0.05, 61 * 61)
+        hologram = Hologram((model.hologram() + noise).reshape(61, 61))
+        optimizer = Optimizer(model=model)
+        optimizer.variables = variables
+        return optimizer, optimizer.optimize(hologram)
+
+    def sphere(self, **kwargs):
+        return Sphere(x_p=30., y_p=31., z_p=150., **kwargs)
+
+    def test_the_result_keeps_its_names(self):
+        optimizer, result = self.fit(self.sphere(),
+                                     ['x_p', 'y_p', 'z_p', 'a_p', 'n_p'])
+        report = optimizer.report()
+        optimizer.variables = ['z_p', 'x_p']
+        pd.testing.assert_series_equal(optimizer.result, result)
+        optimizer.fixed = ['x_p']
+        pd.testing.assert_series_equal(optimizer.result, result)
+        self.assertEqual(optimizer.report(), report)
+
+    def test_a_failed_fit_has_no_result(self):
+        optimizer, _ = self.fit(self.sphere(), ['x_p', 'y_p', 'z_p'])
+        optimizer.model.properties = {'z_p': np.nan}
+        with self.assertRaises(ValueError):
+            optimizer.optimize(Hologram(np.ones((61, 61))))
+        self.assertIsNone(optimizer.result)
+
+    def test_an_undetermined_parameter_has_no_finite_uncertainty(self):
+        particle = LayeredSphere(x_p=30., y_p=31., z_p=150., t_s=0., n_s=1.5)
+        _, result = self.fit(particle, ['x_p', 'z_p', 'a_p', 'n_s'])
+        self.assertEqual(result['dn_s'], np.inf)
+        for name in ('dx_p', 'dz_p', 'da_p'):
+            self.assertTrue(0. < result[name] < 1.)
+
+    def test_the_covariance_of_degenerate_parameters(self):
+        # columns 1 and 2 are proportional, in very different units
+        x = np.linspace(0., 1., 50)
+        jacobian = np.column_stack([np.ones(50), x, 1e6 * x])
+        fit = OptimizeResult(jac=jacobian)
+        optimizer = Optimizer(model=LorenzMie())
+        variance = np.diag(optimizer._covariance(fit))
+        self.assertTrue(np.isfinite(variance[0]))
+        self.assertTrue(np.isinf(variance[1:]).all())
+
+    def test_the_covariance_is_the_inverse_of_the_normal_matrix(self):
+        jacobian = np.random.default_rng(0).normal(size=(50, 4))
+        jacobian *= [1., 1e3, 1e-3, 10.]
+        covariance = Optimizer(model=LorenzMie())._covariance(
+            OptimizeResult(jac=jacobian))
+        np.testing.assert_allclose(covariance @ jacobian.T @ jacobian,
+                                   np.eye(4),
+                                   atol=1e-6)
+
+    def test_misspelled_names_are_refused(self):
+        optimizer = Optimizer(model=LorenzMie())
+        fixed, variables = optimizer.fixed, optimizer.variables
+        with self.assertRaisesRegex(ValueError, "'np'"):
+            optimizer.fixed = ['np']
+        with self.assertRaisesRegex(ValueError, "'zp'"):
+            optimizer.variables = ['x_p', 'zp']
+        with self.assertRaisesRegex(ValueError, "'fixde'"):
+            optimizer.properties = {'fixde': ['n_p']}
+        with self.assertRaises(ValueError):
+            Optimizer(model=LorenzMie(), fixed=['np'])
+        self.assertEqual(optimizer.fixed, fixed)
+        self.assertEqual(optimizer.variables, variables)
 
 
 if __name__ == '__main__':  # pragma: no cover

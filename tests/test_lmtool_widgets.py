@@ -478,5 +478,42 @@ class TestParameterSpecifications(unittest.TestCase):
                 self.assertEqual(control.suffix(), spec.suffix)
 
 
+@unittest.skipUnless(_qt, 'a Qt binding is not available')
+class TestTypedValues(unittest.TestCase):
+    '''What is typed is what is used, not the nearest step of the slider.'''
+
+    def setUp(self):
+        self.panel = LMWidget()
+
+    def type(self, name, text):
+        box = self.panel.control(name).spinbox
+        box.selectAll()
+        QTest.keyClicks(box, text)
+        QTest.keyClick(box, Qt.Key.Key_Return)
+
+    def test_a_typed_value_is_exact(self):
+        for name, value in dict(magnification=0.0485,
+                                wavelength=0.532,
+                                n_m=1.3375,
+                                z_p=100.1,
+                                a_p=0.518).items():
+            with self.subTest(name):
+                self.type(name, str(value))
+                self.assertEqual(self.panel.session.get(name), value)
+                self.assertEqual(self.panel.control(name).value(), value)
+
+    def test_leaving_a_box_does_not_round_a_fitted_value(self):
+        self.panel.session.update({'a_p': 0.75123456})
+        box = self.panel.a_p.spinbox
+        box.lineEdit().editingFinished.emit()       # as on loss of focus
+        QTest.keyClick(box, Qt.Key.Key_Return)
+        self.assertEqual(self.panel.session.get('a_p'), 0.75123456)
+
+    def test_dragging_the_slider_sets_the_value_of_its_step(self):
+        slider = self.panel.a_p.slider
+        slider.setSliderPosition(5000)
+        self.assertAlmostEqual(self.panel.session.get('a_p'), 5.05)
+
+
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

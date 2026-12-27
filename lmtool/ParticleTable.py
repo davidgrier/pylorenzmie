@@ -148,9 +148,9 @@ class ParticleTable(QAbstractTableModel):
         '''A copy of what the table holds about a particle.
 
         Keys: ``x_p``, ``y_p``, ``radius``, ``source``, ``include``,
-        ``status``, ``properties``, ``result``, and what the detector said:
-        ``estimate`` (``z_p``, ``a_p`` and ``n_p``) and ``confidence``,
-        each None if it did not say.
+        ``status``, ``properties``, ``result``, ``metadata``, and what the
+        detector said: ``estimate`` (``z_p``, ``a_p`` and ``n_p``) and
+        ``confidence``, each None if it did not say.
         '''
         return dict(self._rows[row])
 
@@ -238,6 +238,7 @@ class ParticleTable(QAbstractTableModel):
                     confidence=None,
                     properties=None,
                     result=None,
+                    metadata=None,
                     saved=False)
 
     def rowAt(self, x_p: float,
@@ -275,11 +276,17 @@ class ParticleTable(QAbstractTableModel):
             entry['status'] = 'estimated'
         self._changed(row)
 
-    def setResult(self, row: int, properties: dict, result: pd.Series) -> None:
-        '''Record the parameters and the result of a fit of a particle.'''
+    def setResult(self,
+                  row: int,
+                  properties: dict,
+                  result: pd.Series,
+                  metadata: pd.Series | None = None) -> None:
+        '''Record the parameters and the result of a fit of a particle, and
+        what the fit held fixed and its settings (its metadata).'''
         entry = self._rows[row]
         entry['properties'] = dict(properties)
         entry['result'] = result.copy()
+        entry['metadata'] = None if metadata is None else metadata.copy()
         entry['status'] = 'fitted'
         entry['saved'] = False
         self._changed(row)
@@ -316,3 +323,12 @@ class ParticleTable(QAbstractTableModel):
         frame = pd.DataFrame.from_dict(rows, orient='index')
         frame.index.name = 'particle'
         return frame
+
+    def metadata(self) -> pd.DataFrame:
+        '''What each fit of :meth:`results` held fixed, and its settings,
+        one row per particle.'''
+        rows = {number: ({} if entry['metadata'] is None
+                         else entry['metadata'].to_dict())
+                for number, entry in enumerate(self._rows)
+                if entry['result'] is not None and entry['include']}
+        return pd.DataFrame.from_dict(rows, orient='index', dtype=object)

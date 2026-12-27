@@ -10,13 +10,20 @@ from pylorenzmie.lmtool.required import required
 
 class DoubleSpinBox(QDoubleSpinBox):
     '''QDoubleSpinBox with float-valued editingFinished and buttonClicked
-    signals.'''
+    signals.
+
+    ``editingFinished`` is emitted only if the user has typed: the box shows
+    a rounded value, which must not replace the exact one when the box merely
+    loses the focus.
+    '''
 
     buttonClicked = Signal(float)
     editingFinished = Signal(float)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        self._typed = False
+        required(self.lineEdit()).textEdited.connect(self._textEdited)
         # the signal of the base class is hidden by the float signal that
         # this class declares, so listen to the line edit for the loss of
         # focus, and to the keys for Return, which the spin box handles
@@ -35,8 +42,15 @@ class DoubleSpinBox(QDoubleSpinBox):
         if self.value() != value:
             self.buttonClicked.emit(self.value())
 
+    @Slot(str)
+    def _textEdited(self, text: str) -> None:
+        self._typed = True
+
     @Slot()
     def _editingFinished(self) -> None:
+        if not self._typed:
+            return
+        self._typed = False
         self.editingFinished.emit(self.value())
 
     @classmethod

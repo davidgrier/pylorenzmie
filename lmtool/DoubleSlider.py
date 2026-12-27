@@ -15,6 +15,10 @@ class DoubleSlider(QSlider):
     Maps the integer slider position to a float in ``[minimum, maximum]``
     and emits ``valueChanged[float]`` rather than ``valueChanged[int]``.
 
+    A value that is set is kept as it is: only the position of the slider is
+    rounded to a whole step.  A value that the user drags the slider to is
+    that of a step.
+
     Parameters
     ----------
     minimum : float, optional
@@ -33,6 +37,8 @@ class DoubleSlider(QSlider):
         super().setMaximum(self._imax)
         self._minimum = 0.
         self._maximum = 100.
+        self._value = 0.
+        self._placing = False       # setValue moves the slider
 
     def _i2f(self, ivalue: int) -> float:
         '''Convert integer slider value to floating point'''
@@ -52,16 +58,26 @@ class DoubleSlider(QSlider):
         value is caught here instead.
         '''
         super().sliderChange(change)
-        if change == QAbstractSlider.SliderChange.SliderValueChange:
-            self.valueChanged.emit(self.value())
+        if (change == QAbstractSlider.SliderChange.SliderValueChange
+                and not self._placing):
+            self._value = self._i2f(super().value())
+            self.valueChanged.emit(self._value)
 
     def value(self) -> float:  # pyright: ignore[reportIncompatibleMethodOverride]
-        return self._i2f(super().value())
+        return self._value
 
     @Slot(float)
     def setValue(self, value: float) -> None:
         value = float(np.clip(value, self._minimum, self._maximum))
-        super().setValue(self._f2i(value))
+        changed = value != self._value
+        self._value = value
+        self._placing = True
+        try:
+            super().setValue(self._f2i(value))
+        finally:
+            self._placing = False
+        if changed:
+            self.valueChanged.emit(value)
 
     def minimum(self) -> float:  # pyright: ignore[reportIncompatibleMethodOverride]
         return self._minimum

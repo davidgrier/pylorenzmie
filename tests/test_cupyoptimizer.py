@@ -225,12 +225,25 @@ class TestCupyOptimizer(unittest.TestCase):
             with self.assertRaises(NotImplementedError):
                 hook()
 
-    def test_single_precision_is_the_default(self):
-        optimizer = self.cupyOptimizer(model=StandIn())
-        self.assertFalse(optimizer.model.double_precision)
-        optimizer = self.cupyOptimizer(model=StandIn(),
-                                       double_precision=True)
-        self.assertTrue(optimizer.model.double_precision)
+    def test_the_precision_of_the_model_is_kept(self):
+        for double in (True, False):
+            with self.subTest(double=double):
+                model = StandIn()
+                model.double_precision = double
+                self.cupyOptimizer(model=model)
+                self.assertIs(model.double_precision, double)
+                self.cupyOptimizer(model=model, double_precision=not double)
+                self.assertIs(model.double_precision, not double)
+
+    def test_an_undetermined_parameter_has_an_infinite_variance(self):
+        optimizer, _ = self.fit(self.cupyOptimizer, method='device')
+        x = np.linspace(0., 1., 50)
+        for columns in ([np.ones(50), x, 0. * x], [np.ones(50), x, 1e6 * x]):
+            J = np.column_stack(columns)
+            fit = type(optimizer._result)(normal=J.T @ J)
+            variance = np.diag(optimizer._covariance(fit))
+            self.assertTrue(np.isfinite(variance[0]))
+            self.assertTrue(np.isinf(variance[2]))
 
     def test_setting_the_data_copies_them(self):
         optimizer = self.cupyOptimizer(model=StandIn())

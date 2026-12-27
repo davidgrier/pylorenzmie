@@ -26,6 +26,7 @@ of the table, with columns of its own (``x_p1``, ``x_p2`` and so on).
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+import logging
 from typing import cast
 
 import numpy as np
@@ -40,6 +41,12 @@ from pylorenzmie.analysis.pair_grouping import group_overlapping
 from pylorenzmie.lib import LMObject
 from pylorenzmie.lib.lmtypes import Image, Properties
 
+
+logger = logging.getLogger(__name__)
+
+FAILURES = (ArithmeticError, ValueError, RuntimeError)
+'''What an estimate or a fit of a particle raises when it fails.  A
+:class:`Frame` reports it and goes on with the other particles.'''
 
 ESTIMATES = ('z_p', 'a_p', 'n_p')
 '''Columns of a localizer's table that estimate a particle.'''
@@ -172,7 +179,9 @@ class Frame(Hologram):
         :meth:`analyze` call, with the ``confidence`` and ``quality`` of
         each detection if the localizer reports them.  A particle whose
         detection came without a complete estimate is not fitted: its row
-        has its position, empty values and ``success`` False.
+        has its position, empty values and ``success`` False.  So does that
+        of a particle whose estimate or fit failed, and a warning in the log
+        says why.
     '''
 
     def __init__(self,
@@ -201,6 +210,9 @@ class Frame(Hologram):
         self._bboxes: list = []
         self._results: pd.DataFrame = pd.DataFrame()
         self._reports: list[dict] = []
+        # the features (by id) whose estimate, or whose fit, failed
+        self._unestimated: set[int] = set()
+        self._failed: set[int] = set()
         self._data: Image | None = None
         # A Frame has no image until data is set; its data property says so.
         super().__init__(cast(Image, data), corner, saturated)
@@ -216,11 +228,17 @@ class Frame(Hologram):
     @data.setter
     def data(self, data: Image | None) -> None:
         self._features = []
-        self._reports = []
+        self._forget()
         self._results = pd.DataFrame()
         self._data = data
         self._coordinates = None
         self.saturated = None       # it belonged to the previous image
+
+    def _forget(self) -> None:
+        '''Drop what is known about the features that are replaced.'''
+        self._reports = []
+        self._unestimated = set()
+        self._failed = set()
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -251,6 +269,7 @@ class Frame(Hologram):
             bboxes = [bboxes]
         self._bboxes = list(bboxes)
         self._features = [self[self._slices(bbox)] for bbox in self._bboxes]
+        self._forget()
         self._reports = [{} for _ in self._bboxes]
 
     @staticmethod
@@ -325,7 +344,7 @@ class Frame(Hologram):
         '''
         self._features = []
         self._bboxes = []
-        self._reports = []
+        self._forget()
         if self._data is None:
             return 0
         if self.robust and self.split_redchi is not None:
@@ -373,9 +392,25 @@ class Frame(Hologram):
         return not isinstance(estimator, _Detected) or estimator.complete
 
     def estimate(self) -> None:
-        '''Estimate parameters for all current features.'''
-        for feature in self.features:
-            feature.estimate()
+        '''Estimate parameters for all current features.
+
+        An estimate that fails is reported in the log, and
+        :meth:`optimize` does not fit that particle.
+        '''
+        self._unestimated = set()
+        for index, feature in enumerate(self.features):
+            try:
+                feature.estimate()
+            except FAILURES as error:
+                self._unestimated.add(id(feature))
+                logger.warning('Particle %d could not be estimated: %s',
+                               index,
+                               error)
+
+    def _fitted(self, feature: Feature) -> bool:
+        '''False for a feature that is not fitted, or whose fit failed.'''
+        return (self._fittable(feature)
+                and id(feature) not in self._unestimated | self._failed)
 
     @staticmethod
     def _unfitted(feature: Feature) -> pd.Series:
@@ -387,7 +422,7 @@ class Frame(Hologram):
         row.update(x_p=x_p, y_p=y_p, success=False, npix=0, redchi=np.nan)
         return pd.Series(row)
 
-    def _split(self, feature: Feature) -> Feature:
+    def _split(self, feature: Feature) -> Feature | None:
         '''Refit an optimized single-particle feature as a Pair.
 
         The single fit's center is taken as the midpoint of the pair.
@@ -418,8 +453,9 @@ class Frame(Hologram):
 
         Returns
         -------
-        pair : Feature
-            Optimized pair feature with the lowest redchi.
+        pair : Feature or None
+            Optimized pair feature with the lowest redchi; None if every
+            candidate failed.
         '''
         fit = _fit(feature)
         size = max(feature.shape)
@@ -437,16 +473,19 @@ class Frame(Hologram):
                 if (isinstance(feature.estimator, DEEstimator)
                         and isinstance(pair.estimator, DEEstimator)):
                     pair.estimator.seed = feature.estimator.seed
-                pair.estimate()
                 settings = pair.optimizer.settings
                 limit = settings['max_nfev']
-                settings['max_nfev'] = TRIAL_NFEV
-                pair.optimize()
-                settings['max_nfev'] = limit     # for later fits
+                try:
+                    pair.estimate()
+                    settings['max_nfev'] = TRIAL_NFEV
+                    pair.optimize()
+                except FAILURES as error:
+                    logger.debug('A trial fit of a pair failed: %s', error)
+                    continue
+                finally:
+                    settings['max_nfev'] = limit     # for later fits
                 if best is None or _fit(pair).redchi < _fit(best).redchi:
                     best = pair
-        if best is None:
-            raise RuntimeError('no pair was tried')
         return best
 
     def split_suspects(self) -> int:
@@ -467,13 +506,14 @@ class Frame(Hologram):
             return 0
         nsplit = 0
         for i, feature in enumerate(self.features):
-            if not self._fittable(feature):
+            if not self._fitted(feature):
                 continue
             result = _fit(feature)
             single = not isinstance(feature.particle, Pair)
             if single and result.redchi > self.split_redchi:
                 pair = self._split(feature)
-                if _fit(pair).redchi < result.redchi:
+                if (pair is not None
+                        and _fit(pair).redchi < result.redchi):
                     self._features[i] = pair
                     nsplit += 1
         return nsplit
@@ -482,7 +522,9 @@ class Frame(Hologram):
         '''Optimize parameters for all current features.
 
         If ``split_redchi`` is set, suspect single-particle fits are
-        then refit as pairs, as in :meth:`split_suspects`.
+        then refit as pairs, as in :meth:`split_suspects`.  A fit that
+        fails is reported in the log and does not stop the others: its row
+        of the results has empty values and ``success`` False.
 
         Returns
         -------
@@ -490,11 +532,19 @@ class Frame(Hologram):
             Fitted values, uncertainties, and goodness-of-fit for each
             feature.
         '''
-        for feature in self.features:
-            if self._fittable(feature):
+        self._failed = set()
+        for index, feature in enumerate(self.features):
+            if not self._fitted(feature):
+                continue
+            try:
                 feature.optimize()
+            except FAILURES as error:
+                self._failed.add(id(feature))
+                logger.warning('Particle %d could not be fitted: %s',
+                               index,
+                               error)
         self.split_suspects()
-        rows = [feature.optimizer.result if self._fittable(feature)
+        rows = [feature.optimizer.result if self._fitted(feature)
                 else self._unfitted(feature) for feature in self.features]
         results = pd.DataFrame(rows)
         for name in REPORTED:

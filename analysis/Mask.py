@@ -48,7 +48,8 @@ class Mask(LMObject):
     fraction : float, optional
         Fraction of pixels to include.  Default: 0.1.
     exclude : numpy.ndarray of bool, optional
-        Boolean array of pixels to force-exclude.  Default: ``None``.
+        Boolean array of pixels to force-exclude, with the shape of the
+        image.  Default: ``None``.
     seed : int, optional
         If given, every draw is reproducible: the mask is a function of
         ``seed``, ``shape``, ``fraction`` and ``exclude`` alone, so the
@@ -152,6 +153,11 @@ class Mask(LMObject):
         coordinates : numpy.ndarray
             Selected pixel coordinates, shape ``(2, nselected)``.
 
+        Raises
+        ------
+        ValueError
+            If :attr:`exclude` does not have the shape of the hologram.
+
         Notes
         -----
         Each call draws a new subsample from ``hologram.shape``, unless
@@ -162,6 +168,11 @@ class Mask(LMObject):
         NumPy backend tolerates but the CuPy backend reads incorrectly,
         so the coordinates are copied to a contiguous layout here.
         '''
+        if (self.exclude is not None
+                and self.exclude.shape != hologram.shape):
+            raise ValueError(f'the excluded pixels have the shape '
+                             f'{self.exclude.shape} and the hologram '
+                             f'{hologram.shape}')
         self.shape = hologram.shape
         m = self._mask
         data = hologram.data[m]

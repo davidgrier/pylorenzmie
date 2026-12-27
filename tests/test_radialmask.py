@@ -67,6 +67,31 @@ class TestRadialMask(unittest.TestCase):
         mask = RadialMask(shape=self.shape, fraction=0.3)
         self.assertTrue(mask().any())
 
+    def rate(self, fraction, shape=(41, 61), draws=200):
+        mask = RadialMask(shape=shape, fraction=fraction, seed=None)
+        total = np.zeros(shape)
+        for _ in range(draws):
+            mask.update()
+            total += mask()
+        return total / draws
+
+    def test_the_fraction_is_the_mean_of_the_selection(self):
+        for fraction in (0., 0.1, 0.3, 0.5, 0.75, 0.9, 1.):
+            with self.subTest(fraction=fraction):
+                self.assertAlmostEqual(self.rate(fraction).mean(),
+                                       fraction,
+                                       delta=0.01)
+
+    def test_the_selection_is_symmetric_about_the_center(self):
+        for fraction in (0.3, 0.75):
+            with self.subTest(fraction=fraction):
+                rate = self.rate(fraction)
+                corners = [rate[y, x].mean()
+                           for y in (slice(8), slice(-8, None))
+                           for x in (slice(8), slice(-8, None))]
+                self.assertLess(np.ptp(corners), 0.05)
+                self.assertGreater(min(corners), rate[18:23, 28:33].mean())
+
 
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

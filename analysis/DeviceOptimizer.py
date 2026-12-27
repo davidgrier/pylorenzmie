@@ -21,7 +21,8 @@ from pylorenzmie.analysis.devicelm import (ArrayOps, device_least_squares,
                                            matched_scale)
 from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.analysis.Optimizer import (MATCHED_SCALE, MINIMUM_SPREAD,
-                                            PENALTY, Optimizer)
+                                            PENALTY, Optimizer,
+                                            covariance_of)
 from pylorenzmie.lib.lmtypes import Image, Settings
 from pylorenzmie.theory.Sphere import ModelDomainError
 
@@ -210,7 +211,10 @@ class DeviceOptimizer(Optimizer):
     def _covariance(self, res: OptimizeResult) -> NDArray[np.floating]:
         if res.get('normal') is None:
             return super()._covariance(res)
-        values, vectors = np.linalg.eigh(res.normal)
-        threshold = (np.finfo(float).eps * self._pixels.size)**2 * values[-1]
-        keep = values > threshold
-        return (vectors[:, keep] / values[keep]) @ vectors[:, keep].T
+        diagonal = np.diag(res.normal)
+        weight = np.sqrt(np.where(diagonal > 0., diagonal, 1.))
+        values, vectors = np.linalg.eigh(res.normal
+                                         / np.outer(weight, weight))
+        # the eigenvalues are good to a few times the machine precision
+        threshold = 10. * np.finfo(float).eps * values.size * values[-1]
+        return covariance_of(values, vectors, weight, values > threshold)

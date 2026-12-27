@@ -5,15 +5,8 @@ from .Estimator import Estimator
 from .DEEstimator import DEEstimator
 from .PairEstimator import PairEstimator
 from .RadialEstimator import RadialEstimator
-with suppress(ImportError):
-    from .MLPEstimator import MLPEstimator
-with suppress(ImportError):      # they need Numba
-    from .CapsuleEstimator import CapsuleEstimator
-    from .CapsuleTracker import CapsuleTracker
 from .CATCHAnalyzer import CATCHAnalyzer, catch_available
 from .Optimizer import Optimizer
-with suppress(ImportError):
-    from .cupyOptimizer import cupyOptimizer
 from .Mask import Mask
 from .RadialMask import RadialMask
 from .Feature import Feature
@@ -23,8 +16,21 @@ from .Hologram import Hologram
 from .pair_grouping import group_overlapping
 
 __all__ = ['Hologram', 'Localizer', 'BaseEstimator', 'Estimator',
-           'DEEstimator', 'PairEstimator', 'RadialEstimator', 'MLPEstimator',
-           'CapsuleEstimator', 'CapsuleTracker',
+           'DEEstimator', 'PairEstimator', 'RadialEstimator',
            'CATCHAnalyzer', 'catch_available',
-           'Optimizer', 'cupyOptimizer', 'Mask', 'RadialMask', 'Feature',
+           'Optimizer', 'Mask', 'RadialMask', 'Feature',
            'Frame', 'Trajectory', 'group_overlapping']
+
+# What needs an optional library is a name of the package only if the library
+# is installed: ``from pylorenzmie.analysis import *`` fails for a name in
+# __all__ that the package does not have.
+with suppress(ImportError):
+    from .MLPEstimator import MLPEstimator
+    __all__ += ['MLPEstimator']
+with suppress(ImportError):      # they need Numba
+    from .CapsuleEstimator import CapsuleEstimator
+    from .CapsuleTracker import CapsuleTracker
+    __all__ += ['CapsuleEstimator', 'CapsuleTracker']
+with suppress(ImportError):
+    from .cupyOptimizer import cupyOptimizer
+    __all__ += ['cupyOptimizer']

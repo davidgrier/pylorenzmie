@@ -32,7 +32,7 @@ from pylorenzmie.lmtool.ParticleTable import ParticleTable
 from pylorenzmie.lmtool.Preview import Preview
 from pylorenzmie.lmtool.ProfileWidget import ProfileWidget
 from pylorenzmie.lmtool.required import required
-from pylorenzmie.lmtool.results import save_results
+from pylorenzmie.lmtool.results import merge_metadata, save_results
 from pylorenzmie.lmtool.tasks import (FitResult, LocalizeRequest, Snapshot,
                                        Task, TaskRunner, run_estimate,
                                        run_fit, run_localize)
@@ -176,7 +176,6 @@ class LMTool(QMainWindow):
         self._image: LoadedImage | None = None
         self._datafile: str | None = None
         self._pre_estimate: dict[str, float] | None = None   # for undo
-        self._metadata: pd.Series | None = None    # of the last fit
         self._row = -1            # particle that a task works on
         self._nfound = 0          # candidates that the last search found
         self._search_again = False    # what a task works on was replaced
@@ -512,7 +511,6 @@ class LMTool(QMainWindow):
         self._edited.clear()
         self.particles.clear()
         self._row = -1
-        self._metadata = None
         self._pre_estimate = None
         self.actionUndoEstimate.setEnabled(False)
         if self.tasks.busy:
@@ -950,11 +948,11 @@ class LMTool(QMainWindow):
 
     def _onOptimized(self, fit: FitResult) -> None:
         self.session.update(fit.properties)
-        self._metadata = fit.metadata
         if 0 <= self._row < self.particles.count:
             self.particles.setResult(self._row,
                                      self.session.properties,
-                                     fit.result)
+                                     fit.result,
+                                     fit.metadata)
             self.particles.setCurrent(self._row)
         logger.info(f'Optimization complete\n{fit.result}')
         message = 'Optimization complete'
@@ -1033,8 +1031,7 @@ class LMTool(QMainWindow):
             self._say(
                 'There is nothing to save: optimize a particle first', 8000)
             return
-        metadata = (self._metadata if self._metadata is not None
-                    else pd.Series(dtype=object)).copy()
+        results, metadata = merge_metadata(results, self.particles.metadata())
         metadata['datafile'] = self._datafile
         try:
             saved = save_results(results,

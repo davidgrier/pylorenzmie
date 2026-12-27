@@ -22,7 +22,7 @@ def argument_parser() -> argparse.ArgumentParser:
         ``--dark``, ``--saturation``, ``--distorted``, ``--backend`` and
         ``--solver``.
     '''
-    default_file = str(_ROOT / 'docs' / 'tutorials' / 'crop.png')
+    default_file = str(_ROOT / 'utilities' / 'data' / 'crop.png')
 
     parser = argparse.ArgumentParser()
     parser.add_argument('filename',

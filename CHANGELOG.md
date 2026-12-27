@@ -8,6 +8,22 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* A misspelled name is an error.  Setting the `properties` of any object
+  with a name that it does not have raises a `ValueError` and sets nothing
+  (it was ignored, except by a calculator), and so does a name in `fixed` or
+  `variables` of an `Optimizer` that the model does not have: `fixed=['np']`
+  left `n_p` free.  To update, remove names that do not belong to the object.
+* `Mask.apply` raises a `ValueError` if `exclude` does not have the shape of
+  the hologram, in place of fitting the pixels that were to be left out.
+* `Frame.estimate` and `Frame.optimize` go on when a particle fails.  Its row
+  has empty values and `success` False, and a warning in the log says why;
+  the exception used to end the frame and lose the other fits.
+* `RadialMask` selects the `fraction` that it is given (0.3 selected 47% of
+  the pixels, and 0.5 selected 75%), so a fit with it uses fewer pixels than
+  before.
+* `cupyOptimizer(double_precision=None)`, the default, leaves the precision
+  of the model as it is.  It used to set single precision.
+
 * `lmtool.launch.show_message` is public (it was `_show`); `ecolitool`
   uses it.
 
@@ -26,6 +42,24 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* The uncertainty of a parameter that the data do not determine is infinite.
+  It was reported as zero, or too small.
+* `RadialMask` with a `fraction` above 0.5 is symmetric about the center of
+  the image.  It nearly left out the top left corner.
+* `Optimizer.result` and `report()` are those of the last fit even if
+  `variables` or `fixed` are changed after it, which used to exchange the
+  names of the values.  After a fit that failed, `result` is `None`.
+* `Estimator` does not return the radius of the previous hologram for one
+  without fringes: the height and the radius are NaN.
+* `lmtool` uses the value that is typed.  It used the nearest of the 10,000
+  steps of the slider (0.04848 for a magnification of 0.0485, and 100.19 for a
+  height of 100.1).
+* `lmtool` without a file name opens the example hologram when it is
+  installed from PyPI: it looked for a file that only the repository has.
+* Results that `lmtool` saves as CSV include the instrument, the fixed
+  parameters and the settings.  In every format, a particle has those of its
+  own fit, not of the last one.
+* `from pylorenzmie.analysis import *` works without CuPy or Numba.
 * `TMatrixLorenzMie` refuses a shape whose field does not converge in double
   precision (`ModelDomainError`; `max_error`, 0.01, limits `accuracy`).  Large
   cells, from `k r_max` of 22 to 35 depending on the shape and the index,

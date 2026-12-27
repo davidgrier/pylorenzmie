@@ -7,7 +7,7 @@ from pylorenzmie.utilities import imread
 
 from pylorenzmie.analysis import Estimator, Hologram, BaseEstimator
 from pylorenzmie.lib import LMObject
-from pylorenzmie.theory import Instrument, LorenzMie
+from pylorenzmie.theory import Instrument, LorenzMie, Sphere
 
 
 THIS_DIR = Path(__file__).parent
@@ -133,6 +133,18 @@ class TestEstimatorOnSyntheticHolograms(unittest.TestCase):
                 self.assertAlmostEqual(result['z_p'] / self.truth[2],
                                        1.,
                                        delta=0.03)
+
+    def test_nothing_is_kept_from_an_earlier_hologram(self):
+        estimator = Estimator(instrument=Instrument())
+        rings = LorenzMie(particle=Sphere(x_p=100., y_p=100., z_p=200.))
+        estimator.estimate(Hologram(rings.hologram().reshape(201, 201)))
+        self.assertIsNotNone(estimator.a_p)
+        with self.assertLogs(estimator.logger, 'WARNING'):
+            result = estimator.estimate(Hologram(np.ones((201, 201))))
+        self.assertIsNone(estimator.a_p)
+        self.assertIsNone(estimator.z_p)
+        self.assertTrue(np.isnan(result['a_p']))
+        self.assertTrue(np.isnan(result['z_p']))
 
 
 if __name__ == '__main__':  # pragma: no cover

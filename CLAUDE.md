@@ -202,6 +202,8 @@ It provides:
 - A `properties` dict interface (get/set) used for serialization and fitting.
   Subclasses override the `properties` getter using `@ParentClass.properties.getter`.
   Only properties returned by `properties` are treated as adjustable parameters.
+  Setting a name that the object does not have raises a `ValueError` and sets
+  nothing.
 - JSON serialization (`to_json` / `from_json`).
 - Pandas serialization (`to_pandas` / `from_pandas`).
 - `meshgrid(shape, corner, flatten)` — generates pixel coordinate arrays of
@@ -371,10 +373,11 @@ scale of a robust loss to the residuals of a least-squares fit made first
 holograms). The `method`
 attribute must be compatible with the model's `method`. Properties `fixed` and
 `variables` control which particle/instrument parameters are held constant vs.
-optimized. Returns a `pandas.Series` with fitted values, uncertainties, and
-reduced χ².  A subclass puts another solver in `Optimizer._solve` (which
-returns an `OptimizeResult`) and, if it does not keep the Jacobian, overrides
-`_covariance`.  `DeviceOptimizer` does so for `settings['method'] = 'device'`:
+optimized; a name that the model does not have raises a `ValueError`. Returns
+a `pandas.Series` with fitted values, uncertainties (infinite for a parameter
+that the data do not determine), and reduced χ².  A subclass puts another
+solver in `Optimizer._solve` (which returns an `OptimizeResult`) and, if it
+does not keep the Jacobian, overrides `_covariance`.  `DeviceOptimizer` does so for `settings['method'] = 'device'`:
 `analysis.devicelm.device_least_squares` runs the fit on the GPU (least
 squares or the Cauchy loss, no bounds; the same uncertainties), 2 to 6 times
 faster than scipy for 40,000 pixels or more and no faster for 10,000 or fewer.
@@ -403,7 +406,8 @@ frame started from the last, and fits the shape to several frames at once.
 
 **`Frame(LMObject)`** — full-image pipeline. Call `frame.analyze(image)` to
 run `detect() → estimate() → optimize()` on all features; returns a
-`pandas.DataFrame` of results.
+`pandas.DataFrame` of results.  A particle whose estimate or fit fails is
+logged and has a row with `success` False; the others are kept.
 
 **`Trajectory`** — aggregates `Frame` results over time for particle tracking.
 

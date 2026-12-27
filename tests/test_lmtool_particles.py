@@ -15,7 +15,7 @@ try:
     from pyqtgraph import mkQApp
     from qtpy.QtCore import Qt
     from pylorenzmie.lmtool.ParticleTable import ParticleTable, radius_of
-    from pylorenzmie.lmtool.results import save_results
+    from pylorenzmie.lmtool.results import merge_metadata, save_results
     from pylorenzmie.lmtool.tasks import (Cancelled, LocalizeRequest,
                                           run_localize)
     from pylorenzmie.theory import LorenzMie
@@ -228,6 +228,29 @@ class TestSaveResults(unittest.TestCase):
                                 self.path('r.csv'))
         frame = pd.read_csv(filename, index_col='particle')
         self.assertEqual(list(frame['z_p']), [300., 400.])
+
+    def test_csv_has_the_metadata(self):
+        filename = save_results(self.results,
+                                self.metadata,
+                                self.path('r.csv'))
+        frame = pd.read_csv(filename, index_col='particle')
+        self.assertEqual(list(frame['wavelength']), [0.447, 0.447])
+        self.assertEqual(list(frame['datafile']), ['x.png', 'x.png'])
+
+    def test_each_particle_has_the_metadata_of_its_own_fit(self):
+        table = ParticleTable()
+        table.setFound(found(2))
+        first = result().drop(['n_p', 'dn_p'])
+        table.setResult(0, {}, first, pd.Series(dict(wavelength=0.447,
+                                                     loss='linear',
+                                                     n_p=1.4)))
+        table.setResult(1, {}, result(), pd.Series(dict(wavelength=0.447,
+                                                        loss='cauchy')))
+        merged, common = merge_metadata(table.results(), table.metadata())
+        self.assertEqual(dict(common), {'wavelength': 0.447})
+        self.assertEqual(list(merged['loss']), ['linear', 'cauchy'])
+        self.assertEqual(list(merged['n_p']), [1.4, 1.45])  # fixed, fitted
+        self.assertTrue(np.isnan(merged['dn_p'][0]))
 
     def test_hdf5(self):
         try:

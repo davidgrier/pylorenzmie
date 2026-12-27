@@ -10,6 +10,7 @@ from pylorenzmie.analysis import (BaseEstimator, DEEstimator, Frame,
                                   Optimizer)
 from pylorenzmie.analysis.Frame import TRIAL_NFEV
 from pylorenzmie.analysis.Hologram import Hologram
+from pylorenzmie.theory import LorenzMie, Sphere
 
 
 THIS_DIR = Path(__file__).parent
@@ -301,6 +302,66 @@ class TestFrameOnAnImage(unittest.TestCase):
         self.assertEqual(len(self.frame.results), 0)
         self.frame.analyze(self.data)
         self.assertGreater(len(self.frame.results), 0)
+
+
+class TestOneFailure(unittest.TestCase):
+    '''A particle that fails does not lose the others.'''
+
+    def setUp(self):
+        model = LorenzMie(coordinates=LorenzMie.meshgrid((120, 240)),
+                          particle=[Sphere(x_p=60., y_p=60., z_p=150.),
+                                    Sphere(x_p=180., y_p=60., z_p=150.)])
+        noise = np.random.default_rng(0).normal(0., 0.02, 120 * 240)
+        self.frame = Frame((model.hologram() + noise).reshape(120, 240))
+        self.frame.bboxes = [((0, 0), 120, 120), ((120, 0), 120, 120)]
+        for feature in self.frame.features:
+            feature.estimator.seed = 0
+
+    def check(self, results):
+        self.assertEqual(list(results.success), [True, False])
+        self.assertAlmostEqual(results.x_p[0], 60., delta=1.)
+        self.assertTrue(np.isnan(results.z_p[1]))
+        self.assertEqual(len(self.frame.results), 2)
+
+    def test_a_fit_that_fails(self):
+        self.frame.estimate()
+        particle = self.frame.features[1].particle
+        height, particle.z_p = particle.z_p, np.nan
+        with self.assertLogs('pylorenzmie.analysis.Frame', 'WARNING') as log:
+            self.check(self.frame.optimize())
+        self.assertIn('Particle 1', log.output[0])
+        # a fit with better starting values is made
+        particle.z_p = height
+        self.assertTrue(self.frame.optimize().success.all())
+
+    def test_an_estimate_that_fails(self):
+        def fail(hologram):
+            raise ValueError('no fringes')
+
+        self.frame.features[1].estimator.estimate = fail
+        with self.assertLogs('pylorenzmie.analysis.Frame', 'WARNING'):
+            self.frame.estimate()
+        self.check(self.frame.optimize())
+
+    def test_a_failed_fit_is_not_split(self):
+        self.frame.split_redchi = 1e6
+        self.frame.estimate()
+        self.frame.features[1].particle.z_p = np.nan
+        with self.assertLogs('pylorenzmie.analysis.Frame', 'WARNING'):
+            self.check(self.frame.optimize())
+
+    def test_a_mistake_in_the_program_is_raised(self):
+        def fail(hologram):
+            raise TypeError('a bug')
+
+        self.frame.features[1].estimator.estimate = fail
+        with self.assertRaises(TypeError):
+            self.frame.estimate()
+
+    def test_new_boxes_have_not_failed(self):
+        self.frame._unestimated = {1, 2}
+        self.frame.bboxes = [((0, 0), 120, 120)]
+        self.assertEqual(self.frame._unestimated, set())
 
 
 if __name__ == '__main__':  # pragma: no cover

@@ -4,6 +4,7 @@ setuptools puts into the wheel only the packages that are listed, so a
 package that is missing from the list works in a checkout and is absent
 from what ``pip install`` installs.
 '''
+import importlib
 import tomllib
 import unittest
 from pathlib import Path
@@ -69,6 +70,23 @@ class TestPackaging(unittest.TestCase):
         self.assertIn('*.npz', data['pylorenzmie.analysis'])
         self.assertTrue((ROOT / 'lmtool' / 'LMTool.ui').is_file())
         self.assertTrue((ROOT / 'analysis' / 'mlp_estimator.npz').is_file())
+
+
+class TestStarImport(unittest.TestCase):
+
+    def test_every_name_of_all_exists(self):
+        for name in ('lib', 'theory', 'analysis', 'utilities'):
+            package = importlib.import_module(f'pylorenzmie.{name}')
+            missing = [n for n in getattr(package, '__all__', ())
+                       if not hasattr(package, n)]
+            with self.subTest(name):
+                self.assertEqual(missing, [])
+
+    def test_the_default_image_of_lmtool_is_in_the_wheel(self):
+        from pylorenzmie.lmtool.arguments import argument_parser
+        image = Path(argument_parser().parse_args([]).filename)
+        self.assertTrue(image.is_file())
+        self.assertEqual(image.parts[-3:], ('utilities', 'data', 'crop.png'))
 
 
 if __name__ == '__main__':  # pragma: no cover

@@ -301,4 +301,6 @@ Workflow
    particles that are checked, one row each, to ``~/data/lmtool/``; **Save
    Result As...** lets you choose the path and the format: HDF5 (or JSON if
    PyTables is not installed), JSON or CSV.  The instrument, the fixed
-   parameters, the optimizer settings and the name of the image go with them.
+   parameters, the optimizer settings and the name of the image go with them:
+   in a CSV file as columns, and in the others as a table of their own, apart
+   from what differs between the particles, which is in their rows.

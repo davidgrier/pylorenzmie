@@ -24,9 +24,9 @@ class LMObject(ABC):
     ----------
     properties : dict
         Dictionary of adjustable object properties.  Concrete subclasses
-        must override the getter; the base-class setter applies any key
-        that matches an existing attribute and logs a debug message for
-        unknown keys.
+        must override the getter; the base-class setter applies the
+        keys that match existing attributes and raises a ``ValueError``,
+        without setting anything, if one does not.
 
     Notes
     -----
@@ -93,18 +93,24 @@ class LMObject(ABC):
 
         The base-class getter returns an empty dict; the base-class
         setter iterates over the supplied dict and calls ``setattr`` for
-        every key that already exists as an attribute.  Unknown keys are
-        silently ignored and logged at DEBUG level.
+        every key.
+
+        Raises
+        ------
+        ValueError
+            On assignment, if a key is not an attribute of the object, such
+            as a misspelled name.  Nothing is set then.
         '''
         return dict()
 
     @properties.setter
     def properties(self, properties: Properties) -> None:
+        unknown = [name for name in properties if not hasattr(self, name)]
+        if unknown:
+            raise ValueError(f'not properties of {type(self).__name__}: '
+                             + ', '.join(map(repr, unknown)))
         for name, value in properties.items():
-            if hasattr(self, name):
-                setattr(self, name, value)
-            else:
-                self.logger.debug('Ignoring unknown property: %s', name)
+            setattr(self, name, value)
 
     def to_json(self, **kwargs: Any) -> str:
         '''Serialize properties to a JSON string.

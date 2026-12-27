@@ -74,7 +74,8 @@ Holograms and fits
   :attr:`~pylorenzmie.analysis.Optimizer.Optimizer.settings`.
 * The table that an optimizer returns holds each fitted parameter ``p``
   followed by its uncertainty ``dp``, then ``success``, ``npix`` (the number
-  of pixels used) and ``redchi``.
+  of pixels used) and ``redchi``.  The uncertainty of a parameter that the
+  data do not determine is infinite.
 * Mie coefficients ``ab`` have the shape ``(n_orders, 2)`` and are complex;
   row 0 is not used.
 * The wavelength of an instrument is the wavelength **in vacuum**, and

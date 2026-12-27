@@ -171,6 +171,13 @@ class TestMask(unittest.TestCase):
         data, coords = self.mask.apply(hologram)
         self.assertFalse(np.any(coords[1] == 0.))
 
+    def test_an_exclude_of_another_shape_is_refused(self):
+        hologram = Hologram(np.ones(self.shape))
+        self.mask.exclude = np.ones((self.shape[0], self.shape[1] + 1),
+                                    dtype=bool)
+        with self.assertRaisesRegex(ValueError, 'shape'):
+            self.mask.apply(hologram)
+
 
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

@@ -87,6 +87,43 @@ can take it.
 '''
 
 
+DETERMINED = 1e-6
+'''Share of a combination of parameters that the data do not determine above
+which a parameter is not determined either; far above rounding errors.'''
+
+
+def covariance_of(values: NDArray[np.floating],
+                  vectors: NDArray[np.floating],
+                  weight: NDArray[np.floating],
+                  keep: NDArray[np.bool_]) -> NDArray[np.floating]:
+    '''The covariance from the eigenvectors of a scaled normal matrix.
+
+    Parameters
+    ----------
+    values : numpy.ndarray, shape (n,)
+        Eigenvalues.
+    vectors : numpy.ndarray, shape (n, n)
+        Eigenvectors, one to a column.
+    weight : numpy.ndarray, shape (n,)
+        What each parameter was multiplied by: the norm of its column of
+        the Jacobian.
+    keep : numpy.ndarray of bool, shape (n,)
+        The eigenvalues that are above rounding errors.  The others belong
+        to combinations of parameters that the data do not determine.
+
+    Returns
+    -------
+    covariance : numpy.ndarray, shape (n, n)
+        The variance of a parameter that the data do not determine is
+        infinite.
+    '''
+    kept = vectors[:, keep]
+    covariance = (kept / values[keep]) @ kept.T / np.outer(weight, weight)
+    lost = np.any(np.abs(vectors[:, ~keep]) > DETERMINED, axis=1)
+    covariance[lost, lost] = np.inf
+    return covariance
+
+
 def gpu_library(method: str) -> str | None:
     '''The GPU library that a calculator names in its ``method``.
 
@@ -158,7 +195,10 @@ class Optimizer(LMObject):
     ----------
     result : pandas.Series or None
         Fitted values and uncertainties after :meth:`optimize` has run;
-        ``None`` before the first call.
+        ``None`` before the first call and after a fit that failed.  It
+        is that of the last fit, whatever is changed afterwards.  The
+        uncertainty of a parameter that the data do not determine is
+        infinite.
     metadata : pandas.Series
         Fixed model properties and optimizer settings.
     '''
@@ -194,20 +234,15 @@ class Optimizer(LMObject):
             self.robust = robust
         self._data: Image | None = None
         self._result: OptimizeResult | None = None
+        self._table: pd.Series | None = None      # the summary of _result
         self._started = False
         # the point of the last evaluation, and the residuals there
         self._last: tuple[NDArray[np.floating], Image] | None = None
 
-    @property
+    @LMObject.properties.getter
     def properties(self) -> Properties:
         '''Configuration of the optimizer (settings and fixed parameters).'''
         return dict(settings=self.settings, fixed=self.fixed)
-
-    @properties.setter
-    def properties(self, properties: Properties) -> None:
-        for name, value in properties.items():
-            if hasattr(self, name):
-                setattr(self, name, value)
 
     @property
     def settings(self) -> Settings:
@@ -380,38 +415,59 @@ class Optimizer(LMObject):
 
     @property
     def fixed(self) -> list[str]:
-        '''Model properties held constant during fitting.'''
+        '''Model properties held constant during fitting.
+
+        Raises
+        ------
+        ValueError
+            On assignment, if a name is not a property of the model.
+        '''
         return self._fixed
 
     @fixed.setter
     def fixed(self, fixed: Sequence[str]) -> None:
+        self._check_names(fixed)
         self._fixed = list(fixed)
         self._variables = [p for p in self.model.properties
                            if p not in fixed]
 
     @property
     def variables(self) -> list[str]:
-        '''Model properties that will be optimized.'''
+        '''Model properties that will be optimized.
+
+        Raises
+        ------
+        ValueError
+            On assignment, if a name is not a property of the model.
+        '''
         return self._variables
 
     @variables.setter
     def variables(self, variables: Sequence[str]) -> None:
+        self._check_names(variables)
         self._variables = list(variables)
         self._fixed = [p for p in self.model.properties
                        if p not in variables]
+
+    def _check_names(self, names: Sequence[str]) -> None:
+        '''Raise a ValueError for a name that the model does not have.'''
+        known = self.model.properties
+        unknown = [name for name in names if name not in known]
+        if unknown:
+            raise ValueError('not properties of the model: '
+                             + ', '.join(map(repr, unknown)))
 
     @property
     def result(self) -> pd.Series | None:
         '''Fitted values, uncertainties, and statistics.
 
-        Returns ``None`` before :meth:`optimize` has been called.
+        Returns ``None`` before :meth:`optimize` has been called, and after
+        a fit that failed.
         Each fitted parameter ``p`` appears alongside ``d``+``p`` (its
         uncertainty).  Also includes ``success``, ``npix``, and
         ``redchi``.
         '''
-        if self._result is None:
-            return None
-        return self._summary(self._result)
+        return None if self._table is None else self._table.copy()
 
     def _summary(self, fit: OptimizeResult) -> pd.Series:
         '''The fitted values, their uncertainties and the statistics.'''
@@ -455,6 +511,7 @@ class Optimizer(LMObject):
             ``'broyden'`` for what it does not do, or ``'lm'`` for a robust
             loss with ``f_scale='auto'``.
         '''
+        self._result = self._table = None     # not those of an earlier fit
         settings = dict(self.settings)
         if settings.get('method') == 'broyden':
             self._check_broyden(settings)
@@ -492,7 +549,8 @@ class Optimizer(LMObject):
         # that was rejected: leave the model at the fit
         self.model.properties = dict(zip(self.variables, fit.x, strict=True))
         self._result = fit
-        return self._summary(fit)
+        self._table = self._summary(fit)
+        return self._table.copy()
 
     def _solve(self,
                p0: NDArray[np.floating],
@@ -590,7 +648,8 @@ class Optimizer(LMObject):
         fmt = {'x_p': '.2f', 'y_p': '.2f', 'z_p': '.2f',
                'a_p': '.3f'}
         lines = []
-        for p in self.variables:
+        # each parameter is followed by its uncertainty
+        for p in map(str, result.index[:-3:2]):
             val = result[p]
             err = result['d' + p]
             f = fmt.get(p, '.4f')
@@ -711,24 +770,28 @@ class Optimizer(LMObject):
         '''Covariance of the parameters, before the scaling by the
         reduced chi-squared.
 
-        The inverse of the Gauss-Newton matrix of the Jacobian, by the
-        Moore-Penrose pseudoinverse with small singular values discarded.
+        The inverse of the Gauss-Newton matrix of the Jacobian, whose
+        columns are scaled to the same norm, so that the units of the
+        parameters do not matter.  Combinations of parameters with a
+        singular value of zero, to rounding, are left out, and a parameter
+        that takes part in one has an infinite variance: the data do not
+        determine it.
         '''
-        _, s, VT = svd(res.jac, full_matrices=False)
+        norm = np.linalg.norm(res.jac, axis=0)
+        weight = np.where(norm > 0., norm, 1.)
+        _, s, VT = svd(res.jac / weight, full_matrices=False)
         threshold = np.finfo(float).eps * max(res.jac.shape) * s[0]
-        s = s[s > threshold]
-        VT = VT[:s.size]
-        return np.dot(VT.T / s**2, VT)
+        return covariance_of(s**2, VT.T, weight, s > threshold)
 
     def _statistics(self, res: OptimizeResult
                     ) -> tuple[float, NDArray[np.floating]]:
         '''Reduced chi-squared and parameter uncertainties.
 
         Uncertainties are square roots of the diagonal of the covariance
-        matrix, estimated from the Jacobian via Moore-Penrose SVD with
-        small singular values discarded.  For a fit with a matched scale
-        (``res.unit_loss``), the reduced chi-squared that is returned is
-        that of the loss with a scale of 1.
+        matrix, estimated from the Jacobian (:meth:`_covariance`), and
+        infinite for a parameter that the data do not determine.  For a fit
+        with a matched scale (``res.unit_loss``), the reduced chi-squared
+        that is returned is that of the loss with a scale of 1.
         '''
         ndeg = self._pixels.size - res.x.size
         redchi = 2. * res.cost / ndeg

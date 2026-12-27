@@ -71,7 +71,9 @@ class Estimator(BaseEstimator):
     Notes
     -----
     Call :meth:`estimate` to populate all particle parameters.
-    Results are available via :attr:`properties` afterwards.
+    Results are available via :attr:`properties` afterwards.  A height or
+    a radius that could not be estimated, because the hologram has no
+    fringes, is ``None`` there and NaN in the table of :meth:`estimate`.
 
     The center is found by
     :meth:`~pylorenzmie.analysis.BaseEstimator.BaseEstimator.find_center`,
@@ -131,6 +133,7 @@ class Estimator(BaseEstimator):
                     k_p=self.k_p)
 
     def _initialize(self, hologram: Hologram) -> None:
+        self.z_p = self.a_p = None      # not those of an earlier hologram
         self._k = self.instrument.wavenumber()
         self._data = hologram.data
         self._corner = hologram.corner
@@ -142,12 +145,15 @@ class Estimator(BaseEstimator):
         '''Estimate axial position from fringe spacing.
 
         Uses the paraxial approximation: consecutive extrema at radii
-        r_n satisfy Δ(r²) = 2π z_p / k.
+        r_n satisfy Δ(r²) = 2π z_p / k.  A profile with fewer than two
+        extrema leaves the position as ``None``.
         '''
         b = self._profile
         nmax = argrelmax(b, order=5)
         nmin = argrelmin(b, order=5)
         rn = np.sort(np.concatenate(nmax + nmin))
+        if rn.size < 2:
+            return
         zn = self._k / (2. * np.pi) * (rn[1:]**2 - rn[:-1]**2)
         self.z_p = float(np.median(zn))
 
@@ -240,7 +246,7 @@ class Estimator(BaseEstimator):
         self._initialize(hologram)
         self._estimate_z()
         self._estimate_a()
-        return pd.Series(self.properties)
+        return pd.Series(self.properties, dtype=float)
 
     @classmethod
     def example(cls) -> None:  # pragma: no cover

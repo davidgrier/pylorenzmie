@@ -35,12 +35,12 @@ class TestLMObject(unittest.TestCase):
         with self.assertRaises(TypeError):
             hash(Instrument())
 
-    def test_unknown_properties_are_ignored_and_logged(self):
+    def test_unknown_properties_are_refused(self):
         instrument = Instrument()
-        with self.assertLogs(level='DEBUG') as logs:
-            instrument.properties = {'no_such_property': 1., 'n_m': 1.5}
-        self.assertEqual(instrument.n_m, 1.5)
-        self.assertTrue(any('no_such_property' in m for m in logs.output))
+        before = instrument.n_m
+        with self.assertRaisesRegex(ValueError, 'no_such_property'):
+            instrument.properties = {'n_m': 1.5, 'no_such_property': 1.}
+        self.assertEqual(instrument.n_m, before)      # nothing is set
 
     def test_json_round_trip(self):
         sphere = Sphere(a_p=0.8, n_p=1.4, x_p=3., y_p=4., z_p=150.)
