@@ -225,6 +225,15 @@ Open work only.  What has been decided, tried or measured is in
       pixels); add a mass/contrast threshold or a verification step (for
       example, require a minimum number of ring crossings in the radial profile)
 
+- [ ] **`CapsuleEstimator` on real cells.**  `tests/data/ecoli_640nm.png` is a
+      recorded frame (its README has the optics).  First trials (2026-12-27,
+      n_m = 1.3315 assumed, crops of 101 pixels): of four cells, three fits did
+      not finish in 100 s, run four at a time on two threads each, and one
+      raised `ModelDomainError`.  Spheres fitted to six features (crops of 71
+      pixels) have a reduced chi-squared of 4.6 to 14, some with an impossible
+      radius or index.  Look at the start from the effective sphere, and at the
+      background, whose standard deviation is twice the pixel noise.
+
 ## ml
 
 - [ ] CNN characterization (CATCH revival): re-implement the CATCH compact CNN

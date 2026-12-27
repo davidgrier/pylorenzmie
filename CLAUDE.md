@@ -457,7 +457,8 @@ water (`water.py`), and the example holograms that ship with the package
 ## Test conventions
 
 - Tests use `unittest`; the runner is `pytest`.
-- All test images live in `tests/data/`. Reference them via
+- All test images live in `tests/data/`, and its `README.md` says what they
+  are.  Reference them via
   `Path(__file__).parent / 'data' / 'filename.png'`.
 - `tests/conftest.py` delivers the queued Qt calls of each test when it ends.
 - `# pragma: no cover` on all `if __name__ == '__main__':` guards.
