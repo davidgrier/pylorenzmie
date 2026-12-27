@@ -313,8 +313,10 @@ and `lorenzmie()`:
   default (`parallel = True`; fall back with `parallel = False` when the
   calling code is already parallel, see its docstring).  `_point` has the
   physics; one kernel writes the field, and another the hologram of a single
-  particle, without an array of the field.  `hologram()` uses the second only
-  if the class overrides no step of the field (`_field_is_plain`)
+  particle, without an array of the field, with the phase of `Aberrated`
+  (`_aberration_phase`; the mask of `Aberrated` is the reference).
+  `hologram()` uses the second only if no class in between changes the field
+  in another way (`_kernel_has_the_field`)
 - `torchLorenzMie` — GPU via PyTorch, `method = 'torch numpy'`: a Triton
   kernel on CUDA, a Metal kernel on Apple GPUs (MPS); single precision
   (hologram error below 1e-6 for a 0.5 um sphere and about 1e-4 for radii

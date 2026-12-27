@@ -115,6 +115,15 @@ The times depend on the hardware and on the versions of the libraries.
   | 40,000 | 1.36 | 1.03 | 1.38 |
   | 262,144 | 1.21 | 1.03 | 1.33 |
 
+- **Numba, the phase of the aberrations in the kernel** (2026-12-27, the same
+  machine and sphere, against the mask of `Aberrated`, 40,000 pixels).
+
+  | aberrations | fit, 10 threads | fit, 1 thread | hologram, 10 threads |
+  | --- | --- | --- | --- |
+  | none | 1.39 times faster | 1.04 | 1.39 |
+  | spherical, fitted | 1.69 | 1.05 | 1.82 |
+  | all six | | | 2.31 |
+
 - **Fit of one sphere to a whole image**, TITAN RTX and Intel i7-6700K (torch
   2.15, Triton 3.9, CuPy 14.2, CUDA 13.2), with the solver of scipy:
 

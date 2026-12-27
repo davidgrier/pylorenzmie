@@ -47,8 +47,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
   PyQt5 are supported.
 * Fits with Numba on several threads are faster, 14% to 36% for a sphere of
   0.75 um on ten threads.  The hologram of a single particle is computed
-  without an array of the field.  Clusters and aberrated models are as fast
-  as before.
+  without an array of the field.  Clusters are as fast as before.
+* Fits of aberrated models with Numba are faster too, and so is `lmtool`,
+  which uses one: 16% to 39% on ten threads with no aberration, and 32% to
+  69% for a fit of the spherical aberration.  The kernel computes the phase.
 
 ### Fixed
 

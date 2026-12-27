@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -14,6 +15,13 @@ except ImportError:                                  # pragma: no cover
 
 # holograms are of order one: this is a few hundred ulp
 ATOL = 1e-13
+
+ABERRATIONS = (('defocus', 0.3),
+               ('spherical', 4.),
+               ('coma', 0.2),
+               ('astigmatism', 0.3),
+               ('distortion', 0.05),
+               ('piston', 0.8))
 
 
 @unittest.skipIf(numbaLorenzMie is None, 'numba is not available')
@@ -354,6 +362,72 @@ class TestNumbaLorenzMie(unittest.TestCase):
                                     numba.hologram(),
                                     rtol=0,
                                     atol=1e-10))
+
+    def aberrated(self, base, **aberrations):
+        model = Aberrated(base)(coordinates=self.coordinates, **aberrations)
+        model.particle = self.particle
+        return model
+
+    def test_each_aberration_matches_numpy(self):
+        center = dict(x_c=5., y_c=-12.)
+        cases = [{name: value, **center} for name, value in ABERRATIONS]
+        cases += [{}, dict(ABERRATIONS), {**dict(ABERRATIONS), **center}]
+        self.particle.r_0 = np.array([1., -2., 5.])
+        for aberrations in cases:
+            numpy = self.aberrated(LorenzMie, **aberrations)
+            numba = self.aberrated(numbaLorenzMie, **aberrations)
+            for bohren in (True, False):
+                for threshold in (1, 10**9):
+                    with self.subTest(**aberrations,
+                                      bohren=bohren,
+                                      threshold=threshold):
+                        numba.parallel_threshold = threshold
+                        self.assertTrue(np.allclose(
+                            numpy.hologram(bohren=bohren),
+                            numba.hologram(bohren=bohren),
+                            rtol=0,
+                            atol=1e-10))
+
+    def test_the_kernel_computes_an_aberrated_hologram(self):
+        # without the field, whose mask NumPy computes
+        model = self.aberrated(numbaLorenzMie, **dict(ABERRATIONS))
+        with mock.patch.object(numbaLorenzMie, 'field') as field:
+            model.hologram()
+            field.assert_not_called()
+
+    def test_aberrated_cluster_matches_numpy(self):
+        numpy = self.aberrated(LorenzMie, **dict(ABERRATIONS))
+        numba = self.aberrated(numbaLorenzMie, **dict(ABERRATIONS))
+        second = Sphere(a_p=0.5, n_p=1.58, x_p=10., y_p=12., z_p=210.)
+        numpy.particle = numba.particle = [self.particle, second]
+        self.assertTrue(np.allclose(numpy.hologram(),
+                                    numba.hologram(),
+                                    rtol=0,
+                                    atol=1e-10))
+
+    def test_aberrated_models_that_change_the_field_use_it(self):
+        class Halved(numbaLorenzMie):
+            def scattered_field(self, particle, **kwargs):
+                return 0.5 * super().scattered_field(particle, **kwargs)
+
+        class HalvedAfter(Aberrated(numbaLorenzMie)):
+            def scattered_field(self, particle, **kwargs):
+                return 0.5 * super().scattered_field(particle, **kwargs)
+
+        class OwnMask(Aberrated(numbaLorenzMie)):
+            def _aberration(self, r_p):
+                return 0.5
+
+        for cls in (Aberrated(Halved), HalvedAfter, OwnMask):
+            with self.subTest(cls.__qualname__):
+                model = cls(coordinates=self.coordinates, spherical=2.)
+                model.particle = self.particle
+                field = model.field()
+                field[0] += 1.
+                self.assertTrue(np.allclose(model.hologram(),
+                                            np.sum(np.abs(field)**2, axis=0),
+                                            rtol=0,
+                                            atol=ATOL))
 
     def test_piston_numba_matches_numpy(self):
         numpy = Aberrated(LorenzMie)(coordinates=self.coordinates,

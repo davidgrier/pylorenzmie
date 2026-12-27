@@ -15,7 +15,9 @@ prefactors of the partial-wave sum once per call, and obtains the direction
 cosines from ratios instead of trigonometric functions.  Nothing is allocated
 inside the loop over pixels, so the loop can run in parallel.  The hologram of
 a single particle comes from a second kernel, which goes from the coordinates
-to the intensity without an array of the field in between.
+to the intensity without an array of the field in between, and applies the
+phase of the aberrations of a model made by
+:func:`~pylorenzmie.theory.Aberrated.Aberrated`.
 
 Requires the ``numba`` package (``pip install pylorenzmie[numba]``) and raises
 :exc:`ImportError` if it is missing.  The first call in a new installation
@@ -44,8 +46,9 @@ Complexes = NDArray[np.complex128]
 #: ``kernel(kdr, an0, an, bn, c2, c3, out, cartesian, bohren)``
 Kernel = Callable[[Reals, Complexes, Complexes, Complexes, Reals, Reals,
                    Complexes, bool, bool], None]
-#: ``kernel(coordinates, r_p, k, phase, an0, an, bn, c2, c3, out, bohren)``
-IntensityKernel = Callable[[Reals, Reals, float, complex, Complexes,
+#: ``kernel(coordinates, r_p, k, phase, seidel, an0, an, bn, c2, c3, out,
+#: bohren)``
+IntensityKernel = Callable[[Reals, Reals, float, complex, Reals, Complexes,
                             Complexes, Complexes, Reals, Reals, Reals, bool],
                            None]
 
@@ -174,6 +177,68 @@ def _point(kx: float,
     return Er, Eθ, Eφ, cosθ, sinθ, cosφ, sinφ
 
 
+@njit(fastmath=True, cache=True, error_model='numpy')
+def _aberration_phase(dx: float, dy: float, zsq: float, c: Reals) -> float:
+    '''Phase of the Seidel aberrations at one point [radians].
+
+    This is the phase of ``Aberrated._aberration``, which is the reference,
+    without the piston.
+
+    Parameters
+    ----------
+    dx, dy : float
+        Displacement of the point from the particle [pixels].
+    zsq : float
+        Square of the height of the particle [pixels^2].
+    c : numpy.ndarray, shape (8,)
+        What :func:`_seidel_constants` returns.
+    '''
+    rsq = dx * dx + dy * dy
+    Rsq = rsq + zsq
+    u = rsq / Rsq
+    # position relative to the aberration center
+    ex = c[5] + dx
+    ey = c[6] + dy
+    w = (dx * ex + dy * ey) / (np.sqrt(Rsq) * c[7])
+    esq = (ex * ex + ey * ey) / (c[7] * c[7])
+    return (c[0] * u + c[1] * u * u + c[2] * u * w + c[3] * w * w
+            + c[4] * esq * w)
+
+
+def _seidel_constants(coefficients: Reals, r_p: Reals, n_m: float) -> Reals:
+    '''Constants of :func:`_aberration_phase` for one particle.
+
+    Parameters
+    ----------
+    coefficients : numpy.ndarray, shape (8,)
+        Defocus, spherical aberration, coma, astigmatism and distortion
+        [wavelengths], the aberration center ``x_c`` and ``y_c`` [pixels],
+        and the wavelength in vacuum [pixels].
+    r_p : numpy.ndarray, shape (3,)
+        Position of the particle [pixels].
+    n_m : float
+        Refractive index of the medium.
+
+    Returns
+    -------
+    constants : numpy.ndarray, shape (8,)
+        The five prefactors [radians], the displacement of the particle from
+        the aberration center [pixels], and the wavelength [pixels].
+    '''
+    constants = np.array(coefficients, dtype=np.float64)
+    constants[:5] *= np.pi * np.array([4. * n_m**2,
+                                       8. * n_m**4,
+                                       6. * n_m**3,
+                                       4. * n_m**2,
+                                       2. * n_m])
+    constants[5:7] = r_p[:2] - constants[5:7]
+    return constants
+
+
+#: The constants of a model without aberrations.
+_NO_ABERRATIONS = np.empty(0)
+
+
 def _make_kernel(parallel: bool) -> Kernel:
     '''Compile the scattered-field kernel.
 
@@ -245,9 +310,10 @@ def _make_intensity_kernel(parallel: bool) -> IntensityKernel:
     Returns
     -------
     kernel : numba.core.registry.CPUDispatcher
-        ``kernel(coordinates, r_p, k, phase, an0, an, bn, c2, c3, out,
-        bohren)``, which writes the intensity at every point of
-        ``coordinates`` into ``out``.
+        ``kernel(coordinates, r_p, k, phase, seidel, an0, an, bn, c2, c3,
+        out, bohren)``, which writes the intensity at every point of
+        ``coordinates`` into ``out``.  ``seidel`` has the constants of
+        :func:`_aberration_phase`, or is empty without aberrations.
     '''
     loop = prange if parallel else range
 
@@ -256,6 +322,7 @@ def _make_intensity_kernel(parallel: bool) -> IntensityKernel:
                r_p: Reals,
                k: float,
                phase: complex,
+               seidel: Reals,
                an0: Complexes,
                an: Complexes,
                bn: Complexes,
@@ -269,10 +336,14 @@ def _make_intensity_kernel(parallel: bool) -> IntensityKernel:
         to form the intensity, takes a good part of the time of a
         hologram when the loop runs on many threads.
         '''
+        aberrated = seidel.shape[0] > 0
+        zsq = r_p[2] * r_p[2]
         for i in loop(coordinates.shape[1]):
+            dx = coordinates[0, i] - r_p[0]
+            dy = coordinates[1, i] - r_p[1]
             Er, Eθ, Eφ, cosθ, sinθ, cosφ, sinφ = _point(
-                k * (coordinates[0, i] - r_p[0]),
-                k * (coordinates[1, i] - r_p[1]),
+                k * dx,
+                k * dy,
                 k * (coordinates[2, i] - r_p[2]),
                 an0,
                 an,
@@ -284,6 +355,9 @@ def _make_intensity_kernel(parallel: bool) -> IntensityKernel:
             # |x + E|^2 = 1 + 2 Re(Ex) + |E|^2, where |E|^2 is the same in
             # spherical coordinates and does not depend on the phase
             Ex = phase * (Er * sinθ * cosφ + Eθ * cosθ * cosφ - Eφ * sinφ)
+            if aberrated:
+                angle = _aberration_phase(dx, dy, zsq, seidel)
+                Ex *= np.cos(angle) + 1.j * np.sin(angle)
             out[i] = (1. + 2. * Ex.real
                       + Er.real * Er.real + Er.imag * Er.imag
                       + Eθ.real * Eθ.real + Eθ.imag * Eθ.imag
@@ -334,9 +408,9 @@ class numbaLorenzMie(LorenzMie):
     (warm-up); subsequent calls use the cached compiled function.
 
     :meth:`hologram` has a kernel of its own for a single particle, which
-    computes the intensity directly.  Several particles, and a subclass that
-    changes the field (such as an aberrated model), take the intensity of
-    ``field()``.
+    computes the intensity directly, aberrations included.  Several
+    particles, and a subclass that changes the field in another way, take the
+    intensity of ``field()``.
 
     The class attribute ``method = 'numba numpy'`` allows
     :class:`~pylorenzmie.analysis.Optimizer` to select a compatible model.
@@ -489,19 +563,37 @@ class numbaLorenzMie(LorenzMie):
         return (self.parallel and not _FORKED
                 and npts >= self.parallel_threshold)
 
-    def _field_is_plain(self) -> bool:
-        '''Whether the field is the one that the kernels compute.
+    def _aberration_coefficients(self) -> Reals | None:
+        '''Aberration coefficients for the kernel; None for no aberration.
 
-        A subclass that overrides a step of the field, as an aberrated
-        model does, must have its hologram computed from that field.
+        :func:`~pylorenzmie.theory.Aberrated` overrides this.
         '''
-        cls = type(self)
-        return (cls.field is LorenzMie.field
-                and cls.scattered_field is LorenzMie.scattered_field
-                and cls.lorenzmie is numbaLorenzMie.lorenzmie)
+        return None
+
+    def _kernel_has_the_field(self) -> bool:
+        '''Whether the field is one that the intensity kernel computes.
+
+        A subclass that overrides a step of the field must have its hologram
+        computed from that field.  The exception is the class that
+        :func:`~pylorenzmie.theory.Aberrated` makes, whose phase the kernel
+        applies.  Every class down to this one is looked at, because an
+        aberrated model can have such a subclass, or be made from one.
+        '''
+        steps = {'field', 'scattered_field', 'lorenzmie', '_aberration'}
+        for cls in type(self).__mro__:
+            if cls is numbaLorenzMie:
+                break
+            changed = steps & vars(cls).keys()
+            if getattr(vars(cls).get('scattered_field'),
+                       '_kernel_aberration',
+                       False):
+                changed -= {'scattered_field', '_aberration'}
+            if changed:
+                return False
+        return True
 
     def hologram(self, bohren: bool = True) -> Image:
-        if len(self.particle) != 1 or not self._field_is_plain():
+        if len(self.particle) != 1 or not self._kernel_has_the_field():
             return super().hologram(bohren=bohren)
         particle = self.particle[0]
         k = float(self.instrument.wavenumber())
@@ -510,7 +602,11 @@ class numbaLorenzMie(LorenzMie):
         coordinates = np.ascontiguousarray(self.coordinates, dtype=np.float64)
         npts = coordinates.shape[1]
         out = np.empty(npts)
-        args = (coordinates, r_p, k, complex(np.exp(-1.j * k * r_p[2])),
+        phase = complex(np.exp(1.j * (2. * np.pi * self.piston - k * r_p[2])))
+        coefficients = self._aberration_coefficients()
+        seidel = (_NO_ABERRATIONS if coefficients is None else
+                  _seidel_constants(coefficients, r_p, self.instrument.n_m))
+        args = (coordinates, r_p, k, phase, seidel,
                 *_partial_wave_constants(ab), out, bohren)
         if self._use_threads(npts):
             with _PARALLEL_LOCK:

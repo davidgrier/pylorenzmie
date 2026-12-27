@@ -27,7 +27,8 @@ phase that the ideal model assumes.  It is zero by default.
 ``pylorenzmie.theory`` exports under that name is built on the calculator that
 ``pylorenzmie.theory.LorenzMie`` selects (Numba if it is installed), so it is
 as fast as the plain model.  The calculators that evaluate the field inside a
-compiled kernel (Metal and JAX) apply the same phase inside the kernel.
+compiled kernel (Metal and JAX) apply the same phase inside the kernel, and
+Numba does for the hologram of a single particle.
 Defocus is nearly degenerate with ``z_p``, so fit it only when the height is
 constrained by other means.
 '''
@@ -273,7 +274,7 @@ def Aberrated(base_class: type) -> type:
             return self._as_field(mask)
 
         def _aberration_coefficients(self) -> np.ndarray | None:
-            '''Coefficients for the JAX and Metal kernels, which compute
+            '''Coefficients for the Numba, JAX and Metal kernels, which compute
             the phase themselves instead of calling :meth:`_aberration`.
             None when all aberrations are zero.  The piston is not among
             them: the kernels receive it separately, as ``self.piston``.'''
@@ -296,8 +297,8 @@ def Aberrated(base_class: type) -> type:
             r_p = particle.r_p + particle.r_0
             return field * self._aberration(r_p)
 
-        # lets a back end that applies the phase in its kernel (Metal) keep
-        # its fast path for aberrated models
+        # lets a back end that applies the phase in its kernel (Metal, and
+        # Numba for a hologram) keep its fast path for aberrated models
         scattered_field._kernel_aberration = True  # pyright: ignore[reportFunctionMemberAccess]
 
     return AberratedLorenzMie
