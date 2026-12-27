@@ -51,7 +51,11 @@ def ecolitool() -> None:
                      saturation=args.saturation)
     tool.show()
     splash.finish(tool)
-    sys.exit(app.exec())
+    status = app.exec()
+    # The program can end without closing the window, which is what stops a
+    # task, and Qt aborts if a thread that is running is destroyed.
+    tool.tasks.shutdown()
+    sys.exit(status)
 
 
 if __name__ == '__main__':  # pragma: no cover

@@ -649,6 +649,7 @@ class TestUnhandledExceptions(unittest.TestCase):
         self.addCleanup(setattr, sys, 'excepthook', saved)
         no_file = mock.Mock(return_value=('', ''))
         run = mock.Mock(return_value=0)
+        shown = []
         with mock.patch.object(sys, 'argv', ['lmtool']):
             with mock.patch.object(launch.QApplication, 'exec', run):
                 with mock.patch.object(launch.sys, 'exit') as leave:
@@ -656,9 +657,15 @@ class TestUnhandledExceptions(unittest.TestCase):
                                     'QFileDialog.getOpenFileName',
                                     no_file):
                         with mock.patch('pylorenzmie.lmtool.LMTool.'
-                                        'LMTool.show'):
+                                        'LMTool.show',
+                                        lambda tool: shown.append(tool)):
                             launch.lmtool()
         leave.assert_called_once_with(0)
+        # the search that the window starts does not outlive the program
+        tool, = shown
+        self.addCleanup(tool.close)
+        thread = tool.tasks._thread
+        self.assertTrue(thread is None or thread.isFinished())
         self.assertIs(sys.excepthook, launch.report_exception)
 
     def test_a_slot_that_raises_does_not_abort_the_process(self):

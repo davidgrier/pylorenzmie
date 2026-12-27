@@ -323,6 +323,7 @@ class TestOneFailure(unittest.TestCase):
         self.frame.bboxes = [((0, 0), 120, 120), ((120, 0), 120, 120)]
         for feature in self.frame.features:
             feature.estimator.seed = 0
+            feature.mask.seed = 0       # the pixels that the fit uses
 
     def check(self, results):
         self.assertEqual(list(results.success), [True, False])

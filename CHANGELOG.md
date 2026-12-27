@@ -71,7 +71,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
   own fit, not of the last one.
 * `lmtool` starts no search after its window has been closed.  Closing it
   while a search was being replaced started another, in a thread that nobody
-  stopped, and Qt can abort the program for that.
+  stopped, and Qt can abort the program for that.  The programs also stop a
+  task that is running when they end without closing the window.
 * `from pylorenzmie.analysis import *` works without CuPy or Numba.
 * The array that `field()` of a calculator returns belongs to the caller.  It
   was a buffer that the next `field()` or `hologram()` overwrote, and
