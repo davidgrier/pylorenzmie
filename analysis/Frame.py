@@ -228,10 +228,10 @@ class Frame(Hologram):
     @data.setter
     def data(self, data: Image | None) -> None:
         self._features = []
+        self._bboxes = []
         self._forget()
         self._results = pd.DataFrame()
         self._data = data
-        self._coordinates = None
         self.saturated = None       # it belonged to the previous image
 
     def _forget(self) -> None:

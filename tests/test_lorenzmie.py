@@ -2,7 +2,8 @@ import unittest
 
 import numpy as np
 
-from pylorenzmie.theory import AberratedLorenzMie
+from pylorenzmie import theory
+from pylorenzmie.theory import AberratedLorenzMie, Sphere
 from pylorenzmie.theory.LorenzMie import LorenzMie
 
 
@@ -191,6 +192,36 @@ class TestWhatABackendDeclares(unittest.TestCase):
         model = AberratedLorenzMie()
         self.assertTrue(callable(model._aberration))
         self.assertEqual(model._aberration(np.array([0., 0., 100.])), 1.)
+
+
+class TestFieldAndHologram(unittest.TestCase):
+
+    def models(self):
+        particle = [Sphere(x_p=9., y_p=8., z_p=50.),
+                    Sphere(x_p=20., y_p=21., z_p=60.)]
+        grid = LorenzMie.meshgrid((30, 32))
+        for cls in {LorenzMie, theory.LorenzMie}:
+            for scatterer in (particle[0], particle):
+                with self.subTest(cls.__name__, scatterer=type(scatterer)):
+                    yield cls(coordinates=grid, particle=scatterer)
+
+    def test_a_field_is_not_changed_by_later_calls(self) -> None:
+        for model in self.models():
+            field = model.field()
+            kept = field.copy()
+            model.hologram()
+            np.testing.assert_array_equal(field, kept)
+            next(iter(model.particle)).z_p += 10.
+            model.field()
+            np.testing.assert_array_equal(field, kept)
+
+    def test_a_hologram_does_not_depend_on_the_components(self) -> None:
+        for model in self.models():
+            for bohren in (True, False):
+                np.testing.assert_array_equal(
+                    model.hologram(cartesian=False, bohren=bohren),
+                    model.hologram(cartesian=True, bohren=bohren),
+                )
 
 
 if __name__ == '__main__':  # pragma: no cover

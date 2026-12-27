@@ -350,8 +350,6 @@ class torchLorenzMie(LorenzMie):
             self._metal_aberration = torch.zeros(
                 8, dtype=torch.float32, device=self._device)
             self._host_tables = []        # see _scattered_field_metal
-        self._field_t  = torch.zeros(
-            shape, dtype=torch.complex64, device=self._device)
         self._tri_e_re = torch.zeros(
             3, npts, dtype=torch.float32, device=self._device)
         self._tri_e_im = torch.zeros(
@@ -366,9 +364,9 @@ class torchLorenzMie(LorenzMie):
         Parameters
         ----------
         cartesian : bool
-            If True (default), project the field onto Cartesian
-            coordinates. If False, return the field in spherical
-            polar coordinates.
+            Accepted so that the arguments of :meth:`field` can be passed.
+            It makes no difference: the intensity does not depend on the
+            components in which the field is written.
         bohren : bool
             If True (default), use +z along the propagation direction.
             If False, flip the orientation of z.
@@ -392,8 +390,9 @@ class torchLorenzMie(LorenzMie):
         if (self._device.type == 'mps' and len(self.particle) == 1 and
                 (scattered_field is torchLorenzMie.scattered_field or
                  getattr(scattered_field, '_kernel_aberration', False))):
-            return self._hologram_metal(cartesian, bohren, device)
-        field = self.field(cartesian=cartesian, bohren=bohren)
+            return self._hologram_metal(bohren, device)
+        # the incident wave is (1, 0, 0) in the Cartesian basis only
+        field = self.field(cartesian=True, bohren=bohren)
         intensity = (field.real**2 + field.imag**2).sum(dim=0)
         hologram = intensity + 2.*field[0].real + 1.
         if device:
@@ -456,7 +455,6 @@ class torchLorenzMie(LorenzMie):
         return field * phase
 
     def _hologram_metal(self,
-                        cartesian: bool,
                         bohren: bool,
                         device: bool = False) -> Union[Image, torch.Tensor]:
         '''Hologram of a single particle, intensity formed in the kernel.
@@ -469,7 +467,7 @@ class torchLorenzMie(LorenzMie):
         '''
         self._release_host_tables()
         self._scattered_field_metal(self.particle[0],
-                                    cartesian,
+                                    True,       # Cartesian
                                     bohren,
                                     intensity=True)
         if device:
@@ -579,14 +577,18 @@ class torchLorenzMie(LorenzMie):
         Returns
         -------
         field : torch.Tensor, shape (3, npts), dtype complex64
-            Complex electric field scattered by the particle(s).
+            Complex electric field scattered by the particle(s), in a
+            tensor that later calls do not change.
         '''
         self._release_host_tables()
-        self._field_t.zero_()
+        field = torch.zeros(self.coordinates.shape,
+                            dtype=torch.complex64,
+                            device=self._device)
         for particle in self.particle:
-            self._field_t += self.scattered_field(
-                particle, cartesian=cartesian, bohren=bohren)
-        return self._field_t
+            field += self.scattered_field(particle,
+                                          cartesian=cartesian,
+                                          bohren=bohren)
+        return field
 
     def lorenzmie(self,
                   ab: torch.Tensor,

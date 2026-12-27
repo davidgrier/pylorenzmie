@@ -165,6 +165,20 @@ class TestExcludedPixels(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'saturated'):
             hologram[0:2, 0:2]
 
+    def test_the_coordinates_follow_the_corner_and_the_shape(self):
+        hologram = Hologram(self.data)
+        ny, nx = self.data.shape
+        hologram.coordinates
+        hologram.corner = (10., 20.)
+        self.assertEqual(hologram.coordinates[:, 0, 0].tolist(), [10., 20.])
+        self.assertEqual(hologram[1:3, 2:4].corner, (12., 21.))
+        hologram.data = np.ones((ny + 1, nx + 2))
+        self.assertEqual(hologram.coordinates.shape, (2, ny + 1, nx + 2))
+
+    def test_the_coordinates_are_made_once(self):
+        hologram = Hologram(self.data)
+        self.assertIs(hologram.coordinates, hologram.coordinates)
+
 
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

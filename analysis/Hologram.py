@@ -1,6 +1,7 @@
 '''Normalized hologram image with pixel coordinates.'''
 
 from dataclasses import dataclass
+from typing import cast
 import numpy as np
 from numpy.typing import NDArray
 from pylorenzmie.lib import meshgrid
@@ -60,6 +61,7 @@ class Hologram:
 
     def __post_init__(self) -> None:
         self._coordinates: NDArray[np.floating] | None = None
+        self._grid: tuple | None = None     # what _coordinates are made for
         if self.data is not None:
             self._check_saturated()
 
@@ -86,13 +88,19 @@ class Hologram:
         '''Pixel coordinates, shape ``(2, ny, nx)``.
 
         Made from the shape of :attr:`data` and :attr:`corner` when first
-        needed.
+        needed, and again if either has changed.
         '''
-        if self._coordinates is None:
-            self._coordinates = meshgrid(self.shape,
-                                         corner=self.corner,
-                                         flatten=False)
-        return self._coordinates
+        if (self._coordinates is None
+                or self._grid != (self.shape, tuple(self.corner))):
+            self._keep(meshgrid(self.shape,
+                                corner=self.corner,
+                                flatten=False))
+        return cast(NDArray[np.floating], self._coordinates)
+
+    def _keep(self, coordinates: NDArray[np.floating]) -> None:
+        '''Take the coordinates of the present shape and corner.'''
+        self._coordinates = coordinates
+        self._grid = (self.shape, tuple(self.corner))
 
     @property
     def excluded(self) -> NDArray[np.bool_]:
@@ -154,7 +162,7 @@ class Hologram:
                              f'not {(2, *data.shape)}')
         corner = (float(coordinates[0, 0, 0]), float(coordinates[1, 0, 0]))
         h = cls(data, corner, saturated)
-        h._coordinates = coordinates
+        h._keep(coordinates)
         return h
 
     def __getitem__(self, key: tuple) -> 'Hologram':

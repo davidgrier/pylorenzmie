@@ -16,6 +16,7 @@ distance from the center of the image.
 '''
 
 from dataclasses import dataclass
+from typing import cast
 import numpy as np
 from numpy.typing import NDArray
 from pylorenzmie.lib import LMObject
@@ -23,7 +24,7 @@ from pylorenzmie.lib.lmtypes import Properties, Image, Coordinates
 from pylorenzmie.analysis.Hologram import Hologram
 
 
-@dataclass
+@dataclass(eq=False)
 class Mask(LMObject):
     '''Pixel selection mask for subsampling a hologram during fitting.
 
@@ -84,6 +85,22 @@ class Mask(LMObject):
         if (prop in ('shape', 'fraction', 'exclude', 'seed') and
                 hasattr(self, '_mask')):
             self.update()
+
+    def __eq__(self, other: object) -> bool:
+        '''True for a mask of the same class with the same parameters.
+
+        The pixels that are selected are not compared: without a
+        :attr:`seed` they differ from draw to draw.
+        '''
+        if type(other) is not type(self):
+            return NotImplemented
+        mine, theirs = ((mask.shape and tuple(mask.shape),
+                         mask.fraction,
+                         mask.seed) for mask in (self, other))
+        if (self.exclude is None) != (other.exclude is None):
+            return False
+        return mine == theirs and np.array_equal(
+            cast(np.ndarray, self.exclude), cast(np.ndarray, other.exclude))
 
     def __call__(self) -> NDArray[np.bool_]:
         return self._mask

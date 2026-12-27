@@ -473,11 +473,11 @@ class jaxLorenzMie(LorenzMie):
         :class:`~pylorenzmie.theory.Sphere`.
 
         Falls back to the NumPy implementation for non-Sphere or
-        multi-particle models.  The ``cartesian`` and ``bohren`` keyword
-        arguments are ignored when the JAX path is active (both are
-        always True).
+        multi-particle models, and for ``bohren=False``.
+        ``cartesian`` makes no difference to an intensity.
         '''
-        if not _is_plain_sphere(self.particle):
+        if not (_is_plain_sphere(self.particle)
+                and kwargs.get('bohren', True)):
             return super().hologram(**kwargs)
 
         return np.asarray(_jax_hologram_jit(*self._jax_arguments()))

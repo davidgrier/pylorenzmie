@@ -802,6 +802,12 @@ class TestResultIsThatOfTheFit(unittest.TestCase):
         self.assertEqual(optimizer.fixed, fixed)
         self.assertEqual(optimizer.variables, variables)
 
+    def test_settings_without_a_loss_are_not_robust(self):
+        optimizer = Optimizer(model=LorenzMie(), settings={'method': 'lm'})
+        self.assertFalse(optimizer.robust)
+        optimizer.robust = True
+        self.assertTrue(optimizer.robust)
+
 
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

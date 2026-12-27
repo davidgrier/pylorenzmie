@@ -146,6 +146,16 @@ class TestJaxLorenzMie(unittest.TestCase):
         r = repr(self.model)
         self.assertIsInstance(r, str)
 
+    def test_the_arguments_of_the_field_are_those_of_numpy(self) -> None:
+        reference = LorenzMie(coordinates=self.model.coordinates,
+                              particle=self.model.particle,
+                              instrument=self.model.instrument)
+        for kwargs in (dict(bohren=False), dict(cartesian=False)):
+            with self.subTest(kwargs):
+                np.testing.assert_allclose(self.model.hologram(**kwargs),
+                                           reference.hologram(**kwargs),
+                                           rtol=1e-6)
+
 
 @unittest.skipUnless(_jax_available, 'JAX not installed')
 class TestJaxAberrated(unittest.TestCase):

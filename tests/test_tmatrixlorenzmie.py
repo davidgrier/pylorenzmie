@@ -262,7 +262,7 @@ class TestTMatrixLorenzMie(unittest.TestCase):
     def test_refuses_other_field_conventions(self):
         model = self.model()
         with self.assertRaises(NotImplementedError):
-            model.hologram(cartesian=False)
+            model.field(cartesian=False)
         with self.assertRaises(NotImplementedError):
             model.hologram(bohren=False)
 

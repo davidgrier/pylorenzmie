@@ -308,7 +308,8 @@ class torchLorenzMieBatch(torchLorenzMie):
             One list of particles per hologram. Lists may have different
             lengths — shorter lists are padded with zero-ab dummy particles.
         cartesian : bool
-            If True (default), project field onto Cartesian coordinates.
+            It makes no difference: the intensity does not depend on the
+            components in which the field is written.
         bohren : bool
             If True (default), use Bohren sign convention.
 
@@ -317,8 +318,9 @@ class torchLorenzMieBatch(torchLorenzMie):
         holograms : numpy.ndarray, shape (B, npts), dtype float64
             Hologram intensities for each of the B inputs.
         '''
+        # the incident wave is (1, 0, 0) in the Cartesian basis only
         field = self.batch_field(particle_lists,
-                                 cartesian=cartesian,
+                                 cartesian=True,
                                  bohren=bohren)
         # field: [B, 3, npts]
         field[:, 0, :] += 1.0 + 0j

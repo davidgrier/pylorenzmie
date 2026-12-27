@@ -112,7 +112,6 @@ class cupyLorenzMie(LorenzMie):
     def _allocate(self) -> None:
         '''Allocate buffers for calculation'''
         shape = self.coordinates.shape
-        self._field = cp.empty(shape, dtype=self.ctype)
         self.buffer = cp.empty(shape, dtype=self.ctype)
         self.coords = cp.asarray(self.coordinates, self.dtype)
         self.threadsperblock = 32
@@ -133,7 +132,8 @@ class cupyLorenzMie(LorenzMie):
         Keywords
         --------
         cartesian : bool
-            If True, compute the field in cartesian coordinates.
+            It makes no difference: the intensity does not depend on the
+            components in which the field is written.
             Default: True
         bohren : bool
             If True, use Bohren's convention for the field.
@@ -142,7 +142,8 @@ class cupyLorenzMie(LorenzMie):
             If True, return the hologram on the GPU.
             Default: False
         '''
-        field = self.field(cartesian=cartesian, bohren=bohren, device=True)
+        # the incident wave is (1, 0, 0) in the Cartesian basis only
+        field = self.field(cartesian=True, bohren=bohren, device=True)
         field[0, :] += 1.
         hologram = cp.sum(field.real**2 + field.imag**2, axis=0)
         return hologram if device else hologram.get()
@@ -162,15 +163,14 @@ class cupyLorenzMie(LorenzMie):
             If True, use Bohren's convention for the field.
             Default: True
         device : bool
-            If True, return the field on the GPU, as the buffer that the
-            next call overwrites (copy it to keep it).  Otherwise return a
+            If True, return the field on the GPU.  Otherwise return a
             NumPy array.
             Default: False
         '''
         k = self.dtype(self.instrument.wavenumber())
         n_m = self.instrument.n_m
         wavelength = self.instrument.wavelength
-        self._field.fill(0.+0.j)
+        field = cp.zeros(self.coordinates.shape, dtype=self.ctype)
         # Wrappers such as Aberrated modulate scattered_field() with a
         # per-particle phase mask; this field() bypasses scattered_field(),
         # so apply the same mask to each particle's contribution here.
@@ -194,8 +194,8 @@ class cupyLorenzMie(LorenzMie):
                 mask = aberration(r_p)
                 if not isinstance(mask, float):  # 1. if spherical == 0
                     self.buffer *= cp.asarray(mask, dtype=self.ctype)
-            self._field += self.buffer
-        return self._field if device else self._field.get()
+            field += self.buffer
+        return field if device else field.get()
 
     def culorenzmief(self) -> cp.RawKernel:
         '''Return CUDA kernel for single-precision field computation'''

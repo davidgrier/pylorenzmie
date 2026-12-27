@@ -49,6 +49,13 @@ class TestFrame(unittest.TestCase):
         frame.data = self.data
         self.assertIsNone(frame.saturated)
 
+    def test_new_data_has_no_boxes(self):
+        self.frame.data = self.data
+        self.frame.bboxes = ((100, 200), 80, 40)
+        self.frame.data = self.data
+        self.assertEqual(self.frame.bboxes, [])
+        self.assertEqual(self.frame.features, [])
+
     def test_analyze_takes_the_saturated_pixels(self):
         frame = Frame()
         saturated = np.zeros((64, 64), dtype=bool)

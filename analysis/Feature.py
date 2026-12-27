@@ -97,7 +97,7 @@ class Feature(Hologram):
         super().__init__(hologram.data,
                          hologram.corner,
                          hologram.saturated)
-        self._coordinates = hologram.coordinates    # the crop's own view
+        self._keep(hologram.coordinates)            # the crop's own view
         self.model = model or LorenzMie()
 
         self._centers = (None if centers is None else

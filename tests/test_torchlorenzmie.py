@@ -113,6 +113,18 @@ class TestTorchLorenzMie(unittest.TestCase):
     def test_device(self) -> None:
         self.assertEqual(self.model.device.type, _device)
 
+    def test_a_field_is_not_changed_by_later_calls(self) -> None:
+        field = self.model.field()
+        kept = field.clone()
+        self.model.hologram()
+        self.model.particle.z_p += 10.
+        self.model.field()
+        self.assertTrue(_torch.equal(field, kept))
+
+    def test_a_hologram_does_not_depend_on_the_components(self) -> None:
+        np.testing.assert_array_equal(self.model.hologram(cartesian=False),
+                                      self.model.hologram())
+
     def test_field_conventions_match_numpy(self) -> None:
         for kwargs in (dict(), dict(cartesian=False), dict(bohren=False),
                        dict(cartesian=False, bohren=False)):
@@ -168,7 +180,8 @@ class TestTorchLorenzMie(unittest.TestCase):
         # on Apple GPUs a single particle's hologram is formed in the kernel
         for kwargs in (dict(), dict(cartesian=False), dict(bohren=False)):
             fast = self.model.hologram(**kwargs)
-            field = self.model.field(**kwargs).cpu()
+            # the incident wave is (1, 0, 0) in the Cartesian basis only
+            field = self.model.field(**{**kwargs, 'cartesian': True}).cpu()
             slow = (field.real**2 + field.imag**2).sum(0) + 2*field[0].real + 1
             np.testing.assert_allclose(fast,
                                        slow.double().numpy(),

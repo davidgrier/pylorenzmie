@@ -265,7 +265,6 @@ class LorenzMie(LMObject):
         self.logger.debug('Allocating buffers')
         shape = self.coordinates.shape
         self.buffers = [np.empty(shape, dtype=complex) for _ in range(4)]
-        self._field = np.empty(shape, dtype=complex)
 
     def hologram(self, **kwargs: Any) -> Image:
         '''Hologram of the particle at the current coordinates.
@@ -273,9 +272,9 @@ class LorenzMie(LMObject):
         Parameters
         ----------
         cartesian : bool
-            If True (default), project the field onto Cartesian
-            coordinates. If False, return the field in spherical
-            polar coordinates.
+            Accepted so that the arguments of :meth:`field` can be passed.
+            It makes no difference: the intensity does not depend on the
+            components in which the field is written.
         bohren : bool
             If True (default), use +z along the propagation direction.
             If False, flip the orientation of z.
@@ -285,7 +284,9 @@ class LorenzMie(LMObject):
         hologram : numpy.ndarray, shape (npts,)
             Computed hologram intensity at each coordinate.
         '''
-        field = self.field(**kwargs)
+        # the incident wave has the components (1, 0, 0) in the Cartesian
+        # basis only
+        field = self.field(**{**kwargs, 'cartesian': True})
         field[0, :] += 1.0
         return np.sum(field.real**2 + field.imag**2, axis=0)
 
@@ -330,12 +331,13 @@ class LorenzMie(LMObject):
         Returns
         -------
         field : numpy.ndarray, shape (3, npts), dtype complex
-            Complex electric field scattered by the particle.
+            Complex electric field scattered by the particle, in an array
+            that later calls do not change.
         '''
-        self._field.fill(0.+0.j)
+        field = np.zeros(self.coordinates.shape, dtype=complex)
         for particle in self.particle:
-            self._field += self.scattered_field(particle, **kwargs)
-        return self._field
+            field += self.scattered_field(particle, **kwargs)
+        return field
 
     def lorenzmie(self,
                   ab: Coefficients,

@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 
-from pylorenzmie.analysis import Mask, Hologram
+from pylorenzmie.analysis import Hologram, Mask, RadialMask
 
 
 class TestMask(unittest.TestCase):
@@ -177,6 +177,21 @@ class TestMask(unittest.TestCase):
                                     dtype=bool)
         with self.assertRaisesRegex(ValueError, 'shape'):
             self.mask.apply(hologram)
+
+    def test_masks_with_excluded_pixels_can_be_compared(self):
+        def mask(cls=Mask, exclude=None, **kwargs):
+            return cls(shape=(4, 5), exclude=exclude, **kwargs)
+
+        some = np.zeros((4, 5), dtype=bool)
+        other = some.copy()
+        other[1, 2] = True
+        self.assertEqual(mask(exclude=some), mask(exclude=some.copy()))
+        self.assertEqual(mask(), mask())
+        self.assertNotEqual(mask(exclude=some), mask(exclude=other))
+        self.assertNotEqual(mask(exclude=some), mask())
+        self.assertNotEqual(mask(fraction=0.2), mask())
+        self.assertNotEqual(mask(seed=1), mask())
+        self.assertNotEqual(mask(RadialMask), mask())
 
 
 if __name__ == '__main__':  # pragma: no cover

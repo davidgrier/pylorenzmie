@@ -381,9 +381,10 @@ class Optimizer(LMObject):
         Setting ``False`` selects least squares by ``'lm'``, and removes an
         ``f_scale`` of ``'auto'``.  The methods ``'auto'`` and ``'device'``
         of a GPU optimizer stay as they are.  Choosing a loss in
-        :attr:`settings` leaves ``f_scale`` as it is.
+        :attr:`settings` leaves ``f_scale`` as it is.  Settings without a
+        ``loss`` have that of scipy, which is linear.
         '''
-        return self.settings['loss'] != 'linear'
+        return self.settings.get('loss', 'linear') != 'linear'
 
     @robust.setter
     def robust(self, robust: bool) -> None:

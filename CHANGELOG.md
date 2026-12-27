@@ -60,6 +60,17 @@ All notable changes to pylorenzmie are recorded here. The format follows
   parameters and the settings.  In every format, a particle has those of its
   own fit, not of the last one.
 * `from pylorenzmie.analysis import *` works without CuPy or Numba.
+* The array that `field()` of a calculator returns belongs to the caller.  It
+  was a buffer that the next `field()` or `hologram()` overwrote, and
+  `hologram()` added the incident wave to it.
+* `hologram(cartesian=False)` is the same hologram as with `True`: an
+  intensity does not depend on the components of the field.  The incident
+  wave was added to the radial component.
+* `jaxLorenzMie.hologram(bohren=False)` uses that convention.  It was ignored.
+* The coordinates of a `Hologram` follow a change of its `data` or `corner`.
+* `Optimizer.robust` can be read if the settings have no `loss`.
+* `Frame.bboxes` is empty after new `data`, as `features` is.
+* Two `Mask` objects that have an `exclude` can be compared.
 * `TMatrixLorenzMie` refuses a shape whose field does not converge in double
   precision (`ModelDomainError`; `max_error`, 0.01, limits `accuracy`).  Large
   cells, from `k r_max` of 22 to 35 depending on the shape and the index,
