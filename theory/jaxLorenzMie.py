@@ -468,17 +468,15 @@ class jaxLorenzMie(LorenzMie):
         Sphere.check_orders(nmax, self.particle.a_p, self.particle.n_p)
         return nmax
 
-    def hologram(self, **kwargs: Any) -> np.ndarray:
+    def hologram(self, bohren: bool = True) -> np.ndarray:
         '''JIT-compiled hologram of a single
         :class:`~pylorenzmie.theory.Sphere`.
 
         Falls back to the NumPy implementation for non-Sphere or
         multi-particle models, and for ``bohren=False``.
-        ``cartesian`` makes no difference to an intensity.
         '''
-        if not (_is_plain_sphere(self.particle)
-                and kwargs.get('bohren', True)):
-            return super().hologram(**kwargs)
+        if not (bohren and _is_plain_sphere(self.particle)):
+            return super().hologram(bohren=bohren)
 
         return np.asarray(_jax_hologram_jit(*self._jax_arguments()))
 

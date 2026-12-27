@@ -266,15 +266,11 @@ class LorenzMie(LMObject):
         shape = self.coordinates.shape
         self.buffers = [np.empty(shape, dtype=complex) for _ in range(4)]
 
-    def hologram(self, **kwargs: Any) -> Image:
+    def hologram(self, bohren: bool = True) -> Image:
         '''Hologram of the particle at the current coordinates.
 
         Parameters
         ----------
-        cartesian : bool
-            Accepted so that the arguments of :meth:`field` can be passed.
-            It makes no difference: the intensity does not depend on the
-            components in which the field is written.
         bohren : bool
             If True (default), use +z along the propagation direction.
             If False, flip the orientation of z.
@@ -284,9 +280,7 @@ class LorenzMie(LMObject):
         hologram : numpy.ndarray, shape (npts,)
             Computed hologram intensity at each coordinate.
         '''
-        # the incident wave has the components (1, 0, 0) in the Cartesian
-        # basis only
-        field = self.field(**{**kwargs, 'cartesian': True})
+        field = self.field(bohren=bohren)
         field[0, :] += 1.0
         return np.sum(field.real**2 + field.imag**2, axis=0)
 

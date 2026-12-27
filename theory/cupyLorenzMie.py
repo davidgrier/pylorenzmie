@@ -119,7 +119,6 @@ class cupyLorenzMie(LorenzMie):
                               self.threadsperblock)
 
     def hologram(self,
-                 cartesian: bool = True,
                  bohren: bool = True,
                  device: bool = False) -> cp.ndarray:
         '''Returns the hologram of the particle
@@ -131,10 +130,6 @@ class cupyLorenzMie(LorenzMie):
 
         Keywords
         --------
-        cartesian : bool
-            It makes no difference: the intensity does not depend on the
-            components in which the field is written.
-            Default: True
         bohren : bool
             If True, use Bohren's convention for the field.
             Default: True
@@ -142,8 +137,7 @@ class cupyLorenzMie(LorenzMie):
             If True, return the hologram on the GPU.
             Default: False
         '''
-        # the incident wave is (1, 0, 0) in the Cartesian basis only
-        field = self.field(cartesian=True, bohren=bohren, device=True)
+        field = self.field(bohren=bohren, device=True)
         field[0, :] += 1.
         hologram = cp.sum(field.real**2 + field.imag**2, axis=0)
         return hologram if device else hologram.get()

@@ -356,17 +356,12 @@ class torchLorenzMie(LorenzMie):
             3, npts, dtype=torch.float32, device=self._device)
 
     def hologram(self,
-                 cartesian: bool = True,
                  bohren: bool = True,
                  device: bool = False) -> Union[Image, torch.Tensor]:
         '''Hologram of the particle at the current coordinates.
 
         Parameters
         ----------
-        cartesian : bool
-            Accepted so that the arguments of :meth:`field` can be passed.
-            It makes no difference: the intensity does not depend on the
-            components in which the field is written.
         bohren : bool
             If True (default), use +z along the propagation direction.
             If False, flip the orientation of z.
@@ -391,8 +386,7 @@ class torchLorenzMie(LorenzMie):
                 (scattered_field is torchLorenzMie.scattered_field or
                  getattr(scattered_field, '_kernel_aberration', False))):
             return self._hologram_metal(bohren, device)
-        # the incident wave is (1, 0, 0) in the Cartesian basis only
-        field = self.field(cartesian=True, bohren=bohren)
+        field = self.field(bohren=bohren)
         intensity = (field.real**2 + field.imag**2).sum(dim=0)
         hologram = intensity + 2.*field[0].real + 1.
         if device:

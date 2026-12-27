@@ -215,13 +215,18 @@ class TestFieldAndHologram(unittest.TestCase):
             model.field()
             np.testing.assert_array_equal(field, kept)
 
-    def test_a_hologram_does_not_depend_on_the_components(self) -> None:
+    def test_a_hologram_is_that_of_the_cartesian_field(self) -> None:
         for model in self.models():
             for bohren in (True, False):
-                np.testing.assert_array_equal(
-                    model.hologram(cartesian=False, bohren=bohren),
-                    model.hologram(cartesian=True, bohren=bohren),
-                )
+                field = model.field(cartesian=True, bohren=bohren)
+                field[0] += 1.
+                np.testing.assert_allclose(model.hologram(bohren=bohren),
+                                           np.sum(np.abs(field)**2, axis=0))
+
+    def test_a_hologram_has_no_components_to_choose(self) -> None:
+        for model in self.models():
+            with self.assertRaises(TypeError):
+                model.hologram(cartesian=False)
 
 
 if __name__ == '__main__':  # pragma: no cover

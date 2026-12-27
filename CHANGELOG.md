@@ -21,6 +21,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 * `RadialMask` selects the `fraction` that it is given (0.3 selected 47% of
   the pixels, and 0.5 selected 75%), so a fit with it uses fewer pixels than
   before.
+* `hologram()` of the calculators, and `batch_hologram()`, have no
+  `cartesian` argument: an intensity does not depend on the components of
+  the field.  `cartesian=False` gave a wrong hologram, because the incident
+  wave was added to the radial component.  `field()` still has it.
 * `cupyOptimizer(double_precision=None)`, the default, leaves the precision
   of the model as it is.  It used to set single precision.
 
@@ -63,9 +67,6 @@ All notable changes to pylorenzmie are recorded here. The format follows
 * The array that `field()` of a calculator returns belongs to the caller.  It
   was a buffer that the next `field()` or `hologram()` overwrote, and
   `hologram()` added the incident wave to it.
-* `hologram(cartesian=False)` is the same hologram as with `True`: an
-  intensity does not depend on the components of the field.  The incident
-  wave was added to the radial component.
 * `jaxLorenzMie.hologram(bohren=False)` uses that convention.  It was ignored.
 * The coordinates of a `Hologram` follow a change of its `data` or `corner`.
 * `Optimizer.robust` can be read if the settings have no `loss`.
