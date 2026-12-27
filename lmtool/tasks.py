@@ -423,6 +423,7 @@ class TaskRunner(QObject):
         self.started.emit(name)
         return True
 
+    @Slot()
     def cancel(self) -> None:
         '''Ask the task that is running, if any, to stop.'''
         self._event.set()

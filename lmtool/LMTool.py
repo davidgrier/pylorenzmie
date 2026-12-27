@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 from qtpy import uic
-from qtpy.QtCore import Slot, QRectF, QTimer
+from qtpy.QtCore import Slot, QModelIndex, QRectF, QTimer
 from qtpy.QtGui import QAction, QCloseEvent
 from qtpy.QtWidgets import (QAbstractItemView, QFileDialog,
                             QHeaderView, QInputDialog, QLabel,
@@ -230,7 +230,7 @@ class LMTool(QMainWindow):
         self.session = controls.session
         self.preview = Preview(self.session)
         self.preview.updated.connect(self._showPreview)
-        self.preview.refused.connect(lambda reason: self._say(reason, 5000))
+        self.preview.refused.connect(self._onRefused)
         self.profileWidget.model = None       # the preview has the model
         self.profileWidget.radius = self.imageWidget.radius
         self.preview.setRadius(self.imageWidget.radius)
@@ -311,7 +311,7 @@ class LMTool(QMainWindow):
         self.actionRemoveParticle.triggered.connect(self.removeParticle)
         self.particles.currentChanged.connect(self._onCurrentParticle)
         required(self.particleView.selectionModel()).currentRowChanged.connect(
-            lambda current, _: self.particles.setCurrent(current.row()))
+            self._onRowChanged)
         self.actionEstimate.triggered.connect(self.estimate)
         self.actionUndoEstimate.triggered.connect(self.undoEstimate)
         self.actionSaveParameters.triggered.connect(self.saveParameters)
@@ -592,6 +592,13 @@ class LMTool(QMainWindow):
         '''Remove the particle that is selected.'''
         self.particles.remove(self.particles.current)
 
+    @Slot(QModelIndex, QModelIndex)
+    def _onRowChanged(self,
+                      current: QModelIndex,
+                      previous: QModelIndex) -> None:
+        '''The user has chosen a row of the table.'''
+        self.particles.setCurrent(current.row())
+
     @Slot(int)
     def _onCurrentParticle(self, row: int) -> None:
         '''Move the ROI to the particle that was selected.'''
@@ -795,6 +802,11 @@ class LMTool(QMainWindow):
         data, rect, coordinates = self.crop()
         self.fitWidget.setData(data, rect, coordinates)
         self.preview.setCoordinates(coordinates)
+
+    @Slot(str)
+    def _onRefused(self, reason: str) -> None:
+        '''Say why the model does not compute the parameters.'''
+        self._say(reason, 5000)
 
     @Slot(object, object, float)
     def _showPreview(self,

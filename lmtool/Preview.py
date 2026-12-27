@@ -1,8 +1,7 @@
 '''The model prediction that lmtool shows while the user changes parameters.'''
 
-from typing import Any
 import numpy as np
-from qtpy.QtCore import QObject, QTimer, Signal
+from qtpy.QtCore import QObject, QTimer, Signal, Slot
 
 from pylorenzmie.lmtool.LMSession import LMSession
 from pylorenzmie.lib.lmtypes import Coordinates
@@ -65,11 +64,13 @@ class Preview(QObject):
         self._radius = int(radius)
         self.request()
 
-    def request(self, *args: Any) -> None:
+    @Slot()
+    def request(self) -> None:
         '''Ask for a prediction, to be computed once the event loop runs.'''
         if not self._timer.isActive():
             self._timer.start()
 
+    @Slot()
     def refresh(self) -> None:
         '''Compute the prediction now and emit :attr:`updated`.'''
         self._timer.stop()

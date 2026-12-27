@@ -131,7 +131,8 @@ class EColiTool(LMTool):
         self.session.parametersChanged.connect(self._drawOutline)
         self._drawOutline()
 
-    def _drawOutline(self, names: Any = None) -> None:
+    @Slot()
+    def _drawOutline(self) -> None:
         '''Draw the shadow of the cell of the session on the image.'''
         values = self.session.properties
         x, y = outline(values['x_p'],

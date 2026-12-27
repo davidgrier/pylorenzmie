@@ -2,12 +2,13 @@ from typing import Any
 from pathlib import Path
 
 from qtpy import uic
-from qtpy.QtCore import Signal
+from qtpy.QtCore import Signal, Slot
 from qtpy.QtWidgets import QFrame
 
 from pylorenzmie.lmtool.LMSession import LMSession
 from pylorenzmie.lmtool.ParameterWidget import ParameterWidget
 from pylorenzmie.lmtool.parameters import PARAMETERS
+from pylorenzmie.lmtool.required import required
 from pylorenzmie.theory import LorenzMie
 
 _DIR = Path(__file__).parent
@@ -85,27 +86,31 @@ class LMWidget(QFrame):
 
     def _connectSignals(self) -> None:
         for control in self.controls:
-            name = control.objectName()
-            control.valueChanged.connect(
-                lambda v, n=name: self._handleChange(n, v))
-            control.fixedChanged.connect(
-                lambda f, n=name: self._handleFixed(n, f))
+            control.valueChanged.connect(self._handleChange)
+            control.fixedChanged.connect(self._handleFixed)
         self.session.parametersChanged.connect(self._showValues)
         self.session.fixedChanged.connect(self._showFixed)
 
-    def _handleChange(self, name: str, value: float) -> None:
+    @Slot(float)
+    def _handleChange(self, value: float) -> None:
+        '''The user has changed the control that sends the signal.'''
         if self._updating:
             return
+        name = required(self.sender()).objectName()
         previous = self.session.get(name)
         self.session.set(name, value)
         self.propertyChanged.emit(name, value)
         if self.session.get(name) != previous:
             self.propertyEdited.emit(name, previous)
 
-    def _handleFixed(self, name: str, fixed: bool) -> None:
+    @Slot(bool)
+    def _handleFixed(self, fixed: bool) -> None:
+        '''The user has changed the lock that sends the signal.'''
         if not self._updating:
+            name = required(self.sender()).objectName()
             self.session.setFixed(name, fixed)
 
+    @Slot(list)
     def _showValues(self, names: list[str]) -> None:
         '''Show values of the session in the controls.'''
         self._updating = True
@@ -117,6 +122,7 @@ class LMWidget(QFrame):
         finally:
             self._updating = False
 
+    @Slot(list)
     def _showFixed(self, fixed: list[str]) -> None:
         self._updating = True
         try:
