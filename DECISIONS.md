@@ -105,6 +105,16 @@ The times depend on the hardware and on the versions of the libraries.
 
 - **Numba**: about 4 times faster than NumPy on one thread, and 10 to 20 times
   on a machine of ten cores.
+- **Numba, the hologram without an array of the field** (2026-12-27, M1 Pro,
+  radius 0.75 um, against the intensity of `field()`).  `field()` itself is up
+  to 2% slower for sharing its code with the second kernel.
+
+  | pixels | fit, 10 threads | fit, 1 thread | hologram, 10 threads |
+  | --- | --- | --- | --- |
+  | 4,096 | 1.14 times faster | 1.04 | 1.21 |
+  | 40,000 | 1.36 | 1.03 | 1.38 |
+  | 262,144 | 1.21 | 1.03 | 1.33 |
+
 - **Fit of one sphere to a whole image**, TITAN RTX and Intel i7-6700K (torch
   2.15, Triton 3.9, CuPy 14.2, CUDA 13.2), with the solver of scipy:
 

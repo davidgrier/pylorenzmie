@@ -113,6 +113,85 @@ class TestNumbaLorenzMie(unittest.TestCase):
                                     rtol=0,
                                     atol=1e-10))
 
+    def test_direct_hologram_is_the_intensity_of_the_field(self):
+        # on the axis, above and below the plane of the particle, in both
+        # conventions, on one thread and on several
+        for particle in (Sphere(a_p=0.75, n_p=1.45, x_p=20., y_p=20.),
+                         Sphere(a_p=2., n_p=1.6, k_p=0.01, x_p=-7., y_p=9.)):
+            for z_p in (200., -150.):
+                for bohren in (True, False):
+                    for threshold in (1, 10**9):
+                        with self.subTest(a_p=particle.a_p,
+                                          z_p=z_p,
+                                          bohren=bohren,
+                                          threshold=threshold):
+                            _, model = self.models()
+                            model.particle = particle
+                            particle.z_p = z_p
+                            model.parallel_threshold = threshold
+                            field = model.field(bohren=bohren)
+                            field[0] += 1.
+                            expected = np.sum(np.abs(field)**2, axis=0)
+                            hologram = model.hologram(bohren=bohren)
+                            self.assertTrue(np.allclose(hologram,
+                                                        expected,
+                                                        rtol=0,
+                                                        atol=ATOL))
+
+    def test_hologram_uses_the_offset_of_the_particle(self):
+        numpy, numba = self.models()
+        self.particle.r_0 = np.array([3., -2., 10.])
+        self.assertTrue(np.allclose(numpy.hologram(),
+                                    numba.hologram(),
+                                    rtol=0,
+                                    atol=1e-10))
+
+    def test_hologram_of_a_list_of_one_particle(self):
+        _, numba = self.models()
+        expected = numba.hologram()
+        numba.particle = [self.particle]
+        self.assertTrue(np.array_equal(numba.hologram(), expected))
+
+    def test_hologram_belongs_to_the_caller(self):
+        _, numba = self.models()
+        first = numba.hologram()
+        kept = first.copy()
+        self.particle.z_p = 100.
+        numba.hologram()
+        self.assertTrue(np.array_equal(first, kept))
+
+    def test_hologram_at_the_particle_center_is_nan(self):
+        _, numba = self.models()
+        numba.coordinates = np.array([[5., 30.], [6., 40.]])
+        numba.particle = Sphere(a_p=0.75, n_p=1.45, x_p=5., y_p=6., z_p=0.)
+        hologram = numba.hologram()
+        self.assertTrue(np.isnan(hologram[0]))
+        self.assertTrue(np.isfinite(hologram[1]))
+
+    def test_hologram_of_a_subclass_uses_its_field(self):
+        class Halved(numbaLorenzMie):
+            def scattered_field(self, particle, **kwargs):
+                return 0.5 * super().scattered_field(particle, **kwargs)
+
+        class Nothing(numbaLorenzMie):
+            def lorenzmie(self, ab, kdr, cartesian=True, bohren=True):
+                return np.zeros(kdr.shape, dtype=complex)
+
+        class Doubled(numbaLorenzMie):
+            def field(self, **kwargs):
+                return 2. * super().field(**kwargs)
+
+        for cls in (Halved, Nothing, Doubled):
+            with self.subTest(cls.__name__):
+                model = cls(coordinates=self.coordinates)
+                model.particle = self.particle
+                field = model.field()
+                field[0] += 1.
+                self.assertTrue(np.allclose(model.hologram(),
+                                            np.sum(np.abs(field)**2, axis=0),
+                                            rtol=0,
+                                            atol=ATOL))
+
     def test_cluster_hologram_matches_numpy(self):
         second = Sphere(a_p=0.5, n_p=1.58, x_p=10., y_p=12., z_p=210.)
         numpy, numba = self.models()

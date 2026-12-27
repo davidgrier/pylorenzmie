@@ -45,6 +45,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
   near the limit of the method) and the coefficients are identical.
 * PySide6 is experimental: `lmtool` may hang or crash with it.  PyQt6 and
   PyQt5 are supported.
+* Fits with Numba on several threads are faster, 14% to 36% for a sphere of
+  0.75 um on ten threads.  The hologram of a single particle is computed
+  without an array of the field.  Clusters and aberrated models are as fast
+  as before.
 
 ### Fixed
 

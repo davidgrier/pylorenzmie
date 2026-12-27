@@ -13,7 +13,9 @@ The kernel carries each pixel through the Riccati-Bessel and Legendre upward
 recurrences with scalar variables, folds the Mie coefficients together with the
 prefactors of the partial-wave sum once per call, and obtains the direction
 cosines from ratios instead of trigonometric functions.  Nothing is allocated
-inside the loop over pixels, so the loop can run in parallel.
+inside the loop over pixels, so the loop can run in parallel.  The hologram of
+a single particle comes from a second kernel, which goes from the coordinates
+to the intensity without an array of the field in between.
 
 Requires the ``numba`` package (``pip install pylorenzmie[numba]``) and raises
 :exc:`ImportError` if it is missing.  The first call in a new installation
@@ -33,7 +35,8 @@ import numpy as np
 from numba import njit, prange
 from numpy.typing import NDArray
 
-from pylorenzmie.lib.lmtypes import Coefficients, Coordinates, Field
+from pylorenzmie.lib.lmtypes import (Coefficients, Coordinates, Field,
+                                     Image)
 from pylorenzmie.theory.LorenzMie import LorenzMie
 
 Reals = NDArray[np.float64]
@@ -41,6 +44,10 @@ Complexes = NDArray[np.complex128]
 #: ``kernel(kdr, an0, an, bn, c2, c3, out, cartesian, bohren)``
 Kernel = Callable[[Reals, Complexes, Complexes, Complexes, Reals, Reals,
                    Complexes, bool, bool], None]
+#: ``kernel(coordinates, r_p, k, phase, an0, an, bn, c2, c3, out, bohren)``
+IntensityKernel = Callable[[Reals, Reals, float, complex, Complexes,
+                            Complexes, Complexes, Reals, Reals, Reals, bool],
+                           None]
 
 
 def _partial_wave_constants(ab: Coefficients
@@ -66,6 +73,107 @@ def _partial_wave_constants(ab: Coefficients
             np.ascontiguousarray(1. + 1. / nn))
 
 
+# error_model='numpy': a division by zero gives inf or NaN, as in the NumPy
+# implementation, instead of raising ZeroDivisionError
+@njit(fastmath=True, cache=True, error_model='numpy')
+def _point(kx: float,
+           ky: float,
+           kz: float,
+           an0: Complexes,
+           an: Complexes,
+           bn: Complexes,
+           c2: Reals,
+           c3: Reals,
+           bohren: bool) -> tuple[complex, complex, complex,
+                                  float, float, float, float]:
+    '''Scattered field at one point, in spherical coordinates.
+
+    The point is carried through the Riccati-Bessel and Legendre upward
+    recurrences with scalar variables, and nothing is allocated, so the
+    kernels can call this in a parallel loop.
+
+    Returns
+    -------
+    Er, Eθ, Eφ : complex
+        Components of the field.
+    cosθ, sinθ, cosφ, sinφ : float
+        Direction of the point from the particle.
+    '''
+    # GEOMETRY
+    # Illumination propagates along -z, so a particle above the
+    # focal plane (z > 0) produces a diverging wave: flip kz.
+    kz = -kz
+    kρ = np.sqrt(kx * kx + ky * ky)
+    kr = np.sqrt(kρ * kρ + kz * kz)
+    inv_kr = 1. / kr
+    sinkr = np.sin(kr)
+    coskr = np.cos(kr)
+    cosθ = kz * inv_kr
+    sinθ = kρ * inv_kr
+    if kρ > 0.:
+        cosφ = kx / kρ
+        sinφ = ky / kρ
+    else:
+        cosφ = 1.
+        sinφ = 0.
+
+    # Riccati-Bessel starting values, page 478.  The sign of the
+    # imaginary part selects h_n^(1) (z > 0) or h_n^(2) (z < 0).
+    if kz > 0.:
+        s = 1.
+    elif kz < 0.:
+        s = -1.
+    else:
+        s = 0.
+    if not bohren:
+        s = -s
+    factor = 1.j * s
+    ξ_nm2 = coskr + factor * sinkr   # \xi_{-1}(kr)
+    ξ_nm1 = sinkr - factor * coskr   # \xi_0(kr)
+
+    # Angular function starting values (4.47), page 95
+    π_nm1 = 0.                       # \pi_0(\cos\theta)
+    π_n = 1.                         # \pi_1(\cos\theta)
+
+    # scattered field in spherical coordinates (r, θ, φ)
+    Er = 0.j
+    Eθ = 0.j
+    Eφ = 0.j
+    for n in range(1, an.shape[0]):
+        # Legendre upward recurrence, Wiscombe (1980)
+        swisc = π_n * cosθ
+        twisc = swisc - π_nm1
+        τ_n = π_nm1 - n * twisc           # -\tau_n(\cos\theta)
+
+        # Riccati-Bessel upward recurrence, page 478
+        ξ_n = c2[n] * (ξ_nm1 * inv_kr) - ξ_nm2
+        Dn = n * (ξ_n * inv_kr) - ξ_nm1   # Deirmendjian
+
+        # vector spherical harmonics (4.50)
+        Mθ = π_n * ξ_n       # Mo1n[1], divided by cosφ/kr
+        Mφ = τ_n * ξ_n       # Mo1n[2], divided by sinφ/kr
+        Nθ = τ_n * Dn        # Ne1n[1], divided by cosφ/kr
+        Nφ = π_n * Dn        # Ne1n[2], divided by sinφ/kr
+        # Ne1n[0] = (n*n + n) * Mθ, folded into an0
+
+        # the scattered field in spherical coordinates (4.45)
+        Er += an0[n] * Mθ
+        Eθ += an[n] * Nθ - bn[n] * Mθ
+        Eφ += an[n] * Nφ - bn[n] * Mφ
+
+        # upward recurrences
+        π_nm1 = π_n
+        π_n = swisc + c3[n] * twisc
+        ξ_nm2 = ξ_nm1
+        ξ_nm1 = ξ_n
+
+    # restore geometric factors divided out of VSH for accuracy
+    Er *= cosφ * sinθ * inv_kr * inv_kr
+    Eθ *= cosφ * inv_kr
+    Eφ *= sinφ * inv_kr
+    return Er, Eθ, Eφ, cosθ, sinθ, cosφ, sinφ
+
+
 def _make_kernel(parallel: bool) -> Kernel:
     '''Compile the scattered-field kernel.
 
@@ -83,8 +191,6 @@ def _make_kernel(parallel: bool) -> Kernel:
     '''
     loop = prange if parallel else range
 
-    # error_model='numpy': a division by zero gives inf or NaN, as in the
-    # NumPy implementation, instead of raising ZeroDivisionError
     @njit(fastmath=True, cache=True, parallel=parallel, error_model='numpy')
     def kernel(kdr: Reals,
                an0: Complexes,
@@ -97,89 +203,22 @@ def _make_kernel(parallel: bool) -> Kernel:
                bohren: bool) -> None:
         '''Scattered field, one point at a time.
 
-        The partial-wave sums of all points are independent, so each
-        point is carried through the Riccati-Bessel and Legendre upward
-        recurrences with scalar variables.  Nothing is allocated, and
-        the loop over points can run in parallel.
+        The partial-wave sums of all points are independent, so the
+        loop over points can run in parallel.
         '''
         npts = kdr.shape[1]
-        norders = an.shape[0]
         for i in loop(npts):
-            # GEOMETRY
-            # Illumination propagates along -z, so a particle above the
-            # focal plane (z > 0) produces a diverging wave: flip kz.
-            kx = kdr[0, i]
-            ky = kdr[1, i]
-            kz = -kdr[2, i]
-            kρ = np.sqrt(kx * kx + ky * ky)
-            kr = np.sqrt(kρ * kρ + kz * kz)
-            inv_kr = 1. / kr
-            sinkr = np.sin(kr)
-            coskr = np.cos(kr)
-            cosθ = kz * inv_kr
-            sinθ = kρ * inv_kr
-            if kρ > 0.:
-                cosφ = kx / kρ
-                sinφ = ky / kρ
-            else:
-                cosφ = 1.
-                sinφ = 0.
-
-            # Riccati-Bessel starting values, page 478.  The sign of the
-            # imaginary part selects h_n^(1) (z > 0) or h_n^(2) (z < 0).
-            if kz > 0.:
-                s = 1.
-            elif kz < 0.:
-                s = -1.
-            else:
-                s = 0.
-            if not bohren:
-                s = -s
-            factor = 1.j * s
-            ξ_nm2 = coskr + factor * sinkr   # \xi_{-1}(kr)
-            ξ_nm1 = sinkr - factor * coskr   # \xi_0(kr)
-
-            # Angular function starting values (4.47), page 95
-            π_nm1 = 0.                       # \pi_0(\cos\theta)
-            π_n = 1.                         # \pi_1(\cos\theta)
-
-            # scattered field in spherical coordinates (r, θ, φ)
-            Er = 0.j
-            Eθ = 0.j
-            Eφ = 0.j
-            for n in range(1, norders):
-                # Legendre upward recurrence, Wiscombe (1980)
-                swisc = π_n * cosθ
-                twisc = swisc - π_nm1
-                τ_n = π_nm1 - n * twisc           # -\tau_n(\cos\theta)
-
-                # Riccati-Bessel upward recurrence, page 478
-                ξ_n = c2[n] * (ξ_nm1 * inv_kr) - ξ_nm2
-                Dn = n * (ξ_n * inv_kr) - ξ_nm1   # Deirmendjian
-
-                # vector spherical harmonics (4.50)
-                Mθ = π_n * ξ_n       # Mo1n[1], divided by cosφ/kr
-                Mφ = τ_n * ξ_n       # Mo1n[2], divided by sinφ/kr
-                Nθ = τ_n * Dn        # Ne1n[1], divided by cosφ/kr
-                Nφ = π_n * Dn        # Ne1n[2], divided by sinφ/kr
-                # Ne1n[0] = (n*n + n) * Mθ, folded into an0
-
-                # the scattered field in spherical coordinates (4.45)
-                Er += an0[n] * Mθ
-                Eθ += an[n] * Nθ - bn[n] * Mθ
-                Eφ += an[n] * Nφ - bn[n] * Mφ
-
-                # upward recurrences
-                π_nm1 = π_n
-                π_n = swisc + c3[n] * twisc
-                ξ_nm2 = ξ_nm1
-                ξ_nm1 = ξ_n
-
-            # restore geometric factors divided out of VSH for accuracy
-            Er *= cosφ * sinθ * inv_kr * inv_kr
-            Eθ *= cosφ * inv_kr
-            Eφ *= sinφ * inv_kr
-
+            Er, Eθ, Eφ, cosθ, sinθ, cosφ, sinφ = _point(
+                kdr[0, i],
+                kdr[1, i],
+                kdr[2, i],
+                an0,
+                an,
+                bn,
+                c2,
+                c3,
+                bohren,
+            )
             if cartesian:       # incident wave along z, polarized along x
                 out[0, i] = (Er * sinθ * cosφ + Eθ * cosθ * cosφ
                              - Eφ * sinφ)
@@ -194,8 +233,69 @@ def _make_kernel(parallel: bool) -> Kernel:
     return kernel
 
 
+def _make_intensity_kernel(parallel: bool) -> IntensityKernel:
+    '''Compile the kernel for the hologram of one particle.
+
+    Parameters
+    ----------
+    parallel : bool
+        If True, the loop over points is a ``prange`` and runs on all
+        Numba threads; otherwise it is an ordinary loop.
+
+    Returns
+    -------
+    kernel : numba.core.registry.CPUDispatcher
+        ``kernel(coordinates, r_p, k, phase, an0, an, bn, c2, c3, out,
+        bohren)``, which writes the intensity at every point of
+        ``coordinates`` into ``out``.
+    '''
+    loop = prange if parallel else range
+
+    @njit(fastmath=True, cache=True, parallel=parallel, error_model='numpy')
+    def kernel(coordinates: Reals,
+               r_p: Reals,
+               k: float,
+               phase: complex,
+               an0: Complexes,
+               an: Complexes,
+               bn: Complexes,
+               c2: Reals,
+               c3: Reals,
+               out: Reals,
+               bohren: bool) -> None:
+        '''Intensity of the field and the reference wave, by points.
+
+        No array of the field is made: writing one, and reading it again
+        to form the intensity, takes a good part of the time of a
+        hologram when the loop runs on many threads.
+        '''
+        for i in loop(coordinates.shape[1]):
+            Er, Eθ, Eφ, cosθ, sinθ, cosφ, sinφ = _point(
+                k * (coordinates[0, i] - r_p[0]),
+                k * (coordinates[1, i] - r_p[1]),
+                k * (coordinates[2, i] - r_p[2]),
+                an0,
+                an,
+                bn,
+                c2,
+                c3,
+                bohren,
+            )
+            # |x + E|^2 = 1 + 2 Re(Ex) + |E|^2, where |E|^2 is the same in
+            # spherical coordinates and does not depend on the phase
+            Ex = phase * (Er * sinθ * cosφ + Eθ * cosθ * cosφ - Eφ * sinφ)
+            out[i] = (1. + 2. * Ex.real
+                      + Er.real * Er.real + Er.imag * Er.imag
+                      + Eθ.real * Eθ.real + Eθ.imag * Eθ.imag
+                      + Eφ.real * Eφ.real + Eφ.imag * Eφ.imag)
+
+    return kernel
+
+
 _serial_kernel = _make_kernel(False)
 _parallel_kernel = _make_kernel(True)
+_serial_intensity = _make_intensity_kernel(False)
+_parallel_intensity = _make_intensity_kernel(True)
 
 # Numba's default threading layer ('workqueue') aborts the process if a
 # parallel kernel is entered by two Python threads at once.  Serializing the
@@ -232,6 +332,11 @@ class numbaLorenzMie(LorenzMie):
     allocates and streams a temporary for every statement and is no
     faster than NumPy.)  The first call triggers JIT compilation
     (warm-up); subsequent calls use the cached compiled function.
+
+    :meth:`hologram` has a kernel of its own for a single particle, which
+    computes the intensity directly.  Several particles, and a subclass that
+    changes the field (such as an aberrated model), take the intensity of
+    ``field()``.
 
     The class attribute ``method = 'numba numpy'`` allows
     :class:`~pylorenzmie.analysis.Optimizer` to select a compatible model.
@@ -372,12 +477,46 @@ class numbaLorenzMie(LorenzMie):
         if out.shape[1] != kdr.shape[1]:
             out = np.empty((3, kdr.shape[1]), dtype=complex)
         constants = _partial_wave_constants(ab)
-        if (self.parallel and not _FORKED and
-                kdr.shape[1] >= self.parallel_threshold):
+        if self._use_threads(kdr.shape[1]):
             with _PARALLEL_LOCK:
                 _parallel_kernel(kdr, *constants, out, cartesian, bohren)
         else:
             _serial_kernel(kdr, *constants, out, cartesian, bohren)
+        return out
+
+    def _use_threads(self, npts: int) -> bool:
+        '''Whether to evaluate this many points on all Numba threads.'''
+        return (self.parallel and not _FORKED
+                and npts >= self.parallel_threshold)
+
+    def _field_is_plain(self) -> bool:
+        '''Whether the field is the one that the kernels compute.
+
+        A subclass that overrides a step of the field, as an aberrated
+        model does, must have its hologram computed from that field.
+        '''
+        cls = type(self)
+        return (cls.field is LorenzMie.field
+                and cls.scattered_field is LorenzMie.scattered_field
+                and cls.lorenzmie is numbaLorenzMie.lorenzmie)
+
+    def hologram(self, bohren: bool = True) -> Image:
+        if len(self.particle) != 1 or not self._field_is_plain():
+            return super().hologram(bohren=bohren)
+        particle = self.particle[0]
+        k = float(self.instrument.wavenumber())
+        r_p = np.asarray(particle.r_p + particle.r_0, dtype=np.float64)
+        ab = particle.ab(self.instrument.n_m, self.instrument.wavelength)
+        coordinates = np.ascontiguousarray(self.coordinates, dtype=np.float64)
+        npts = coordinates.shape[1]
+        out = np.empty(npts)
+        args = (coordinates, r_p, k, complex(np.exp(-1.j * k * r_p[2])),
+                *_partial_wave_constants(ab), out, bohren)
+        if self._use_threads(npts):
+            with _PARALLEL_LOCK:
+                _parallel_intensity(*args)
+        else:
+            _serial_intensity(*args)
         return out
 
 
