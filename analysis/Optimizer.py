@@ -259,6 +259,9 @@ class Optimizer(LMObject):
         ``method``: ``'lm'`` (Levenberg-Marquardt, default), ``'trf'``,
         or ``'dogbox'``, the algorithms of scipy, or ``'broyden'``
         (:func:`~pylorenzmie.analysis.broyden.broyden_least_squares`).
+        The optimizer of a GPU calculator has ``'device'`` too, and its
+        default is ``'auto'`` (see
+        :class:`~pylorenzmie.analysis.DeviceOptimizer.DeviceOptimizer`).
         Neither ``'lm'`` nor ``'broyden'`` can use a loss other than
         ``'linear'``.
 

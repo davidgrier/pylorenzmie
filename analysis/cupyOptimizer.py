@@ -2,10 +2,10 @@
 
 :class:`cupyOptimizer` is an :class:`~pylorenzmie.analysis.Optimizer.Optimizer`
 for the :class:`~pylorenzmie.theory.cupyLorenzMie.cupyLorenzMie` calculator.
-The hologram and the residual are computed on the GPU, and only the residual
-vector is copied to the processor for the solver; with the method
-``'device'``, the solver runs on the GPU too.  It needs the ``cupy``
-package.
+The hologram and the residual are computed on the GPU.  With the method
+``'device'`` the solver runs there too; with a method of scipy the residual
+vector is copied to the processor for the solver.  The default, ``'auto'``,
+chooses by the number of pixels.  It needs the ``cupy`` package.
 '''
 
 from typing import Any
@@ -23,20 +23,20 @@ class cupyOptimizer(DeviceOptimizer):
 
     Subclass of :class:`~pylorenzmie.analysis.DeviceOptimizer.DeviceOptimizer`
     that keeps hologram computation and residual evaluation on the GPU.  The
-    pixels are copied to the GPU when a fit starts, and only the residual
-    vector comes back to the CPU for the solver.
+    pixels are copied to the GPU when a fit starts.
 
     Inherits from
     :class:`~pylorenzmie.analysis.DeviceOptimizer.DeviceOptimizer`.
 
-    The solver is that of scipy, by default: only the residual is computed
-    on the GPU, and each residual vector is copied to the processor.  With
-    ``settings['method'] = 'device'`` the whole fit runs on the GPU, with
+    By default (``settings['method'] = 'auto'``) a fit of at least
+    ``auto_threshold`` pixels runs on the GPU as a whole, and a smaller
+    one uses the solver of scipy, which gets each residual vector from the
+    GPU.  With ``settings['method'] = 'device'`` the whole fit always runs on
+    the GPU, with
     :func:`~pylorenzmie.analysis.devicelm.device_least_squares`, and only
-    the normal equations of a few parameters come back.  On a TITAN RTX that
-    is 2 to 5 times faster for least squares (3.5 to 7.7 times for a robust
-    loss) for an image of 40,000 pixels or more, and no faster for one of
-    10,000 pixels or fewer.  The solver does least squares or a
+    the normal equations of a few parameters come back.  That is faster for
+    an image of 40,000 pixels or more, and not for one of 10,000 pixels or
+    fewer.  The solver does least squares or a
     Cauchy loss (``loss='cauchy'``, with ``f_scale`` a number or
     ``'auto'``) with ``ftol``, ``xtol``, ``gtol`` and ``max_nfev``, and
     refuses bounds and anything else that scipy would do.  The

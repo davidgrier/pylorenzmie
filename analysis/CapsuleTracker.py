@@ -98,8 +98,8 @@ class CapsuleTracker:
     shape : dict
         ``a_p``, ``l_p`` and ``n_p`` of the cell, in μm and none.
     fraction : float, optional
-        Fraction of the pixels that :meth:`track` fits.  A quarter takes
-        XX        azimuth than all of them (250 ms). Default: 1.
+        Fraction of the pixels that :meth:`track` fits.  With fewer pixels
+        a frame is fitted faster and its pose is less certain.  Default: 1.
 
     Attributes
     ----------

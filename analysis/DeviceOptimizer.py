@@ -41,8 +41,9 @@ class DeviceOptimizer(Optimizer):
     '''Optimizer with the residual, and optionally the solver, on a GPU.
 
     Subclass of :class:`~pylorenzmie.analysis.Optimizer.Optimizer`.  The
-    solver is that of scipy by default: only the residual is computed on the
-    device, and each residual vector is copied to the processor.  With
+    solver is chosen for each fit by default (``'auto'``, below).  With the
+    solver of scipy, only the residual is computed on the device, and each
+    residual vector is copied to the processor.  With
     ``settings['method'] = 'device'`` the whole fit runs on the device, with
     :func:`~pylorenzmie.analysis.devicelm.device_least_squares`, and only the
     normal equations of a few parameters come back.  The solver does least

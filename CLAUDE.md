@@ -182,6 +182,9 @@ the ones that are installed.  `pyqtgraph` is a core dependency.
 * A widget does not redefine a signal of its base class: PySide6 does not
   allow it.  `DoubleSlider` catches the change of its value in
   `sliderChange`, and `DoubleSpinBox` listens to its line edit.
+* A signal connects to a method with `@Slot`, not to a plain method or a
+  lambda (`tests/test_slots.py`).  A slot that serves several senders asks
+  `self.sender()`.
 * There are no Qt properties (`Property`): a property is a Python `property`.
 * The stubs of the bindings type many getters as returning `None`;
   `pylorenzmie.lmtool.required.required` says that Qt made the object.  The
@@ -444,6 +447,7 @@ water (`water.py`), and the example holograms that ship with the package
 - Tests use `unittest`; the runner is `pytest`.
 - All test images live in `tests/data/`. Reference them via
   `Path(__file__).parent / 'data' / 'filename.png'`.
+- `tests/conftest.py` delivers the queued Qt calls of each test when it ends.
 - `# pragma: no cover` on all `if __name__ == '__main__':` guards.
 - Every source directory is tested: `tests/test_tools.py` loads the scripts of
   `tools/` from their files (importing one must not do its work), and checks
@@ -451,6 +455,13 @@ water (`water.py`), and the example holograms that ship with the package
   script is a `main()` and a guard, so that a test can import it.
 
 ## Documentation
+
+`DECISIONS.md` has the choices that have been made and the measurements behind
+them, `TODO.md` only open work, and `CHANGELOG.md` what changed for users.
+Finish an item of `TODO.md` by deleting it.  Read `DECISIONS.md` before
+reopening a question.  Measurements, dates and history do not belong in a
+guide of `docs/`.  An example in `README.md` or in a guide must run as it is
+printed: `tests/test_docs.py` runs them.
 
 Sphinx documentation uses the **PyData Sphinx Theme** (`pydata-sphinx-theme`)
 with NYU brand colors applied via `docs/_static/nyu.css`:

@@ -112,64 +112,37 @@ bounds:
 
    feature.optimizer.settings['method'] = 'broyden'
 
-With a CuPy calculator and
-:class:`~pylorenzmie.analysis.cupyOptimizer.cupyOptimizer` (which a ``Feature``
-does not choose: use it as below) the method ``'device'`` runs the whole fit
-on the GPU, and only the normal equations of a few parameters come back.  On a
-TITAN RTX it fits a whole image of 40,000 pixels in 25 ms, of 260,000 in 54 ms
-and of a megapixel in 0.18 s (the robust loss takes 44, 96 and 260 ms).  That
-is 2 to 5 times faster than the same optimizer with the solver of scipy (3.5 to
-7.7 times for the robust loss) and 10 to 22 times faster than Numba, but no
-faster for 10,000 pixels or fewer.
-It does least squares and the robust Cauchy loss, with the same
-uncertainties, and takes neither bounds nor the other settings of scipy:
+Fitting on a GPU
+~~~~~~~~~~~~~~~~
+
+A feature whose model is a GPU calculator (see
+`Speed: the Numba backend and threads`_) gets the optimizer of that GPU,
+:class:`~pylorenzmie.analysis.torchOptimizer.torchOptimizer` or
+:class:`~pylorenzmie.analysis.cupyOptimizer.cupyOptimizer`, and nothing else
+changes:
 
 .. code-block:: python
 
-   from pylorenzmie.analysis.cupyOptimizer import cupyOptimizer
-   from pylorenzmie.theory.cupyLorenzMie import cupyLorenzMie
-
-   model = cupyLorenzMie()
-   model.particle.r_p = [data.shape[1]//2, data.shape[0]//2, 330.]
-   model.particle.a_p = 1.0
-   model.particle.n_p = 1.45
-   optimizer = cupyOptimizer(model=model)
-   optimizer.settings['method'] = 'device'
-   result = optimizer.optimize(Hologram(data))
-
-The same method is in
-:class:`~pylorenzmie.analysis.torchOptimizer.torchOptimizer`, for the
-:class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie` calculator on CUDA
-and Apple GPUs (untested on Intel).  Import it from its module, because
-``pylorenzmie.analysis`` does not load torch.  On a TITAN RTX it is 4 to 6
-times faster than the same optimizer with the solver of scipy for 40,000 pixels
-or more (9 times for the robust loss), 7 to 23 times faster than Numba (11 to
-23 for the robust loss), and no faster for 10,000 pixels or fewer.  Its
-uncertainties come from a Jacobian by central differences in single
-precision, and agree with those of the double-precision fit to 0.4%.  On an
-Apple M1 Pro (Metal, sums in single precision) a whole image of 40,000 pixels
-takes 17 ms and of 640,000 pixels 89 ms, 3 times faster than the solver of
-scipy at the larger size and 100 times faster than Numba, with parameters
-within 0.1 sigma of Numba's and uncertainties within 1.4% (forward
-differences; no faster than scipy below about 10,000 pixels):
-
-.. code-block:: python
-
-   from pylorenzmie.analysis.torchOptimizer import torchOptimizer
    from pylorenzmie.theory.torchLorenzMie import torchLorenzMie
 
    model = torchLorenzMie()
-   optimizer = torchOptimizer(model=model)
-   optimizer.settings['method'] = 'device'
+   model.instrument.wavelength = 0.447
+   model.instrument.magnification = 0.048
+   model.instrument.n_m = 1.340
+   model.particle.r_p = [data.shape[1]//2, data.shape[0]//2, 330.]
+   model.particle.a_p = 1.0
+   model.particle.n_p = 1.45
 
-The default method of these optimizers is ``'auto'``, which chooses for each
-fit: the device solver for at least ``auto_threshold`` pixels (20,000) when
-the settings have nothing that it refuses (bounds, a loss other than least
-squares and Cauchy, other settings of scipy), and the solver of scipy
-otherwise (``'lm'``, or ``'trf'`` for a robust loss or bounds).  The
-attribute ``solver`` of the optimizer says which one the last fit used.
-:meth:`Optimizer.for_model() <pylorenzmie.analysis.Optimizer.Optimizer.for_model>`
-returns the optimizer that goes with a model, and ``Feature`` and ``Frame`` use it.
+   feature = Feature(Hologram(data), model=model)
+   result = feature.optimize()
+   print(feature.optimizer.solver)      # what the fit ran on
+
+A fit of 20,000 pixels or more (``auto_threshold`` of the optimizer) runs on
+the GPU as a whole, where it is several times faster than with the solver of
+scipy.  A smaller fit gains nothing from that, and uses scipy.  So does one
+with settings that the GPU solver does not take: bounds, or a loss other than
+least squares and Cauchy.  To choose yourself, set
+``optimizer.settings['method']`` to ``'device'``, or to a method of scipy.
 
 See :class:`~pylorenzmie.analysis.Optimizer.Optimizer` for all of the
 settings.
@@ -180,15 +153,12 @@ Starting values and large spheres
 A fit improves the starting values; it does not search.  The hologram of a
 sphere of a few micrometers has ripples in its dependence on the radius and
 the index, and a fit that starts in the wrong ripple ends in a local minimum,
-with a reduced chi-squared (``redchi``) well above 1.  On simulated holograms
-of 201 by 201 pixels with 2% noise, starting values that were 2% off led to
-the right fit every time for a radius of 1 um or less, in half of the fits
-for 2 um, and almost never for 3 um, whose basin of attraction is about 0.3%
-of the radius wide.  The estimators of ``pylorenzmie.analysis`` do not always
-start close enough either: ``Estimator`` started none of the fits of 2 and
-3 um spheres in the basin, and ``RadialEstimator`` 3 of 8 and none.  Check
-``redchi`` of a fit of a large sphere, and do not trust its uncertainties
-when ``redchi`` is far above 1.
+with a reduced chi-squared (``redchi``) well above 1.  Starting values within
+2% are close enough for a radius of 1 um or less.  For 2 um they lead to the
+right fit about half of the time, and for 3 um hardly ever: the radius must
+then be known to about 0.3%.  The estimators of ``pylorenzmie.analysis`` do
+not reliably start that close.  Check ``redchi`` of a fit of a large sphere,
+and do not trust its uncertainties when ``redchi`` is far above 1.
 
 Analyzing a full frame
 ----------------------
@@ -254,9 +224,8 @@ empty or says why not to trust the particle.  A particle for which CATCH has
 no estimate keeps its row, with empty values and ``success`` False.  Pass the
 saturated pixels of the image, if there are any, as
 ``frame.analyze(data, saturated=saturated)``.  For many frames,
-``CATCHAnalyzer(instrument, compile=True)`` found particles about twice as
-fast after the first frame on an Apple GPU, though the fits take most of the
-time of a frame.
+``CATCHAnalyzer(instrument, compile=True)`` finds particles faster after the
+first frame, though the fits take most of the time of a frame.
 
 The networks were trained for a range of pixel sizes, measured in wavelengths
 in the medium; ``found.attrs['warning']`` of ``catch.localize(data)`` says if
@@ -288,29 +257,23 @@ recurrences of the Mie coefficients, which a global search evaluates for
 every candidate.
 
 The GPU calculators are never chosen automatically, because they pay off
-for large images, not for the small masked fits that are typical.
-:class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie` runs on CUDA GPUs
-(Triton) and on Apple GPUs (Metal, through PyTorch's MPS back end) in single
-precision; on an Apple M1 Pro it fits a particle in an image of 25,000 or more
-pixels two to three times faster than Numba does, and takes about as long
-for a masked fit of a few thousand pixels.  CuPy needs a CUDA GPU.
-On a TITAN RTX (Intel i7-6700K, 8 threads; torch 2.15, Triton 3.9, CuPy
-14.2 for CUDA 13, driver 595, CUDA 13.2), a fit of one sphere to a whole
-image takes the same time with CuPy, Torch and Numba at 4,000 pixels
-(20 to 30 ms), and is faster on the GPU as the image grows: CuPy takes 84
-ms at 90,000 pixels (Numba 350 ms) and 0.94 s at a megapixel (Numba 3.6
-s).  Torch takes 165 ms and 1.1 s.  CuPy in double precision
-(``double_precision=True``) computes a hologram of a megapixel in 15 ms,
-nine times longer than in single precision (1.6 ms), but a fit takes only
-1.2 to 1.7 times longer (145 ms at 90,000 pixels, 1.1 s at a megapixel),
-and it is still 3 times faster than Numba at a megapixel.  The
-single-precision holograms of CuPy and Torch agree with the double-precision
-ones to 2e-6 or better (NumPy, Numba and JAX work in double precision).
-JAX is slower than Numba.
-``tools/benchmark_fits.py`` in the repository times these fits on your own
-machine (``python tools/benchmark_fits.py``): it prints the versions of the
-libraries, the time of each backend and solver at each image size, and how
-well the fits agree.  The times above depend on the hardware.
+for large images, not for the small masked fits that are typical:
+
+* :class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie` runs on CUDA GPUs
+  (Triton) and on Apple GPUs (Metal, through PyTorch's MPS back end), in single
+  precision.
+* :class:`~pylorenzmie.theory.cupyLorenzMie.cupyLorenzMie` needs a CUDA GPU.
+  It works in single precision too, unless it is given
+  ``double_precision=True``, which is slower.
+* :class:`~pylorenzmie.theory.jaxLorenzMie.jaxLorenzMie` has an analytical
+  Jacobian, and is slower than Numba on a processor.
+
+A fit of a few thousand pixels takes about as long on a GPU as with Numba, and
+one of 100,000 pixels or more is several times faster.  How much depends on
+the hardware: ``python tools/benchmark_fits.py``, in the repository, times
+each backend and solver on your own machine and says how well their fits
+agree.  Single precision is enough for a fit (see :doc:`architecture`).
+
 To use one, set the environment variable ``PYLORENZMIE_BACKEND`` to
 ``numpy``, ``numba``, ``torch``, ``jax`` or ``cupy`` (an unavailable choice
 raises ``ImportError``), or import the class from its module, for example

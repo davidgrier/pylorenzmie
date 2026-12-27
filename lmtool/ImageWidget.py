@@ -9,7 +9,7 @@ import pyqtgraph as pg
 class ImageWidget(pg.GraphicsLayoutWidget):
     '''Image display with a circular ROI for selecting a particle region.'''
 
-    #: Emitted with ``(x, y)`` centre coordinates when the ROI moves.
+    #: Emitted with ``(x, y)`` center coordinates when the ROI moves.
     roiChanged = Signal(float, float)
     #: Emitted with the new radius in pixels when the ROI is resized.
     radiusChanged = Signal(int)

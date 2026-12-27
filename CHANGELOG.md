@@ -86,6 +86,12 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Documentation
 
+* `DECISIONS.md` has the choices that have been made and the measurements
+  behind them; `TODO.md` has only open work.
+* The guides say which calculator and solver to choose, without tables of
+  times.  The quickstart no longer says that a `Feature` does not use the GPU
+  optimizer: it does.
+* The docstrings of the GPU optimizers say that `'auto'` is their default.
 * The modules of the spherocylinder model, the estimator and the tracker, the
   README and the page of `ecolitool` cite the literature that they follow:
   the T-matrix method (Waterman; Mishchenko and Travis), the fits of
@@ -99,6 +105,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 ### Tests
 
 * `ecolitool` starts from its launcher.
+* The Python examples of the README and of the guides are run, and every
+  signal of the applications connects to a `@Slot` method.
 
 ## [3.18.0] - 2026-12-12
 

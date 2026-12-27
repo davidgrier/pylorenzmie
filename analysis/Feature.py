@@ -112,7 +112,6 @@ class Feature(Hologram):
 
         m = Mask()
         m.shape = self.data.shape
-        # TODO: detect bad pixels to exclude from Mask
         m.exclude = self.excluded
 
         if estimator is None:

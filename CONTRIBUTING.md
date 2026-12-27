@@ -66,8 +66,11 @@ with warnings as errors.
 
 Document every public class, method and function. The documentation build
 checks every cross-reference (`nitpicky`), so a broken one fails it. Build it
-with `python -m sphinx -b html docs docs/_build/html`, and run the examples in the docstrings; a doctest keeps an
-example honest. A change that users can see goes into `CHANGELOG.md` under
+with `python -m sphinx -b html docs docs/_build/html`, and run the examples in
+the docstrings; a doctest keeps an example honest. The Python examples of the
+README and of the guides are run by `tests/test_docs.py`. A choice that
+somebody might make again, and the measurements behind it, go into
+`DECISIONS.md`; open work goes into `TODO.md`. A change that users can see goes into `CHANGELOG.md` under
 *Unreleased*, and a breaking change says how to update.
 
 ## Commits and pull requests

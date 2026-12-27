@@ -18,7 +18,7 @@ class RadialEstimator(_DESearch, BaseEstimator):
     '''Estimate particle parameters by global search on the azimuthal profile.
 
     Computes the azimuthal average of the hologram once, then uses
-    differential evolution (DE) to find the parameter set that minimises
+    differential evolution (DE) to find the parameter set that minimizes
     the residual between a 1-D radial model evaluation and that profile.
 
     Because a sphere's hologram is rotationally symmetric, the full 2-D pixel

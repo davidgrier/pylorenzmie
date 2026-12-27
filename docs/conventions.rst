@@ -49,7 +49,12 @@ Holograms and fits
 * **Saturated pixels** are left out of fits, and only the raw image shows
   which they are.  A :class:`~pylorenzmie.analysis.Hologram.Hologram` carries
   them in ``saturated``; NaN and infinite pixels are left out as well.  A
-  pixel is not saturated just because it is the brightest one::
+  pixel is not saturated just because it is the brightest one:
+
+  .. code-block:: python
+
+      from pylorenzmie.analysis import Frame
+      from pylorenzmie.utilities import Normalizer, imread
 
       raw = imread('hologram.png')    # in the type of the file
       normalizer = Normalizer.read('background.png')

@@ -59,8 +59,8 @@ wavelength of 0.45 μm) is outside what it computes.
 Examples
 --------
 
-The images in ``docs/tutorials`` are synthetic holograms of three cells, 161 pixels square with several rings each,
-made by ``tools/make_ecoli_examples.py`` with the model of the program at its
+The images in ``docs/tutorials`` are synthetic holograms of three cells,
+161 pixels square with several rings each, made by ``tools/make_ecoli_examples.py`` with the model of the program at its
 default optics (wavelength 0.447 μm, 0.048 μm per pixel, index of the medium
 1.34) and noise of 0.02, in 8 bits with a background of 128 gray levels::
 

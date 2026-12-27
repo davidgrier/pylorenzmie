@@ -59,8 +59,8 @@ checks that its own ``method`` is part of the model's.
 :func:`~pylorenzmie.theory.Aberrated.Aberrated` wraps any calculator with the
 aberrations of the microscope as phase factors, and
 :func:`~pylorenzmie.theory.Distorted.Distorted` applies them as the exact
-distortions of the operator formalism (NumPy and Numba calculators).  Which calculator ``pylorenzmie.theory``
-exports as ``LorenzMie`` is decided when the package is imported; see the
+distortions of the operator formalism (NumPy and Numba calculators).  Which
+calculator ``pylorenzmie.theory`` exports as ``LorenzMie`` is decided when the package is imported; see the
 theory page of the API reference.
 
 Single precision
@@ -82,18 +82,11 @@ partial-wave sum accurate in single precision:
   :math:`d_n = \pi_n - \pi_{n-1}`.  Near the axis :math:`\cos\theta`
   rounds to a single-precision number that has lost the angle, and the
   recurrence amplifies the error over the many orders of a large sphere.
-  This was the dominant error for spheres of 2 um and more.  Recurring on a
-  difference to avoid cancellation at small angles is an old idea in Mie
-  codes; the new part is its use in single precision for the field of a
-  hologram.
 
-The Triton kernels (CUDA) and the CuPy kernel make the same two choices.  Against the
-double-precision Numba calculator, the
-error of a hologram is 3e-6 in the median and 1e-3 at worst (a sphere
-nearly touching the focal plane) for radii of 0.5 to 5 um at heights of 100
-to 700 pixels; for a sphere of 5 um at 400 pixels it is 1e-4, where it was
-3e-2.  On a CUDA GPU the median of the worst error is 7e-6 and the worst is
-3e-3.  The error grows as the sphere approaches the focal plane.
+The Metal, Triton and CuPy kernels all make these two choices.  The error of
+a hologram is then far below the noise of a camera: typically less than 1e-5
+for radii of 0.5 to 5 um at heights of 100 to 700 pixels, and 3e-3 at worst.
+It grows as the sphere approaches the focal plane.
 ``test_single_precision_is_accurate`` in ``tests/test_torchlorenzmie.py``
 checks it.
 

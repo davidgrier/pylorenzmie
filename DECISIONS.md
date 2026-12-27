@@ -1,0 +1,164 @@
+# pylorenzmie: decisions
+
+Choices that have been made, with the reason for each and, where there is one,
+what would reopen it, and the measurements behind them.  Open work is in
+[TODO.md](TODO.md), and what changed for users in
+[CHANGELOG.md](CHANGELOG.md).  The details of the older entries are in the
+history: `git show 2d2d0a2:TODO.md`.
+
+## Results and errors
+
+- **Nothing that was asked for is replaced silently** (2026-12-27).  A name
+  that an object does not have, or a mask of the wrong shape, is an error, and
+  nothing is set.  A misspelled `fixed` used to leave the parameter free.
+- **An unknown value does not look like a result** (2026-12-27).  The
+  uncertainty of a parameter that the data do not determine is infinite, an
+  estimate that failed is NaN, and a fit that failed has no result.
+- **One particle that fails does not lose the others** (2026-12-27).  Its row
+  has `success` False and the log says why.  Only errors of arithmetic, of
+  values and of a solver are caught; a mistake in the program is raised.
+- **Saturation comes from the raw image.**  Normalized values cannot show it:
+  the brightest pixel is not saturated just because it is the brightest.
+- **`hologram()` has no `cartesian` argument** (2026-12-27).  An intensity does
+  not depend on the components of the field.  Leaving out the projection of
+  two components would save 0.1 to 0.9% of the time with Numba, and works for
+  one particle only.
+
+## Calculators
+
+- **Numba is the default if it works, and NumPy is the reference.**  A GPU
+  calculator or JAX is never chosen automatically: a GPU pays off for large
+  images, not for the masked fits of a few thousand pixels that are typical.
+- **JAX is optional, and its tests are left out of the default run.**  It has
+  the analytical Jacobian, but on a processor it is slower than Numba, because
+  it compiles again whenever the number of partial waves changes, and it
+  computes single spheres only.  Reopen for a use that needs automatic
+  differentiation, or a TPU.
+- **The GPU calculators work in single precision.**  The error of a hologram
+  is far below the noise of a camera, and fits agree with Numba to the noise.
+  CuPy can work in double precision, and Apple GPUs cannot.
+- **The optimizer goes with the calculator** (`Optimizer.for_model`), and the
+  solver with the size of the fit (`'auto'`): on the GPU from 20,000 pixels,
+  scipy below.
+- **`Aberrated` and `Distorted` both stay.**  The first applies aberrations as
+  phase factors and works with every calculator; the second is exact within
+  the operator formalism and works with NumPy and Numba.
+- **A fitted piston is a diagnostic.**  `Aberrated` has it, and fits hold it
+  fixed until it is freed, because it has no physical explanation yet and is
+  nearly degenerate with the index of the particle.
+- **A thin coating is fitted as an effective sphere**, not as a
+  `LayeredSphere`.  A shell of up to about 20 nm with an index close to that of
+  the core is below what one hologram can detect, and its thickness and index
+  are degenerate.  `LayeredSphere` is for microshells, vesicles and shells of
+  high contrast.
+
+## Fitting
+
+- **`lm` is the default method.**  `broyden` is a little more reliable in
+  double precision at about the same cost, but takes neither bounds nor a
+  robust loss, and does worse in single precision.
+- **No analytical Jacobian for Numba** (tried and reverted, 2026-11-24).  It
+  matched finite differences to 1e-9 and made fits no faster: on 720 paired
+  fits it took 0.96 of the time and gave the same outcome in 717.  It cost 3.8
+  to 4.7 holograms, and `lm` with differences spends 5 per iteration.  Reopen
+  with a kernel that costs about 2 holograms or less.  It then needs a guard,
+  because `Aberrated` and `Distorted` inherit `jac_params`, and a check over
+  many fits that the results are the same: in 3 of 12 fits of large spheres
+  the two Jacobians ended in different places.
+- **No batched solver on `torchLorenzMieBatch`.**  Its kernel makes about 6,500
+  holograms of 4,000 pixels a second, and eight cores with Numba 10,000.
+  Reopen if the Triton kernel gets faster.
+- **Overlapping boxes are not paired, and poor fits are not split, by
+  default** (3.13).  A lower reduced chi-squared does not make a pair
+  physical: negative radii and coincident spheres have been accepted.
+- **A robust fit cannot be judged by `split_redchi`.**  Its reduced
+  chi-squared is computed from the robust cost: 1.2 to 1.4 for two overlapping
+  spheres, for which least squares gives 6 to 7.
+- **A fit on a growing radius does not help large spheres.**  Fits on the
+  pixels within 25, 40, 60, 85 and 120 pixels, and then on all, succeeded in
+  52% of cases from `DEEstimator` (48% for a single fit), and did no better
+  than a single fit from displaced true values.
+- **All of CATCH's starting points are tried.**  Fitting only the best, or
+  choosing by the reduced chi-squared, loses fits above 2 um.
+
+## Applications
+
+- **`lmtool` uses the value that is typed** (2026-12-27).  The slider follows
+  it, to the nearest of its steps, and never writes a rounded value back.
+- **`lmtool` fits one particle at a time.**  The analysis of a video belongs
+  in an application of its own, downstream of pylorenzmie as CATCH is.
+- **Signals connect to `@Slot` methods** (2026-12-27), as in QVideo, and not
+  to plain methods or lambdas.  `tests/test_slots.py` checks it.
+- **pylorenzmie does not train a localizer.**  `Localizer` is an algorithm;
+  CATCH has the trained one.
+
+## What has been measured
+
+The times depend on the hardware and on the versions of the libraries.
+`tools/benchmark_fits.py` measures them again.
+
+### Speed
+
+- **Numba**: about 4 times faster than NumPy on one thread, and 10 to 20 times
+  on a machine of ten cores.
+- **Fit of one sphere to a whole image**, TITAN RTX and Intel i7-6700K (torch
+  2.15, Triton 3.9, CuPy 14.2, CUDA 13.2), with the solver of scipy:
+
+  | pixels | Numba | CuPy | CuPy, double | Torch |
+  | --- | --- | --- | --- | --- |
+  | 4,000 | 20 to 30 ms | the same | | the same |
+  | 90,000 | 350 ms | 84 ms | 145 ms | 165 ms |
+  | 1 million | 3.6 s | 0.94 s | 1.1 s | 1.1 s |
+
+- **The same with the solver on the GPU** (`'device'`):
+  - CuPy takes 25 ms for 40,000 pixels, 54 ms for 260,000 and 0.18 s for a
+    megapixel (44, 96 and 260 ms with the robust loss).  That is 2 to 5 times
+    faster than with scipy (3.5 to 7.7 for the robust loss) and 10 to 22 times
+    faster than Numba.
+  - Torch is 4 to 6 times faster than with scipy (9 for the robust loss) and 7
+    to 23 times faster than Numba.
+  - Neither is faster for 10,000 pixels or fewer.
+- **Apple M1 Pro** (Metal): the GPU solver takes 17 ms for 40,000 pixels and
+  89 ms for 640,000, which is 3 times faster than scipy at the larger size and
+  100 times faster than Numba.  With scipy, Torch is 2 to 3 times faster than
+  Numba above about 25,000 pixels.
+- **One hologram of a megapixel** with CuPy takes 1.6 ms in single precision
+  and 15 ms in double.
+- **A call of the Triton kernel** is bound by its launch, not by the sum:
+  0.4 ms for 201 x 201 pixels, and 0.5 ms for 512 x 512.
+
+### Accuracy
+
+- **Single precision**, for radii of 0.5 to 5 um at heights of 100 to 700
+  pixels: the worst error in a hologram is 3e-6 to 7e-6 in the median, about
+  1e-4 for a few um above 200 pixels, and 3e-3 at worst, for a sphere that
+  nearly touches the focal plane.  Before the phase was taken out of the
+  recurrence and the angular functions recurred on 1 - cos(theta), it was up
+  to 0.1 at 5 um.
+- **Uncertainties from the GPU solver** agree with those in double precision
+  to 0.4%.  They come from central differences; forward differences were off
+  by 5% at 3 um.
+- **`CATCHAnalyzer` with all of its starts**, 400 simulated spheres: the radius
+  is within 5 nm for 88%, against 79% from the first start, in 2.5 times the
+  time.
+
+### Large spheres (2026-11-15 and 2026-12-08)
+
+Simulated holograms of 201 x 201 pixels with 2% noise, 0.5 to 5 um, `z_p` of
+150 to 600 pixels.  A fit succeeds if the radius is within 5 nm of the truth,
+which goes with a reduced chi-squared below 1.1.
+
+- **The start is the problem, not the solver**: from inside the valley a fit
+  recovers the truth to under 1 nm, and different solvers end in the same
+  minima.  At 3 um the cost has a minimum every 15 to 30 nm in `a_p`, and the
+  valley of the truth is about 12 nm wide.
+- **Width of the basin**, for 2 um and more, with `z_p`, `a_p` and `n_p` all
+  displaced: 88% succeed at 0.5%, 68% at 1%, 42% at 2% and none at 5%.
+  Spheres of 0.5 and 1 um always fit from 2%.
+- **Estimators**, with `n_p` unknown (180 fits): `DEEstimator` 48%,
+  `Estimator` 38%, a scan of `n_p` from `Estimator` 28 to 36%.  At 5 um all
+  are near 20%.
+- **Narrow bounds help a lot**: 8 of 8 at 3 and at 5 um, with `z_p` of 150 to
+  450 pixels, `a_p` of 0.5 to 6 um and `n_p` of 1.3 to 1.8.
+- **`Estimator` cannot estimate `n_p`**, and needs to be told it: 29 of 45
+  fits succeed at 2 to 4 um with the true index, and 5 of 45 with the default.

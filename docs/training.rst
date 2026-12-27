@@ -139,6 +139,6 @@ Training a localizer
 pylorenzmie does not train a localizer.  Its
 :class:`~pylorenzmie.analysis.Localizer.Localizer` is an algorithm
 (the circle transform and trackpy) with nothing to learn, and a
-neural-network localizer is not part of the package.  `CATCH <https://github.com/davidgrier/CATCH>`_, which
-is built on pylorenzmie, has a trained localizer, and its documentation
+neural-network localizer is not part of the package.
+`CATCH <https://github.com/davidgrier/CATCH>`_, which is built on pylorenzmie, has a trained localizer, and its documentation
 describes how to train one.

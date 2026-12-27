@@ -122,10 +122,10 @@ the image is noisy or badly normalized.  If there are none, or only one, the
 status bar says that as well, and the ROI stays where it is.  The ROI can also
 be set by hand:
 
-* **Drag the ROI centre** to reposition it over the particle.
+* **Drag the ROI center** to reposition it over the particle.
 * **Drag the ROI edge** to resize it so the rings are enclosed.
 
-The ROI centre is used as the initial estimate of the particle's lateral
+The ROI center is used as the initial estimate of the particle's lateral
 position (:math:`x_p, y_p`).
 
 If `CATCH <https://github.com/laltman2/CATCH>`_ is installed in the same
@@ -209,7 +209,7 @@ Fit tab
 The **Fit** tab shows three panels sharing the same spatial axes:
 
 * **Left** — raw cropped hologram from the ROI.
-* **Centre** — current model hologram, on the color scale of the data (the
+* **Center** — current model hologram, on the color scale of the data (the
   model is not clipped).
 * **Right** — normalized residuals ``(data − model) / noise``.
 
@@ -239,7 +239,7 @@ slider cannot be moved, except those of the wavelength, the magnification and
 the index of the medium, which describe the microscope: set them with their
 locks closed, and release one only if a fit is to adjust it.
 
-**Optimizer settings** (right) — controls the behaviour of the least-squares
+**Optimizer settings** (right) — controls the behavior of the least-squares
 solver: pixel fraction, method, loss function, scale of the loss
 (``f_scale``), convergence tolerances and the step of the finite differences.
 
@@ -285,7 +285,7 @@ Workflow
    command line.
 2. **Position the ROI** — lmtool puts it on the first particle it finds;
    choose another with **Particles → Next Particle**, or drag the circle in
-   the Image tab to centre it on the particle and resize it to enclose the
+   the Image tab to center it on the particle and resize it to enclose the
    fringe pattern.
 3. **Adjust parameters** — move the sliders until the Profile tab model curve
    (red) matches the data in fringe spacing and amplitude.  The axial

@@ -237,7 +237,7 @@ def get_device(prefer: str | None = None) -> torch.device:
     Raises
     ------
     RuntimeError
-        If no suitable GPU is available or it cannot be initialised.
+        If no suitable GPU is available or it cannot be initialized.
     '''
     if prefer not in (None, *_DEVICE_TYPES):
         raise ValueError(f'prefer must be one of {_DEVICE_TYPES}, '
@@ -248,7 +248,7 @@ def get_device(prefer: str | None = None) -> torch.device:
                 torch.zeros(1, device=kind)
             except Exception as e:
                 raise RuntimeError(f'{kind} device found but failed to '
-                                   f'initialise: {e}') from e
+                                   f'initialize: {e}') from e
             logger.info('Using %s acceleration', kind)
             return torch.device(kind)
     raise RuntimeError(

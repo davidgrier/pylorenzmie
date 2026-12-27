@@ -115,7 +115,7 @@ class TestDEEstimator(unittest.TestCase):
         self.assertLessEqual(result['z_p'], 250.)
 
     def test_exclude_filters_pixels(self):
-        '''exclude array is honoured: excluded pixels are not sampled.'''
+        '''exclude array is honored: excluded pixels are not sampled.'''
         shape = self.hologram.shape
         exclude = np.zeros(shape, dtype=bool)
         exclude[:, shape[1] // 2:] = True  # exclude right half

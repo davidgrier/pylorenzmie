@@ -189,7 +189,7 @@ class MLPEstimator(BaseEstimator):
     The profile from :func:`~pylorenzmie.lib.Azimuthal.avg` is truncated
     to the first *n_features* values. Positions beyond the profile end
     are padded with ``0.0`` — a sentinel that is clearly outside the
-    normalised hologram range (which is positive and O(1)).  The training
+    normalized hologram range (which is positive and O(1)).  The training
     data uses the same sentinel after random truncation, so the network
     has seen this pattern and uses the zero tail to infer crop size.
 
@@ -219,7 +219,7 @@ class MLPEstimator(BaseEstimator):
         Parameters
         ----------
         hologram : Hologram
-            Normalised hologram crop to analyse.
+            Normalized hologram crop to analyze.
 
         Returns
         -------

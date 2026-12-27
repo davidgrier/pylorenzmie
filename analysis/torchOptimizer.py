@@ -69,9 +69,11 @@ class torchOptimizer(DeviceOptimizer):
 
     Subclass of :class:`~pylorenzmie.analysis.DeviceOptimizer.DeviceOptimizer`
     that keeps hologram computation and residual evaluation on the GPU.  The
-    pixels are copied to the GPU when a fit starts.  By default only the
-    residual vector comes back to the CPU for the solver of scipy; with
-    ``settings['method'] = 'device'`` the whole fit runs on the GPU.
+    pixels are copied to the GPU when a fit starts.  By default
+    (``settings['method'] = 'auto'``) a fit of at least
+    ``auto_threshold`` pixels runs on the GPU as a whole, as it always
+    does with ``'device'``; for a smaller one the residual vector comes back
+    to the CPU for the solver of scipy.
 
     The model is single precision, so the uncertainties of a fit with the
     method ``'device'`` come from a Jacobian in single precision, which
