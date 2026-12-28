@@ -25,6 +25,12 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* `TMatrixLorenzMie` computes a hologram about 7 times faster for 131 x 131
+  pixels, by interpolating the slow part of the field (`interpolate = False`
+  computes it at every pixel).
+* `CapsuleTracker.track` tries the opposite tilt in every frame, so that a cell
+  that turns is not followed with the wrong one, and `TrackedFrame` has `chi2`
+  and the evidence for the sign, `dchi2`.
 * `ecolitool` measures the noise in the region of a cell when Estimate starts,
   from pixels that are 3 apart, which includes noise that neighbors share;
   a noise that the user has set stays.  It asks for evidence of 60, not 20,

@@ -237,13 +237,16 @@ Open work only.  What has been decided, tried or measured is in
         0.005 in `n_p`, and fits as well as a shape for each frame.  An error
         that is the same in every frame, as from the spherical aberration,
         would not show.
-      - The orientation of the two short cells (`l_p` of 1.1 to 1.4 um) jumps
-        by more than 1 rad between frames.  That of the two long ones is steady,
-        and their axes are within 3 degrees of the direction of swimming.
-        `CapsuleTracker` could prefer a pose near that of the last frame.
-      - `CapsuleTracker.track` takes 3 to 5 s for a frame of 131 x 131 pixels
-        here (two threads, four at once), not the 0.1 to 0.25 s of its
-        docstring.
+      - The orientation of the two short cells (`l_p` of 1.1 to 1.4 um) turns
+        by more than 1 rad between frames.  The data ask for it: no other
+        orientation fits nearly as well, and the inner and the outer rings,
+        fitted apart, mostly agree on `phi`.  Whether cells wobble that fast
+        depends on the time between frames, which is not known.  Fitted
+        apart, the rings disagree on the size of `theta`.
+      - `CapsuleEstimator.dchi2` is near zero, and `ecolitool` warns that the
+        sign of the tilt is not determined, also when the fit of the mirror
+        state returns to the best one.  `CapsuleTracker` holds the opposite
+        tilt instead (`_challenge`); the estimator should do the same.
       - What is left of the residuals: three fits of eight have a reduced
         chi-squared of 2.1 to 2.4 at the noise of their regions, and
         `ecolitool` calls those fits poor.

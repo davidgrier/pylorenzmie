@@ -67,9 +67,9 @@ References
 '''
 
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from types import MappingProxyType
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -95,6 +95,50 @@ def _tables(nmax: int) -> Tables:
     if nmax not in _TABLES:
         _TABLES[nmax] = coefficient_tables(nmax)
     return _TABLES[nmax]
+
+
+class _PixelGrid:
+    '''The lines of the pixels of an image, and polynomials along them.
+
+    Parameters
+    ----------
+    coordinates : numpy.ndarray
+        Pixel coordinates, of an image or of some of its pixels.
+    '''
+
+    def __init__(self, coordinates: Coordinates) -> None:
+        self.coordinates = coordinates
+        self.x, column = np.unique(coordinates[0], return_inverse=True)
+        self.y, row = np.unique(coordinates[1], return_inverse=True)
+        #: Where each pixel is in the grid of all the lines.
+        self.index = row * self.x.size + column
+        self._nodes: dict[int, tuple] = {}
+
+    @staticmethod
+    def _along(line: NDArray[np.float64],
+               order: int) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        '''Chebyshev nodes along a line and the matrix that interpolates from
+        them to the pixels (the barycentric formula).'''
+        angle = np.pi * (2. * np.arange(order) + 1.) / (2. * order)
+        nodes = (line[0] + line[-1] + np.ptp(line) * np.cos(angle)) / 2.
+        weights = np.sin(angle)
+        weights[1::2] *= -1.
+        distance = line[:, None] - nodes
+        hit = distance == 0.
+        distance[hit] = 1.
+        matrix = weights / distance
+        matrix /= matrix.sum(axis=1, keepdims=True)
+        on_node = hit.any(axis=1)
+        matrix[on_node] = hit[on_node]
+        return nodes, matrix
+
+    def nodes(self, order: int) -> tuple:
+        '''The nodes in x and y [pixels] and the matrices to the pixels.'''
+        if order not in self._nodes:
+            x, to_x = self._along(self.x, order)
+            y, to_y = self._along(self.y, order)
+            self._nodes[order] = (x, y, to_x, to_y)
+        return self._nodes[order]
 
 
 class TMatrixLorenzMie(LorenzMie):
@@ -144,9 +188,21 @@ class TMatrixLorenzMie(LorenzMie):
         :meth:`select_nmax`. Default: None.
     cache_size : int
         Number of T-matrices that the calculator keeps. Default: 8.
+    interpolate : bool
+        Compute the field at a few hundred points of the image and
+        interpolate, where that is faster (see the Notes).  Set it to False
+        to compute the field at every pixel. Default: True.
 
     Notes
     -----
+    Without the factor ``exp(ikr) / r`` of an outgoing wave, the field varies
+    over the image only as fast as the partial waves turn, which is slow for
+    a particle that is not close to the focal plane.  This part is computed
+    at the nodes of a Chebyshev grid and interpolated to the pixels, whose
+    number then hardly matters.  There are enough nodes for a relative error
+    below 1e-9.  Close to the focal plane, or for few
+    pixels, the field is computed at every pixel.
+
     The field is Cartesian, with light propagating along ``+z``.  Setting
     ``cartesian`` or ``bohren`` to a value other than its default raises
     :exc:`NotImplementedError`.
@@ -187,6 +243,8 @@ class TMatrixLorenzMie(LorenzMie):
     #: a hologram that is wrong, not a hologram that is noisy.
     max_error: float = 1e-2
 
+    interpolate: bool = True
+
     def __init__(self,
                  coordinates: Coordinates | None = None,
                  particle: Particle | list[Particle] | None = None,
@@ -198,6 +256,7 @@ class TMatrixLorenzMie(LorenzMie):
         self.accuracy: float | None = None
         self.fixed_nmax: int | None = None
         self.cache_size: int = 8
+        self._grid: _PixelGrid | None = None
         super().__init__(coordinates=coordinates,
                          particle=particle or Spherocylinder(),
                          instrument=instrument)
@@ -431,15 +490,91 @@ class TMatrixLorenzMie(LorenzMie):
         if self._scatter is None or self._scatter[0] != key:
             self._scatter = (key, self._coefficients(
                 blocks, nmax, R, self.instrument.polarization))
-        parallel = (self.parallel
-                    and points.shape[1] >= self.parallel_threshold)
         coefficients = self._scatter[1]
-        # the light propagates along -z
-        side = np.where(points[2] > 0., -1., 1.)
-        field = self._evaluate(R.T @ points,
-                               side,
-                               coefficients,
-                               k,
-                               nmax,
-                               parallel)
-        return (R @ field) * np.exp(-1j * k * r_p[2] * mag)
+
+        def field(points: NDArray[np.float64]) -> Field:
+            parallel = (self.parallel
+                        and points.shape[1] >= self.parallel_threshold)
+            # the light propagates along -z
+            side = np.where(points[2] > 0., -1., 1.)
+            return R @ self._evaluate(R.T @ points,
+                                      side,
+                                      coefficients,
+                                      k,
+                                      nmax,
+                                      parallel)
+
+        size = particle.a_p + particle.l_p / 2.
+        order = self._order(points, k, size) if self.interpolate else 0
+        if order:
+            values = self._interpolated(field, points, r_p, k, order)
+        else:
+            values = field(points)
+        return values * np.exp(-1j * k * r_p[2] * mag)
+
+    def _order(self,
+               points: NDArray[np.float64],
+               k: float,
+               size: float) -> int:
+        '''Nodes in each direction for the interpolation of the field, or 0
+        if it is to be computed at every pixel.
+
+        The polynomials must follow the partial waves up to ``k size``, seen
+        from the distance of the image, and converge at the rate that the
+        singularity at the particle allows.
+
+        Parameters
+        ----------
+        points : numpy.ndarray
+            Positions of the pixels relative to the particle, in μm.
+        k : float
+            Wave number in the medium, in rad/μm.
+        size : float
+            Half the length of the particle overall, in μm.
+        '''
+        npts = points.shape[1]
+        if npts < 400 or np.ptp(points[2]) > 0.:
+            return 0
+        z = abs(float(points[2, 0]))
+        if z == 0.:
+            return 0
+        needed = 0.
+        for line in points[:2]:
+            half = float(np.ptp(line)) / 2.
+            if half == 0.:
+                return 0
+            # the particle, in units in which the line goes from -1 to 1:
+            # the polynomials converge at the rate of the ellipse through it
+            pole = complex(line.min() / half + 1., z / half)
+            root = np.sqrt(pole**2 - 1.)
+            rate = abs(np.log(abs(pole + root)))
+            needed = max(needed, k * size * half / z + 27. / rate)
+        if 3. * needed**2 > npts:
+            return 0
+        order = 4 * int(np.ceil(needed / 4.))
+        if self._grid is None or self._grid.coordinates is not (
+                self.coordinates):
+            self._grid = _PixelGrid(self.coordinates)
+        grid = self._grid
+        # scattered points do not lie on the lines of a small grid
+        return order if grid.x.size * grid.y.size <= 16 * npts else 0
+
+    def _interpolated(self,
+                      field: Callable[[NDArray[np.float64]], Field],
+                      points: NDArray[np.float64],
+                      r_p: NDArray[np.float64],
+                      k: float,
+                      order: int) -> Field:
+        '''The field at the pixels from its values at a Chebyshev grid.'''
+        grid = cast(_PixelGrid, self._grid)
+        x, y, to_x, to_y = grid.nodes(order)
+        mag = self.instrument.magnification
+        gx, gy = np.meshgrid((x - r_p[0]) * mag, (y - r_p[1]) * mag)
+        z = points[2, 0]
+        nodes = np.stack([gx.ravel(), gy.ravel(), np.full(gx.size, z)])
+        ik = -1j * k if z > 0. else 1j * k
+        r = np.sqrt(np.sum(nodes**2, axis=0))
+        smooth = (field(nodes) * (r * np.exp(-ik * r))).reshape(3, *gx.shape)
+        r = np.sqrt(np.sum(points**2, axis=0))
+        values = (to_y @ smooth @ to_x.T).reshape(3, -1)[:, grid.index]
+        return values * (np.exp(ik * r) / r)

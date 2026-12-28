@@ -301,6 +301,8 @@ sphere.  `nmax` is chosen by convergence of the field (`select_nmax`) and
 held fixed by `fix_order()`.  The Bessel tables are serial on purpose: a
 `prange` there aborted Numba when a fit thread and the preview ran together;
 launch every parallel region under `numbaLorenzMie._PARALLEL_LOCK`.
+`scattered_field` interpolates the field, without `exp(ikr) / r`, from a
+Chebyshev grid unless the particle is near the focal plane (`_order`).
 
 **`AberratedTMatrixLorenzMie`** — `Aberrated(TMatrixLorenzMie)`, the model of
 `ecolitool`.
@@ -423,7 +425,8 @@ challenges the result with the mirror state (tilt of the opposite sign):
 `ecolitool`) means that the sign of the tilt is not determined.
 `check` is called before each hologram, so that a thread can cancel it.
 `CapsuleTracker` follows a cell through frames with the shape fixed, each
-frame started from the last, and fits the shape to several frames at once.
+frame started from the last and challenged with the opposite tilt, and fits
+the shape to several frames at once.
 
 **`Feature`** — bundles a data array, coordinates, `Mask`, `LorenzMie` model,
 `Estimator`, and `Optimizer` for a single particle. Call `estimate()` then

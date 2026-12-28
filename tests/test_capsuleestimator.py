@@ -263,6 +263,18 @@ class TestCapsuleTracker(unittest.TestCase):
             self.assertAlmostEqual(theta, pose['theta'], delta=0.03)
             self.assertLess(frame.redchi, 1.15)
 
+    def test_track_finds_the_tilt_of_a_cell_that_turns(self):
+        # the pose of the first frame leads to the wrong tilt in the second
+        poses = [{'theta': 0.6}, {'theta': -0.7}, {'theta': 0.5}]
+        images = self.frames(poses)
+        start = {k: TRUTH[k] for k in ('x_p', 'y_p', 'z_p', 'theta', 'phi')}
+        frames = self.tracker().track(images, start)
+        for frame, pose in zip(frames, poses, strict=True):
+            self.assertAlmostEqual(frame.pose['theta'],
+                                   pose['theta'],
+                                   delta=0.05)
+            self.assertGreater(frame.dchi2, 20.)
+
     def test_the_tracker_has_the_spherical_aberration(self):
         tracker = self.tracker(spherical=1.5)
         pose = {k: TRUTH[k] for k in ('x_p', 'y_p', 'z_p', 'theta', 'phi')}

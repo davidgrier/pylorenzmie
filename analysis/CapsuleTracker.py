@@ -11,8 +11,10 @@ the valley is different for each orientation, so several frames fix it.
    several frames at the current shape and (ii) the shape from the pixels of
    all of them at their poses.
 3. :meth:`CapsuleTracker.track` fits the pose of every frame at the fixed
-   shape, each from the pose of the previous frame.  No T-matrix is built
-   after the first, so a frame takes about 0.1 to 0.25 s.
+   shape, each from the pose of the previous frame, and then tries the
+   opposite tilt, because a cell that turns between frames can lead a fit to
+   the wrong one.  No T-matrix is built after the first, so a frame of
+   130 x 130 pixels takes about 0.6 s.
 
 Notes
 -----
@@ -62,7 +64,7 @@ from pylorenzmie.theory import Instrument
 from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
     AberratedTMatrixLorenzMie)
 from pylorenzmie.theory.Sphere import ModelDomainError
-from pylorenzmie.theory.Spherocylinder import canonical
+from pylorenzmie.theory.Spherocylinder import canonical, director
 
 logger = logging.getLogger(__name__)
 
@@ -83,10 +85,19 @@ class TrackedFrame:
         canonical form.
     redchi : float
         Reduced chi-squared of the frame.
+    chi2 : float
+        Chi-squared of the frame.
+    dchi2 : float
+        Evidence for the sign of the tilt: chi-squared of the best fit with
+        the opposite tilt, minus that of this one.  Only :meth:`track
+        <CapsuleTracker.track>` finds it; NaN otherwise.  About 20 is
+        significant for noise that is independent from pixel to pixel.
     '''
 
     pose: dict
     redchi: float
+    chi2: float = np.nan
+    dchi2: float = np.nan
 
 
 @dataclass
@@ -140,24 +151,59 @@ class CapsuleTracker:
              hologram: Hologram,
              start: dict,
              shape: dict,
-             fraction: float) -> TrackedFrame:
+             fraction: float,
+             free: Sequence[str] = POSE) -> TrackedFrame:
         '''Fit the pose of one frame at the shape of the model.'''
         model.properties = {**start, **shape}
         optimizer = subset_optimizer(model,
-                                     POSE,
+                                     free,
                                      np.array(hologram.excluded, dtype=bool),
                                      fraction)
         fit = optimizer.optimize(hologram)
         pose = {k: number(model.properties[k]) for k in POSE}
         pose['theta'], pose['phi'] = canonical(pose['theta'], pose['phi'])
-        return TrackedFrame(pose=pose, redchi=number(fit['redchi']))
+        redchi = number(fit['redchi'])
+        chi2 = redchi * (number(fit['npix']) - len(free))
+        return TrackedFrame(pose=pose, redchi=redchi, chi2=chi2)
+
+    def _challenge(self,
+                   model: Any,
+                   hologram: Hologram,
+                   frame: TrackedFrame) -> TrackedFrame:
+        '''The better of a fit and the one with the opposite tilt.
+
+        The opposite tilt is held while the rest of the pose adapts, and is
+        then set free.  It may return to the first fit, and the evidence
+        is then that of the tilt that was held.
+        '''
+        opposite = {**frame.pose, 'theta': -frame.pose['theta']}
+        held = self._fit(model,
+                         hologram,
+                         opposite,
+                         self.shape,
+                         self.fraction,
+                         [name for name in POSE if name != 'theta'])
+        other = self._fit(model,
+                          hologram,
+                          held.pose,
+                          self.shape,
+                          self.fraction)
+        axis, first, mirror = (director(p['theta'], p['phi'])
+                               for p in (other.pose, frame.pose, held.pose))
+        if abs(axis @ first) > abs(axis @ mirror):
+            other = held                # it has returned to the first fit
+        if other.chi2 < frame.chi2:
+            frame, other = other, frame
+        frame.dchi2 = other.chi2 - frame.chi2
+        return frame
 
     def track(self,
               images: Sequence[Image],
               start: dict) -> list[TrackedFrame]:
         '''Fit the pose of every frame at the fixed shape.
 
-        Each frame starts from the pose of the previous one.
+        Each frame starts from the pose of the previous one, and the opposite
+        tilt is tried too.
 
         Parameters
         ----------
@@ -170,7 +216,8 @@ class CapsuleTracker:
         Returns
         -------
         frames : list of TrackedFrame
-            The fitted pose of each frame, the angles in canonical form.
+            The fitted pose of each frame, the angles in canonical form, and
+            the evidence for the sign of its tilt.
         '''
         frames: list[TrackedFrame] = []
         pose = {k: start[k] for k in POSE}
@@ -181,6 +228,7 @@ class CapsuleTracker:
                 model = self._model(hologram, pose)
             fraction = self.fraction
             frame = self._fit(model, hologram, pose, self.shape, fraction)
+            frame = self._challenge(model, hologram, frame)
             pose = frame.pose
             frames.append(frame)
         return frames

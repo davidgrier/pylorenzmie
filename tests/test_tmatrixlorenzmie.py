@@ -185,6 +185,33 @@ class TestTMatrixLorenzMie(unittest.TestCase):
         model.parallel = False
         self.assertTrue(close(model.hologram(), parallel))
 
+    def test_the_interpolated_field_is_the_field(self):
+        pixels = LorenzMie.meshgrid((81, 90), corner=(30, 10))
+        some = np.random.default_rng(0).permutation(pixels.shape[1])[:2000]
+        for coordinates in (pixels, pixels[:, some]):
+            for z_p in (250., -250.):
+                model = self.model(x_p=60., y_p=62., z_p=z_p)
+                model.coordinates = coordinates
+                field = model.field()
+                self.assertIsNotNone(model._grid)
+                model.interpolate = False
+                exact = model.field()
+                error = np.max(np.abs(field - exact))
+                self.assertLess(error / np.max(np.abs(exact)), 1e-7)
+
+    def test_the_field_near_the_focal_plane_is_not_interpolated(self):
+        model = self.model(x_p=20., y_p=20., z_p=5.)
+        model.hologram()
+        self.assertIsNone(model._grid)
+
+    def test_the_interpolation_follows_the_coordinates(self):
+        model = self.model(x_p=40., y_p=40., z_p=250.)
+        model.coordinates = LorenzMie.meshgrid((81, 81))
+        first = model.hologram().reshape(81, 81)
+        model.coordinates = LorenzMie.meshgrid((61, 61), corner=(10, 15))
+        second = model.hologram().reshape(61, 61)
+        self.assertLess(np.max(np.abs(first[15:76, 10:71] - second)), 1e-7)
+
     def test_accuracy_of_the_truncation(self):
         model = self.model()
         model.hologram()

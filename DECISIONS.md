@@ -72,6 +72,18 @@ history: `git show 2d2d0a2:TODO.md`.
   Pixels 3 apart are wrong for spheres: 0.06 for a true 0.02 with a sphere of
   1.5 um at 0.12 um/pixel, because the fringes are finer.  A simulated cell
   40 to 80 pixels from the focal plane raises the estimate by up to 30%.
+- **The field of a rod is interpolated from a Chebyshev grid** (2026-12-27),
+  without its factor `exp(ikr) / r`.  It differs from the field computed at
+  every pixel by less than 2e-10 in 60 random cases, and a hologram of
+  131 x 131 pixels takes 6 ms rather than 41 (two threads).  Near the focal
+  plane it does not pay, and the field is computed at every pixel.
+- **`CapsuleTracker` tries the opposite tilt in every frame, and does not
+  prefer a pose near the last one** (2026-12-27).  In 64 simulated frames of
+  short cells that turn at random, on recorded backgrounds, 13 were off by 49
+  to 87 degrees without it and none by more than 10 with it.  In 24 recorded
+  frames it corrects 2.  A preference for a smooth motion would overrule the
+  data: recorded cells turn by up to 90 degrees between frames, with evidence
+  of more than 200 after allowing for shared noise.
 - **The tilt of a cell needs evidence of 60 in `ecolitool`** (2026-12-27).  On
   320 empty patches of those frames the noise of the evidence has 6 times the
   variance that it has for independent pixels.  With 20, up to 5% of the cells
