@@ -157,6 +157,31 @@ class TestFastCapsuleEstimator(unittest.TestCase):
         estimator = FastCapsuleEstimator(self.instrument)
         self.assertEqual(list(estimator.follow([self.image()], start)), [])
 
+    def test_the_hologram_is_that_of_the_model(self):
+        pytest.importorskip('numba')
+        image = FastCapsuleEstimator(self.instrument).hologram(
+            {**TRUTH, 'spherical': 1.5}, (SIZE, SIZE))
+        self.assertGreater(np.std(image), 0.015)
+        # what is left is the noise of 0.01
+        self.assertLess(np.std(self.image() - image), 0.0103)
+
+    def test_a_known_pose_needs_no_search(self):
+        estimator = FastCapsuleEstimator(self.instrument, spherical=1.5)
+        near = {**TRUTH, 'z_p': TRUTH['z_p'] - 4., 'theta': TRUTH['theta'] + .1}
+        center = (TRUTH['x_p'], TRUTH['y_p'])
+        fit = estimator.estimate(self.image(), center, near, search=False)
+        self.assertAlmostEqual(fit.z_p, TRUTH['z_p'], delta=3.)
+        self.assertAlmostEqual(fit.l_p, TRUTH['l_p'], delta=0.15)
+        self.assertGreater(fit.attrs['covariance']['l_p']['l_p'], 0.)
+        with self.assertRaisesRegex(ValueError, 'needs near'):
+            estimator.estimate(self.image(), center, search=False)
+
+    def test_noise_is_not_like_a_cell(self):
+        noise = np.random.default_rng(2).normal(1., 0.02, (SIZE, SIZE))
+        estimator = FastCapsuleEstimator(self.instrument, spherical=1.5)
+        with self.assertRaisesRegex(ValueError, 'like a cell'):
+            estimator.estimate(noise, (80., 80.), least=0.1)
+
     def test_it_can_be_stopped(self):
         def stop():
             raise KeyboardInterrupt

@@ -42,6 +42,15 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* `CellTracker` finds, fits and follows every rod-like cell in a sequence of
+  holograms, in several processes, and gives each cell one shape from all of
+  its images.  It needs to know only the microscope.  A guide,
+  `docs/celltracker.rst`, describes it.
+* `RayleighSommerfeld.find` finds the objects in a whole image from the places
+  where refocused light is bright, and tells patterns that overlap apart.
+* `FastCapsuleEstimator` computes the hologram of a cell (`hologram`), gives
+  covariances (`attrs['covariance']`), and can start from a known pose alone
+  (`search=False`) or give up on what is not like a cell (`least`).
 * `ecolitool` estimates a cell in a few seconds rather than minutes: Estimate
   runs `FastCapsuleEstimator`, and the T-matrix only to score the result, or
   to fit it if it is poor.  It keeps parameters of the shape that are fixed.

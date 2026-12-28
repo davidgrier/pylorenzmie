@@ -85,6 +85,13 @@ PairEstimator
 .. automodule:: pylorenzmie.analysis.PairEstimator
    :members:
 
+CellTracker
+-----------
+
+.. automodule:: pylorenzmie.analysis.CellTracker
+   :members:
+   :show-inheritance:
+
 FastCapsuleEstimator
 --------------------
 

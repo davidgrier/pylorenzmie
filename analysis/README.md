@@ -16,7 +16,9 @@ estimate, optimize.
 - `CapsuleEstimator.py` fits the shape and pose of a rod-like cell (a
   `Spherocylinder`) in stages and measures how well the sign of its tilt is
   determined, and `CapsuleTracker.py` follows a cell through a sequence of
-  frames.  Both need Numba.
+  frames.  Both need Numba.  `FastCapsuleEstimator.py` fits a cell that
+  scatters weakly in a fraction of a second, and `CellTracker.py` uses it to
+  measure every cell in every image of a movie.
 - `Optimizer.py` (and `cupyOptimizer.py`) refine them with the least
   squares of scipy, Levenberg-Marquardt by default, or with `broyden.py`,
   which updates the Jacobian instead of recomputing it.  `devicelm.py` is a

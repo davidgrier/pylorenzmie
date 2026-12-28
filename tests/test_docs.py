@@ -49,7 +49,9 @@ def examples(path: Path) -> list[str]:
 
 
 def pages() -> list[Path]:
-    found = [ROOT / 'README.md', *sorted((ROOT / 'docs').glob('*.rst'))]
+    found = [ROOT / 'README.md',
+             ROOT / 'reconstruction' / 'README.md',
+             *sorted((ROOT / 'docs').glob('*.rst'))]
     return [page for page in found if page.exists() and examples(page)]
 
 
@@ -77,6 +79,11 @@ class TestExamples(unittest.TestCase):
         with Image.open(DATA / 'crop.png') as image:
             level = np.full_like(np.asarray(image), 100)
         Image.fromarray(level).save(folder / 'background.png')
+        (folder / 'movie').mkdir()
+        with Image.open(ROOT / 'utilities' / 'data' / 'ecoli.png') as image:
+            part = image.crop((760, 90, 990, 310))      # one cell
+            for n in range(2):
+                part.save(folder / 'movie' / f'image{n:04d}.png')
         shutil.copy(ROOT / 'analysis' / 'mlp_estimator.npz',
                     folder / 'my_network.npz')
 

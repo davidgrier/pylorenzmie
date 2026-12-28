@@ -14,6 +14,10 @@ maintainer, not imported.
   in `docs/tutorials/ecoli_*.png` that `ecolitool` opens, with the truth of
   each cell in the script and in `docs/ecolitool.rst`.
 
+- `benchmark_tracks.py` scores `CellTracker` on a simulated movie of swimming
+  cells: how many are found, false or lose their number, and the errors.
+  It takes about a minute.
+
 - `make_reconstruction_figures.py` draws the figures of
   `docs/reconstruction.rst`, in `docs/images/`: a recorded cell and a
   simulated aggregate.

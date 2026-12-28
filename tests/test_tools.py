@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 from PIL import Image
 import numpy as np
+import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / 'tools'
@@ -241,6 +242,28 @@ try:
     _examples = load('make_ecoli_examples')
 except ImportError:                                  # pragma: no cover
     _examples = None            # the model needs Numba
+
+
+class TestBenchmarkTracks(unittest.TestCase):
+
+    def test_the_score(self):
+        tool = load('benchmark_tracks')
+        truth = pd.DataFrame([{'frame': frame, 'cell': cell,
+                               'x_p': 100. + 200. * cell, 'y_p': 200.,
+                               'z_p': -120., 'a_p': 0.45, 'l_p': 2.,
+                               'n_p': 1.36, 'theta': 0.4, 'phi': 0.2}
+                              for cell in range(2) for frame in range(2)])
+        tracks = truth.rename(columns={'cell': 'particle'})
+        score = tool.score(tracks, truth)
+        self.assertEqual([score[name] for name in
+                          ('found', 'false', 'breaks', 'sign', 'l_p')],
+                         [1., 0., 0., 1., 0.])
+        tracks.loc[1, ['particle', 'theta']] = 7, -0.4
+        tracks.loc[3, 'x_p'] += 60.
+        score = tool.score(tracks, truth)
+        self.assertEqual([score[name] for name in
+                          ('found', 'false', 'breaks')], [0.75, 1., 1.])
+        self.assertAlmostEqual(score['sign'], 2. / 3.)
 
 
 class TestMakeReconstructionFigures(unittest.TestCase):

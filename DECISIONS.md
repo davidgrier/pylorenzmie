@@ -124,6 +124,21 @@ history: `git show 2d2d0a2:TODO.md`.
   and light that lands beyond the region is left out of the model.  With 9 um
   for every cell, and light that came back in on the other side, 74 of 100
   were right and radii were 6% too large; with both changes, 98 and 1%.
+- **`CellTracker` finds cells by refocusing.**  `CellLocalizer` missed 4 to 14%
+  of the cells of three simulated movies (8 cells, 640 x 800 pixels), all with
+  a neighbor within 30 um, whose fits were right when they started from the
+  true place.  The maximum over heights of the refocused intensity found all
+  279, brighter than anything else, in a tenth of the time.
+- **It takes away each cell before it fits the next, and gives a cell one
+  shape.**  On those movies it finds every cell, with no false one and no
+  break in a track, the right sign for all tilts, and median errors of 0.01 um
+  in the plane, 0.04 to 0.07 um in height, 0.02 rad, 0.007 um in `a_p` and
+  0.004 to 0.012 um in `l_p`.  With 26 cells in that field it finds 93%, none
+  false, and three tracks break.  These are cells that the model describes;
+  the recorded frames have no truth.  `python tools/benchmark_tracks.py`.
+- **A typical cell screens the places before the fits.**  It explains 0.18 or
+  more of the pattern of a cell, simulated or recorded, and 0.05 or less of
+  that of dust, which took most of the time on recorded frames.
 - **The polish of a poor fast fit chooses the order again.**  The order of the
   T-matrix is fixed during a fit, and the start of a steep cell is 0.5 um too
   short, so the order can be too low for the cell.  The fit then settles at the

@@ -333,7 +333,9 @@ class FastCapsuleEstimator:
     def estimate(self,
                  image: NDArray,
                  center: tuple[float, float],
-                 near: Mapping[str, float] | None = None) -> pd.Series:
+                 near: Mapping[str, float] | None = None,
+                 search: bool = True,
+                 least: float = 0.) -> pd.Series:
         '''Fits the cell at a place in a normalized hologram.
 
         Parameters
@@ -345,6 +347,13 @@ class FastCapsuleEstimator:
         near : dict, optional
             ``z_p``, ``theta`` and ``phi`` from which to start too, such as
             those of the cell in the last image.  Default: None.
+        search : bool, optional
+            False to start from ``near`` alone, and its mirror image, which is
+            faster.  It needs ``spherical`` to be known.  Default: True.
+        least : float, optional
+            The search gives up if a typical cell explains less than this
+            fraction of the hologram: 0.1 tells cells from dust before the
+            fits, which take most of the time.  Default: 0.
 
         Returns
         -------
@@ -356,19 +365,27 @@ class FastCapsuleEstimator:
             minus 1; and ``dchi2``, how much worse the opposite tilt fits, in
             units of the variance of the residual.  A small ``dchi2`` means
             that the sign of the tilt is not known.  ``attrs['mirror']`` has
-            the parameters of the fit with the opposite tilt.
+            the parameters of the fit with the opposite tilt, and
+            ``attrs['covariance']`` a dict of dicts with the covariances of
+            what was fitted, for noise that pixels do not share.
 
         Raises
         ------
         ValueError
-            If the cell is outside of the image, or too few pixels are usable.
+            If the cell is outside of the image, too few pixels are usable,
+            nothing there is like a cell (``least``), or there is nothing
+            from which to start.
         '''
+        if not search and (near is None or self.spherical is None):
+            raise ValueError('a fit without a search needs near and spherical')
         optics = RayleighSommerfeld(self.instrument)
         region = optics.region(image, center)
         if np.count_nonzero(region.usable) < 100:
             raise ValueError('too few usable pixels around the cell')
-        place = optics.locate(region)
-        height = abs(place.z_p) * self.instrument.magnification
+        found = near if near is not None and not search else {
+            str(name): float(value)
+            for name, value in optics.locate(region).to_dict().items()}
+        height = abs(found['z_p']) * self.instrument.magnification
         optics.radius = (float(np.clip(0.55 * height, 9., 15.))
                          if self.radius is None else self.radius)
         region = optics.region(image, center)
@@ -379,7 +396,7 @@ class FastCapsuleEstimator:
         start = np.zeros(9)
         start[[_X, _Y]] = [(center[0] - region.center[0]) * size,
                            (center[1] - region.center[1]) * size]
-        start[_PHI] = place.phi
+        start[_PHI] = found['phi']
         start[[_A, _L, _N]] = shape['a_p'], shape['l_p'], shape['n_p'] - n_m
         free = [_X, _Y, _Z, _THETA, _PHI]
         known = self.shape or {}
@@ -387,13 +404,19 @@ class FastCapsuleEstimator:
         if self.spherical is None:
             free += [_SPHERICAL]
         guesses = []
-        for z, spherical in self._scan(model, start, place.z_p * size):
+        starts = (self._scan(model, start, found['z_p'] * size) if search
+                  else [])
+        if search and self._likeness(model, start, starts[0]) < least:
+            raise ValueError('nothing there is like a cell')
+        for z, spherical in starts:
             for theta in (-0.4, 0.4):
                 guess = start.copy()
                 guess[[_Z, _THETA, _SPHERICAL]] = z, theta, spherical
                 guesses.append(guess)
         if near is not None:
-            guess = guesses[0].copy()
+            guess = guesses[0].copy() if guesses else start.copy()
+            if self.spherical is not None:
+                guess[_SPHERICAL] = self.spherical
             guess[[_Z, _THETA, _PHI]] = (near['z_p'] * size,
                                          near['theta'],
                                          near['phi'])
@@ -413,7 +436,53 @@ class FastCapsuleEstimator:
         result['unexplained'] = cost / float(model.data @ model.data)
         result['dchi2'] = (other / cost - 1.) * npix
         result.attrs['mirror'] = self._values(region, mirror).to_dict()
+        rows = model.evaluate(p, np.array(free))[1]
+        units = np.ones(len(p))
+        units[[_X, _Y, _Z]] = 1. / size
+        rows /= units[free, None]
+        names = [_NAMES[n] for n in free]
+        result.attrs['covariance'] = pd.DataFrame(
+            np.linalg.pinv(rows @ rows.T, rcond=1e-14, hermitian=True)
+            * cost / npix,
+            index=names,
+            columns=names).to_dict()
         return result
+
+    def hologram(self,
+                 values: Mapping[str, float],
+                 shape: tuple[int, int]) -> NDArray[np.floating]:
+        '''The hologram of a cell, in an image that is 1 far from it.
+
+        Parameters
+        ----------
+        values : dict
+            The parameters of the cell, and ``spherical``, as
+            :meth:`estimate` gives them.
+        shape : tuple of int
+            Rows and columns of the image.
+
+        Returns
+        -------
+        hologram : numpy.ndarray
+        '''
+        size = self.instrument.magnification
+        height = abs(values['z_p']) * size
+        optics = RayleighSommerfeld(self.instrument,
+                                    radius=float(np.clip(height, 12., 25.)),
+                                    spacing=size)
+        image = np.ones(shape)
+        region = optics.region(image, (values['x_p'], values['y_p']))
+        p = np.array([float(values[name]) for name in _NAMES])
+        p[_X] = (p[_X] - region.center[0]) * size
+        p[_Y] = (p[_Y] - region.center[1]) * size
+        p[_Z] *= size
+        p[_N] -= self.instrument.n_m
+        model = _Model(optics, region)
+        rows, cols = (np.rint(axis / size + center).astype(int)
+                      for axis, center in ((model.y, region.center[1]),
+                                           (model.x, region.center[0])))
+        image[rows, cols] += model.evaluate(p)[0]
+        return image
 
     def follow(self,
                images: Iterable[NDArray],
@@ -520,6 +589,18 @@ class FastCapsuleEstimator:
                 starts.append((z, other))
                 break
         return starts
+
+    @staticmethod
+    def _likeness(model: _Model,
+                  start: NDArray,
+                  best: tuple[float, float]) -> float:
+        '''Fraction of the hologram that a typical cell explains.'''
+        p = start.copy()
+        p[[_Z, _SPHERICAL]] = best
+        fringes = model.evaluate(p)[0]
+        match = max(float(fringes @ model.data), 0.)
+        return match**2 / float((fringes @ fringes)
+                                * (model.data @ model.data))
 
     def _values(self, region: Region, p: NDArray) -> pd.Series:
         '''Parameters in the units of the models.'''

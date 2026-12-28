@@ -31,6 +31,7 @@ Lorenz-Mie theory.
    extending
    training
    reconstruction
+   celltracker
    lmtool
    ecolitool
    api/lib
