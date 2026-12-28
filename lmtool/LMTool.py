@@ -107,6 +107,12 @@ class LMTool(QMainWindow):
         Gray level at and above which a pixel is saturated, so that fits
         leave it out.  Default: ``None``, the largest value that the image
         can hold (255 for 8 bits).
+    solver : str, optional
+        Solver of the fits with a GPU backend: ``'auto'``, ``'scipy'`` or
+        ``'device'``.  Default: ``'auto'``.
+    parameters : dict[str, float], optional
+        Values of the parameters to start with, such as the optics of the
+        image.  Default: those of the panel.
     '''
 
     uiFile = 'LMTool.ui'
@@ -167,7 +173,8 @@ class LMTool(QMainWindow):
                  background: str | float | None = None,
                  dark: float = 0.,
                  saturation: float | None = None,
-                 solver: str = 'auto') -> None:
+                 solver: str = 'auto',
+                 parameters: dict[str, float] | None = None) -> None:
         super().__init__()
         # The state comes first: loading the layout reads the attributes of
         # the window, and a property that needs the state would fail.
@@ -204,6 +211,8 @@ class LMTool(QMainWindow):
         if background is not None:
             self.background.use(background)
             self._showBackground()
+        # before the image, whose particles are looked for with the optics
+        self.session.update(parameters or {})
         self.readHologram(filename)
 
     def _setSolver(self, solver: str) -> None:

@@ -323,6 +323,29 @@ class TestLaunch(unittest.TestCase):
         self.assertEqual(stopped.exception.code, 0)
         run.assert_called_once()
 
+    def test_without_a_file_the_example_has_its_own_settings(self):
+        from pylorenzmie.ecolitool import launch
+        parser = launch.argument_parser()
+        with mock.patch.object(EColiTool, 'findParticles') as search:
+            tool = launch._load(parser.parse_args([]), mock.Mock())()
+            self.addCleanup(tool.close)
+        search.assert_called_once_with()
+        self.assertEqual(tool._datafile, str(launch.EXAMPLE))
+        settings = launch.example()
+        for name, value in settings['parameters'].items():
+            self.assertEqual(tool.session.get(name), value, name)
+        self.assertAlmostEqual(float(np.median(tool.data)), 1., 2)
+
+    def test_a_file_that_is_named_does_not_get_the_settings(self):
+        from pylorenzmie.ecolitool import launch
+        parser = launch.argument_parser()
+        for argv in (['a.png'], ['-b', '100']):
+            with self.subTest(argv), \
+                    mock.patch('pylorenzmie.ecolitool.EColiTool.EColiTool'
+                               ) as window:
+                launch._load(parser.parse_args(argv), mock.Mock())()
+                self.assertNotIn('parameters', window.call_args.kwargs)
+
     def test_without_numba_the_launcher_says_what_is_missing(self):
         from pylorenzmie.ecolitool import launch
         missing = {'pylorenzmie.ecolitool.EColiTool': None}

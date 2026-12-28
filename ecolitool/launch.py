@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from argparse import Namespace
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+import json
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 # first: it explains what to install when there is no Qt binding
 from pylorenzmie.lmtool.launch import UnusableChoice, run
@@ -21,6 +23,22 @@ if TYPE_CHECKING:       # slow to import
     from pylorenzmie.ecolitool.EColiTool import EColiTool
 
 
+EXAMPLE = Path(__file__).parent.parent / 'utilities' / 'data' / 'ecoli.png'
+
+
+def example() -> dict[str, Any]:
+    '''The hologram of cells that is shown when no file is named.
+
+    Returns
+    -------
+    dict
+        The arguments of ``EColiTool`` for it: the name of the file, and the
+        background and the optics in the JSON file beside it.
+    '''
+    return {'filename': str(EXAMPLE),
+            **json.loads(EXAMPLE.with_suffix('.json').read_text())}
+
+
 def _load(args: Namespace,
           splash: QSplashScreen) -> Callable[[], EColiTool]:
     '''Import the pipeline.'''
@@ -28,10 +46,10 @@ def _load(args: Namespace,
         from pylorenzmie.ecolitool.EColiTool import EColiTool
     except ImportError as error:
         raise UnusableChoice(f'ecolitool needs Numba: {error}') from error
-    return lambda: EColiTool(filename=args.filename,
-                             background=args.background,
-                             dark=args.dark,
-                             saturation=args.saturation)
+    options = vars(args)
+    if args.filename is None and args.background is None:
+        options = {**options, **example()}
+    return lambda: EColiTool(**options)
 
 
 def ecolitool() -> None:

@@ -23,15 +23,14 @@ def add_image_arguments(parser: argparse.ArgumentParser,
         ``--background``, ``--dark`` and ``--saturation``.
     default : str, optional
         The file to open if none is named.  Default: None, which lets the
-        program ask.
+        program choose.
     '''
     parser.add_argument(
         'filename',
         type=str,
         default=default,
         nargs='?',
-        help=('hologram to open (default: '
-              f'{"ask" if default is None else "an example"})'),
+        help='hologram to open (default: an example)',
     )
     parser.add_argument('-b',
                         '--background',

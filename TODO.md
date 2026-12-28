@@ -225,7 +225,7 @@ Open work only.  What has been decided, tried or measured is in
       pixels); add a mass/contrast threshold or a verification step (for
       example, require a minimum number of ring crossings in the radial profile)
 
-- [ ] **`CapsuleEstimator` on real cells.**  `tests/data/ecoli_640nm.png` is a
+- [ ] **`CapsuleEstimator` on real cells.**  `utilities/data/ecoli.png` is a
       recorded frame (its README has the optics).  First trials (2026-12-27,
       n_m = 1.3315 assumed, crops of 101 pixels): of four cells, three fits did
       not finish in 100 s, run four at a time on two threads each, and one

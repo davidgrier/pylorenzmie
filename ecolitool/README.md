@@ -14,7 +14,8 @@ this directory is a package without an `__init__.py`.
 - `tasks.py` runs the estimate, the staged fit of `CapsuleEstimator`, in a
   thread.
 - `launch.py`, `arguments.py` and `__main__.py` start the program, with
-  the splash screen and the exception hook of `lmtool`.
+  the splash screen and the exception hook of `lmtool`.  Without a file they
+  open `ecoli.png` of `utilities/data`, with the settings beside it.
 
 The literature that the model and the fits follow is listed at the end of
 `docs/ecolitool.rst` and in the docstrings of `theory/_tmatrix.py`,

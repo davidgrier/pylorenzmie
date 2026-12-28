@@ -16,6 +16,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* `ecolitool` started without a file opens an example, a recorded hologram
+  of *E. coli* with its optics, in place of asking for a file.
 * A misspelled name is an error.  Setting the `properties` of any object
   with a name that it does not have raises a `ValueError` and sets nothing
   (it was ignored, except by a calculator), and so does a name in `fixed` or

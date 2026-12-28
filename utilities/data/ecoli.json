@@ -1,0 +1,8 @@
+{
+    "background": 100.0,
+    "parameters": {
+        "wavelength": 0.64,
+        "magnification": 0.173,
+        "n_m": 1.3315
+    }
+}

@@ -87,7 +87,7 @@ packages = [
 "pylorenzmie.ecolitool"  = ["*.ui"]
 "pylorenzmie"            = ["py.typed"]
 "pylorenzmie.analysis"   = ["*.npz"]
-"pylorenzmie.utilities"  = ["data/*.png"]
+"pylorenzmie.utilities"  = ["data/*.png", "data/*.json"]
 
 [tool.setuptools.package-dir]
 "pylorenzmie"            = "."
