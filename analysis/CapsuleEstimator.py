@@ -276,7 +276,8 @@ class CapsuleEstimator(BaseEstimator):
         Default: 0.25.
     sigmas : float, optional
         A reduced chi-squared above ``1 + sigmas sqrt(2 / npix)`` is not at
-        the noise level, and the estimator tries harder. Default: 3.
+        the noise level, and the estimator tries harder, until fits from
+        different seeds agree. Default: 3.
     check : callable, optional
         Called with no arguments before every hologram that the estimate
         computes.  A caller that wants to stop the estimate (a program that
@@ -346,36 +347,30 @@ class CapsuleEstimator(BaseEstimator):
         usable = int(np.sum(~self._excluded(hologram)))
         threshold = 1. + self.sigmas * np.sqrt(2. / usable)
         best: Candidate | None = None
+        settled = False
         for mode in ('prior', 'volume'):
-            # full effort until a fit reaches the noise level; after that
-            # the other seed strategy gets one refinement as a cross-check
-            full = best is None or best.redchi > threshold
             seeds = self._seeds(hologram, sphere, mode)
             order = sorted(seeds, key=lambda sign: seeds[sign]['chi2'])
-            if not full:
+            if best is not None and best.redchi <= threshold:
+                # the other seed strategy gets one refinement, as a
+                # cross-check of a fit at the noise level
                 order = order[:1]
-            candidate = None
+            earlier = best
             for sign in order:
                 try:
                     fit = self._refine(hologram, sphere, seeds[sign], sign)
                 except ModelDomainError:
                     continue            # the model cannot compute the seed
-                if candidate is None or fit.chi2 < candidate.chi2:
-                    candidate = fit
-                if candidate.redchi <= threshold:
+                settled = earlier is not None and self._agree(fit, earlier)
+                if best is None or fit.redchi < best.redchi:
+                    best = fit
+                if settled or best.redchi <= threshold:
                     break
-            if candidate is None:
-                continue
-            if full:
-                candidate = self._restarts(hologram,
-                                           candidate,
-                                           threshold,
-                                           instrument.n_m)
-            if best is None or candidate.chi2 < best.chi2:
-                best = candidate
             self.logger.debug('seed mode %s: redchi %.4f',
                               mode,
-                              candidate.redchi)
+                              np.inf if best is None else best.redchi)
+        if best is not None and not settled:
+            best = self._restarts(hologram, best, threshold, instrument.n_m)
         if best is None:
             raise RuntimeError('no spherocylinder fits the hologram')
         mirror = self._mirror(hologram, best)
@@ -620,6 +615,16 @@ class CapsuleEstimator(BaseEstimator):
         candidate.params['theta'], candidate.params['phi'] = theta, phi
         return candidate
 
+    @staticmethod
+    def _agree(one: Candidate, other: Candidate) -> bool:
+        '''Whether two fits are equally good, to one part in a thousand.
+
+        Fits from different seeds that agree have found the minimum.  This
+        does not depend on the noise, which a hologram can exceed in ways
+        that the model does not describe, such as an uneven background.
+        '''
+        return bool(np.isclose(one.redchi, other.redchi, rtol=1e-3, atol=0.))
+
     def _restarts(self,
                   hologram: Hologram,
                   candidate: Candidate,
@@ -633,25 +638,28 @@ class CapsuleEstimator(BaseEstimator):
         for _ in range(2):
             if candidate.redchi <= threshold:
                 break
+            start = candidate
             for factor in (1.2, 1. / 1.2):
                 p0 = dict(candidate.params)
                 volume = capsule_volume(p0['a_p'], p0['l_p'])
                 p0['a_p'] *= factor
                 scaled = volume / capsule_volume(p0['a_p'], p0['l_p'])
                 p0['n_p'] = n_m + (p0['n_p'] - n_m) * scaled
-                start = {k: p0[k] for k in ('x_p', 'y_p', 'z_p')}
+                place = {k: p0[k] for k in ('x_p', 'y_p', 'z_p')}
                 try:
                     fit = self._refine(hologram,
-                                       start,
+                                       place,
                                        p0,
                                        candidate.sign,
                                        first_stage=2)
                 except ModelDomainError:
                     continue
-                if fit.chi2 < candidate.chi2:
+                if fit.redchi < candidate.redchi:
                     candidate = fit
                 if candidate.redchi <= threshold:
                     break
+            if self._agree(candidate, start):
+                break                   # another round would repeat this one
         return candidate
 
     def _mirror(self, hologram: Hologram, best: Candidate) -> Candidate:

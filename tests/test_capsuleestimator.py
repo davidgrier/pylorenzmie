@@ -104,6 +104,25 @@ class TestCapsuleEstimator(unittest.TestCase):
         self.assertAlmostEqual(sphere['z_p'], -TRUTH['z_p'], delta=15.)
         self.assertGreater(sphere['n_p'], self.instrument.n_m)
 
+    def test_fits_that_agree_end_the_search_whatever_the_noise(self):
+        # a noise that is too low is no reason to repeat the same fit
+        class Fits(CapsuleEstimator):
+            count = 0
+
+            def _refine(self, *args, **kwargs):
+                self.count += 1
+                return super()._refine(*args, **kwargs)
+
+        instrument = Instrument(wavelength=0.532,
+                                magnification=0.1,
+                                n_m=1.33,
+                                noise=0.4 * NOISE)
+        estimator = Fits(model=TMatrixLorenzMie(instrument=instrument))
+        result = estimator.estimate(Hologram(self.image))
+        self.assertGreater(estimator.result.best.redchi, 4.)
+        self.assertLessEqual(estimator.count, 4)
+        self.assertAlmostEqual(result['z_p'], TRUTH['z_p'], delta=3.)
+
     def test_angles_are_canonical(self):
         theta, phi = self.estimate['theta'], self.estimate['phi']
         # canonical form: the same angles, to rounding

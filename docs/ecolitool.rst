@@ -54,9 +54,9 @@ Getting started
    (reduced chi-squared above 2), or when the sign of the tilt is not
    determined.  Then **Optimize**.  ``z_p`` is negative for a cell below the
    focal plane, on the side away from the light source: its hologram has a
-   dark center where that of a cell above the plane has a bright one.  If the
-   estimate goes on for minutes, the **noise** may be too low: it is estimated
-   from neighboring pixels, which misses noise that they share.
+   dark center where that of a cell above the plane has a bright one.  A good
+   fit can be called poor if the **noise** is too low: it is estimated from
+   neighboring pixels, which misses noise that they share.
 5. **File → Save Results** writes the fit of each checked cell, one row
    each: its position, shape and orientation, with the reduced
    chi-squared.

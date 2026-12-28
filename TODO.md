@@ -225,18 +225,22 @@ Open work only.  What has been decided, tried or measured is in
       pixels); add a mass/contrast threshold or a verification step (for
       example, require a minimum number of ring crossings in the radial profile)
 
-- [ ] **`CapsuleEstimator` on real cells.**  Cells in a swimming sequence of
-      2026-12-27 (0.64 um and 0.173 um/pixel assumed) are 135 to 190 pixels
-      below the focal plane, and with a noise of 0.022 they fit to a reduced
-      chi-squared of 1.0 to 1.2, in 19 to 57 s on two threads.  Open:
-      - The noise.  `estimate_noise` gives 0.0099 there, because the noise is
-        correlated between pixels; the estimator then restarts in vain.
-      - The time, and one cell of four that took more than 60 s.
-      - The size.  `a_p` is 0.6 to 0.7 um and `n_p` about 1.35, which is large
-        and dilute for E. coli.  A fit constrains `(n_p - n_m) V` better than
-        its factors; the magnification and `n_m` are assumed.
-      - `utilities/data/ecoli.png`: its background varies by 0.05 to 0.07,
-        and none of the three cells tried fitted in 60 s.
+- [ ] **`CapsuleEstimator` on real cells.**  In a swimming sequence of
+      2026-12-27 (0.64 um, 0.173 um/pixel, water) all eight estimates tried,
+      of four cells in the first and the last frame, end in 20 to 53 s on two
+      threads, at 136 to 191 pixels below the focal plane.  Open:
+      - The size.  `a_p` is 0.58 to 0.78 um and `n_p` 1.340 to 1.354, large and
+        dilute for E. coli, and `l_p` of one cell changes from 0.4 to 1.3 um
+        between frames.  Neither the optics nor the background explains it:
+        eight synthetic cells on empty parts of the same frames come back
+        within 0.04 um and 0.006.  Look for blur in the images.
+      - The noise.  `estimate_noise` gives 0.0099, and the residuals of the
+        fits are 0.022, because neighboring pixels share noise.  The reduced
+        chi-squared is then 4 to 6, `ecolitool` calls the fit poor, and the
+        evidence for the sign of the tilt is about five times too large.
+      - `utilities/data/ecoli.png`: its background varies by 0.05 to 0.07.  Of
+        four cells, two fit poorly, one takes more than 100 s and one raises
+        `ModelDomainError`.
 
 ## ml
 

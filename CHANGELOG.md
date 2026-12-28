@@ -19,6 +19,9 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* `CapsuleEstimator` stops when fits from different seeds agree.  It used to
+  repeat them until the fit reached the noise, which a real hologram may never
+  do; it takes about half the time or less there, for the same result.
 * `ecolitool` started without a file opens an example, a recorded hologram
   of *E. coli* with its optics, in place of asking for a file.
 * A misspelled name is an error.  Setting the `properties` of any object
