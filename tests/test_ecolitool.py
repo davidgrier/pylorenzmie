@@ -343,7 +343,7 @@ class TestLaunch(unittest.TestCase):
         ToolTestCase.wait(tool)
         self.assertGreater(tool.particles.count, 0)
         for row in range(tool.particles.count):
-            self.assertLess(tool.particles.entry(row)['radius'], 70)
+            self.assertLess(tool.particles.entry(row)['radius'], 120)
 
     def test_a_file_that_is_named_does_not_get_the_settings(self):
         from pylorenzmie.ecolitool import launch

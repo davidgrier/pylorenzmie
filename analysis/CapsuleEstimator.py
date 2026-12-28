@@ -573,6 +573,12 @@ class CapsuleEstimator(BaseEstimator):
 
         The early stages use a fraction of the pixels, and the last stage,
         all of them with every parameter free, polishes.
+
+        Raises
+        ------
+        ModelDomainError
+            If the model cannot compute the seed or the shape that the fit
+            ends at.
         '''
         params = {'x_p': sphere['x_p'], 'y_p': sphere['y_p'],
                   'z_p': sphere['z_p'], 'a_p': seed['a_p'],
@@ -613,6 +619,9 @@ class CapsuleEstimator(BaseEstimator):
         theta, phi = canonical(candidate.params['theta'],
                                candidate.params['phi'])
         candidate.params['theta'], candidate.params['phi'] = theta, phi
+        # the order of the partial waves was chosen for the seed: a shape
+        # that the fit has reached may be one that the model refuses
+        candidate.accuracy = self._model(hologram, candidate.params).accuracy
         return candidate
 
     @staticmethod

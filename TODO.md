@@ -225,22 +225,27 @@ Open work only.  What has been decided, tried or measured is in
       pixels); add a mass/contrast threshold or a verification step (for
       example, require a minimum number of ring crossings in the radial profile)
 
-- [ ] **`CapsuleEstimator` on real cells.**  In a swimming sequence of
-      2026-12-27 (0.64 um, 0.173 um/pixel, water) all eight estimates tried,
-      of four cells in the first and the last frame, end in 20 to 53 s on two
-      threads, at 136 to 191 pixels below the focal plane.  Open:
+- [ ] **`CapsuleEstimator` on real cells.**  `utilities/data/ecoli.png` is the
+      first of six frames of swimming cells (0.64 um, 0.173 um/pixel, water).
+      With regions of 40 pixels all eight estimates tried, of four cells in
+      the first and the last frame, end in 20 to 53 s on two threads, at 136
+      to 191 pixels below the focal plane.  Open:
+      - Spherical aberration.  The height depends on the region (-148, -154
+        and -194 pixels for regions of 40, 55 and 81).  In a weak-scattering
+        model with a lens, a phase `beta (q / k)^4` steadies it and lowers
+        chi-squared for three cells of four; `beta` is about 115 rad at -135
+        pixels, 85 at -150 and 0 at -195, as if the light went through layers
+        of other indexes.  A free magnification does not do this.
       - The size.  `a_p` is 0.58 to 0.78 um and `n_p` 1.340 to 1.354, large and
-        dilute for E. coli, and `l_p` of one cell changes from 0.4 to 1.3 um
-        between frames.  Neither the optics nor the background explains it:
-        eight synthetic cells on empty parts of the same frames come back
-        within 0.04 um and 0.006.  Look for blur in the images.
+        dilute for E. coli.  Neither the optics, the background, the aperture
+        nor the aberration explains it: eight synthetic cells on empty parts
+        of the frames come back within 0.04 um and 0.006.  Look for blur.
       - The noise.  `estimate_noise` gives 0.0099, and the residuals of the
-        fits are 0.022, because neighboring pixels share noise.  The reduced
-        chi-squared is then 4 to 6, `ecolitool` calls the fit poor, and the
-        evidence for the sign of the tilt is about five times too large.
-      - `utilities/data/ecoli.png`: its background varies by 0.05 to 0.07.  Of
-        four cells, two fit poorly, one takes more than 100 s and one raises
-        `ModelDomainError`.
+        fits are 0.022, because neighboring pixels share noise.  `ecolitool`
+        then calls the fit poor, and the evidence for the sign of the tilt is
+        about five times too large.
+      - The regions of `CellLocalizer` (81 to 107 pixels here) reach the marks
+        that the background subtraction leaves beside the cells.
 
 ## ml
 

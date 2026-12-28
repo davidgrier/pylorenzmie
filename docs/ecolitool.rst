@@ -40,10 +40,10 @@ Getting started
    camera has a black level, and ``--saturation`` for the largest value that
    the camera records).  Without a background image the median of the image
    is used, which is only as good as the image is empty.  ``ecolitool`` alone
-   opens an example, a recorded hologram of *E. coli*, with its wavelength,
-   magnification and background, and the index of water.  Use it to look
-   around: Estimate can take minutes or fail on its cells, and no fit of it
-   has been validated.
+   opens an example, a recorded hologram of swimming *E. coli* in water, with
+   its wavelength, magnification and background.  Its sharp cells are below
+   the focal plane.  Estimate takes a minute or more on one, and the size that
+   it finds is not to be trusted yet: it is larger than that of *E. coli*.
 2. Set the **wavelength**, the **magnification** (μm per pixel) and the
    index of the **medium** in the Instrument box to match the experiment.
 3. Press **Find Particles**, choose the candidate that is on a cell with

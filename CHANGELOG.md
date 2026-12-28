@@ -70,6 +70,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* `CapsuleEstimator` leaves out a fit that ends at a shape that the model
+  cannot compute.  One such fit used to end the estimate with an error.
 * `TMatrixLorenzMie` computes a cell below the focal plane (a negative
   `z_p`) as the other calculators compute a sphere there.  It gave nearly no
   signal.  `CapsuleEstimator` looks for cells on both sides of the plane, and
