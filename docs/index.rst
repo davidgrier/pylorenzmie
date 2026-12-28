@@ -35,6 +35,7 @@ Lorenz-Mie theory.
    api/lib
    api/theory
    api/analysis
+   api/reconstruction
    api/utilities
    api/lmtool
 

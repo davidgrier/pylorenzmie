@@ -13,6 +13,7 @@ from .RadialMask import RadialMask
 from .Feature import Feature
 from .Frame import Frame
 from .Trajectory import Trajectory
+from .FastCapsuleEstimator import FastCapsuleEstimator
 from .Hologram import Hologram
 from .pair_grouping import group_overlapping
 
@@ -21,7 +22,8 @@ __all__ = ['Hologram', 'Localizer', 'CellLocalizer',
            'DEEstimator', 'PairEstimator', 'RadialEstimator',
            'CATCHAnalyzer', 'catch_available',
            'Optimizer', 'Mask', 'RadialMask', 'Feature',
-           'Frame', 'Trajectory', 'group_overlapping']
+           'Frame', 'Trajectory', 'group_overlapping',
+           'FastCapsuleEstimator']
 
 # What needs an optional library is a name of the package only if the library
 # is installed: ``from pylorenzmie.analysis import *`` fails for a name in

@@ -105,6 +105,23 @@ history: `git show 2d2d0a2:TODO.md`.
   (2026-12-28).  With every fourth pixel in each direction, the regions of
   `CellLocalizer` (163 to 187 pixels wide) took 5 times as many, and the grid
   took 11 to 14 s of 22 to 31.  Four recorded cells end at the same fits.
+- **`FastCapsuleEstimator` starts from a reconstruction and fits a model of
+  weak scattering**, with closed forms and one Fourier transform for a
+  hologram.  On 200 simulated cells that it was not developed on, 196 were
+  right (the criteria of `tools/benchmark_cells.py`), with the sign of the
+  tilt right in all 183 with evidence, in 0.7 s (median, four at a time).
+  `CapsuleEstimator` had 13 of 16 right in 48 s.  On four recorded cells in
+  six frames its heights are within 1 um of those of the T-matrix, and it
+  finds the aberration (1.8 to 2.5).  A cell seen nearly end-on (tilt above
+  1.2) has a poor length and tilt.
+- **The region that it fits grows with the height** (0.55 times, 9 to 15 um),
+  and light that lands beyond the region is left out of the model.  With 9 um
+  for every cell, and light that came back in on the other side, 74 of 100
+  were right and radii were 6% too large; with both changes, 98 and 1%.
+- **The deconvolved volume is for looking, not for the tilt.**  The method of
+  Dixon, Cheong and Grier removes the haze around the focus.  The focus of a
+  cell of 2 to 4 um is about as long as the cell, and moments of the volume
+  had a correlation of 0.3 with the tilt, before and after deconvolution.
 - **It polishes the best fit from places on either side of it**, 10% in the
   radius and 0.3 in a free aberration, until chi-squared falls by less than
   10.  A fit that had stalled with a radius 11% too small had a reduced

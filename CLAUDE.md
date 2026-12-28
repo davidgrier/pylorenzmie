@@ -430,6 +430,14 @@ for crops, `follow` for whole images, with a region that moves), each
 frame started from the last and challenged with the opposite tilt, and fits
 the shape to several frames at once.
 
+**`FastCapsuleEstimator`** — the same fit in a fraction of a second, for cells
+that scatter weakly: `RayleighSommerfeld.locate` gives the side, the height and
+the azimuth, `_scan` the starts for the height and the spherical aberration
+(which move the focus together), and `_Model` is the transform of a capsule on
+the sphere of wavevectors, with three orders of the delay in the cell and
+analytic derivatives for most parameters.  Its aberration is that of
+`Aberrated`.  `python tools/benchmark_cells.py --fast` scores it.
+
 **`Feature`** — bundles a data array, coordinates, `Mask`, `LorenzMie` model,
 `Estimator`, and `Optimizer` for a single particle. Call `estimate()` then
 `optimize()`.
@@ -440,6 +448,13 @@ run `detect() → estimate() → optimize()` on all features; returns a
 logged and has a row with `success` False; the others are kept.
 
 **`Trajectory`** — aggregates `Frame` results over time for particle tracking.
+
+### `reconstruction/` — Light fields without a model of the particle
+
+**`RayleighSommerfeld`** refocuses a region of a hologram, deconvolves the
+volume (Dixon, Cheong and Grier, 2011) and locates an elongated particle.
+Lengths are in μm, except positions in the image.  It imports only
+`Instrument`, and nothing from `analysis`: keep it so.
 
 ### `lmtool/` — GUI application
 

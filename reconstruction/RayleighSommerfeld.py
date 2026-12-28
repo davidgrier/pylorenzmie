@@ -1,0 +1,292 @@
+'''Rayleigh-Sommerfeld reconstruction and deconvolution of a hologram.'''
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from numpy.typing import NDArray
+import pandas as pd
+from scipy.fft import (fft2, fftfreq, ifft2, ifftshift, irfftn, next_fast_len,
+                       rfftn)
+from scipy.ndimage import maximum_filter
+
+from pylorenzmie.theory.Instrument import Instrument
+
+
+@dataclass
+class Region:
+    '''The part of a hologram around a particle, with pixels of its own.
+
+    Attributes
+    ----------
+    data : numpy.ndarray
+        The normalized hologram minus 1, a square; 0 where there is no
+        measurement.
+    usable : numpy.ndarray
+        True for the pixels within the radius that were measured.
+    axis : numpy.ndarray
+        Coordinates of the columns, and of the rows, relative to the center
+        [μm].
+    center : tuple
+        Position (x, y) of the center in the image [pixels].
+    '''
+
+    data: NDArray
+    usable: NDArray
+    axis: NDArray
+    center: tuple[float, float]
+
+    @property
+    def spacing(self) -> float:
+        '''Size of the pixels of the region [μm].'''
+        return float(self.axis[1] - self.axis[0])
+
+
+@dataclass
+class RayleighSommerfeld:
+    '''Reconstructs the light scattered by the particle in a hologram.
+
+    A normalized hologram minus 1 is about twice the real part of the
+    scattered field in the focal plane.  The propagator takes that to other
+    planes, where the light comes to a focus on the particle.  Its twin image,
+    on the other side of the focal plane, is far out of focus.
+
+    Parameters
+    ----------
+    instrument : Instrument
+        Wavelength, pixel size, index of the medium and polarization.
+    radius : float
+        Radius of the region that is used [μm].  Default: 14.  A small one
+        puts the focus of a high particle too low, by 1 μm at 25 μm for a
+        radius of 9.
+    spacing : float
+        Pixels smaller than this are resampled to it [μm].  Default: 0.25.
+    aperture : float
+        Largest sine of the angle of the scattered light.  Default: 0.85.
+
+    Notes
+    -----
+    Heights are in μm here, positive above the focal plane, except for the
+    ``z_p`` that :meth:`locate` returns, in pixels like every ``z_p``.
+
+    References
+    ----------
+    L. Dixon, F. C. Cheong and D. G. Grier, "Holographic deconvolution
+    microscopy for high-resolution particle tracking," Optics Express 19,
+    16410-16417 (2011).
+    '''
+
+    instrument: Instrument = field(default_factory=Instrument)
+    radius: float = 14.
+    spacing: float = 0.25
+    aperture: float = 0.85
+
+    @property
+    def wavenumber(self) -> float:
+        '''Wavenumber of the light in the medium [rad/μm].'''
+        return 2.*np.pi * self.instrument.n_m / self.instrument.wavelength
+
+    def region(self,
+               image: NDArray,
+               center: tuple[float, float]) -> Region:
+        '''The region of a normalized hologram around a particle.
+
+        Parameters
+        ----------
+        image : numpy.ndarray
+            Normalized hologram.  Pixels that are not finite are left out, and
+            so is what lies beyond the edges.
+        center : tuple of float
+            Position (x, y) of the particle [pixels].
+
+        Returns
+        -------
+        region : Region
+        '''
+        size = self.instrument.magnification
+        reach = int(np.ceil(1.25 * self.radius / size))
+        n = int(next_fast_len(2*reach + 1))
+        col, row = (int(round(c)) - n//2 for c in center)
+        top, bottom = max(row, 0), min(row + n, image.shape[0])
+        left, right = max(col, 0), min(col + n, image.shape[1])
+        if top >= bottom or left >= right:
+            raise ValueError('the center is too far outside of the image')
+        data = np.full((n, n), np.nan)
+        data[top - row:bottom - row, left - col:right - col] = \
+            image[top:bottom, left:right] - 1.
+        missing = ~np.isfinite(data)
+        data[missing] = 0.
+        # one bad pixel spoils every larger pixel that it is part of
+        missing = maximum_filter(missing,
+                                 int(np.ceil(self.spacing / size)))
+        # fewer, larger pixels by leaving out the highest frequencies
+        m = min(n, int(next_fast_len(int(np.ceil(n * size / self.spacing)))))
+        keep = np.r_[:m - m//2, n - m//2:n]
+        data = ifft2(fft2(data)[np.ix_(keep, keep)]).real * (m / n)**2
+        index = np.arange(m) * n / m
+        nearest = np.minimum(np.rint(index).astype(int), n - 1)
+        x, y = ((index + corner - c) * size
+                for corner, c in zip((col, row), center, strict=True))
+        # one axis serves both: the center is moved by less than a pixel
+        axis = (index - n//2) * size
+        middle = (float(col + n//2), float(row + n//2))
+        within = np.hypot(x, y[:, None]) < self.radius
+        return Region(data,
+                      within & ~missing[np.ix_(nearest, nearest)],
+                      axis,
+                      middle)
+
+    def frequencies(self, region: Region) -> tuple[NDArray, NDArray, NDArray]:
+        '''Wavevectors of the transform of a region.
+
+        Returns
+        -------
+        qx, qy : numpy.ndarray, shape (n, n)
+            Components in the plane [rad/μm].
+        kz : numpy.ndarray, shape (n, n)
+            Component along the axis minus the wavenumber, and NaN beyond the
+            aperture [rad/μm].
+        '''
+        q = 2.*np.pi * fftfreq(len(region.axis), region.spacing)
+        qx, qy = np.meshgrid(q, q)
+        k = self.wavenumber
+        qsq = qx**2 + qy**2
+        qsq[qsq >= (self.aperture * k)**2] = np.nan
+        return qx, qy, np.sqrt(k**2 - qsq) - k
+
+    def _spectrum(self, region: Region) -> NDArray:
+        '''Transform of the region, faded to 0 at its radius.'''
+        r = np.hypot(region.axis, region.axis[:, None]) / self.radius
+        fade = 1. / (1. + np.exp((np.minimum(r, 2.) - 0.85) / 0.05))
+        return fft2(region.data * fade)
+
+    def field(self,
+              region: Region,
+              heights: NDArray) -> NDArray[np.complexfloating]:
+        '''The scattered field at several heights.
+
+        The phase of the incident wave is left out, so that a transparent
+        object has a field near its focus that is imaginary.
+
+        Parameters
+        ----------
+        region : Region
+        heights : array_like
+            Heights above the focal plane, negative below it [μm].
+
+        Returns
+        -------
+        field : numpy.ndarray of complex, shape (len(heights), n, n)
+        '''
+        return self._propagate(self._spectrum(region), region, heights)
+
+    def _propagate(self,
+                   spectrum: NDArray,
+                   region: Region,
+                   heights: NDArray) -> NDArray:
+        kz = self.frequencies(region)[2]
+        z = np.atleast_1d(np.asarray(heights, dtype=float))[:, None, None]
+        wave = np.where(np.isfinite(kz), spectrum, 0.)
+        return ifft2(wave * np.exp(-1j * np.nan_to_num(kz) * z))
+
+    def deconvolve(self,
+                   region: Region,
+                   heights: NDArray,
+                   chi: float = 0.02) -> NDArray:
+        '''The intensity in a volume, without most of the light around it.
+
+        The intensity of the field is deconvolved with that of a point, which
+        the same propagator makes, so there is nothing to calibrate.
+
+        Parameters
+        ----------
+        region : Region
+        heights : array_like
+            Evenly spaced heights, on one side of the focal plane [μm].
+        chi : float
+            Keeps the division stable; the transform of the point's image is
+            1 at the origin.  Default: 0.02.
+
+        Returns
+        -------
+        volume : numpy.ndarray, shape (len(heights), n, n)
+            Relative to the largest value.
+
+        Notes
+        -----
+        This removes the haze of light that is out of focus.  It does not make
+        the focus shorter than the light at large angles allows, about 1 μm,
+        so it does not show the tilt of a cell of that length.
+        '''
+        z = np.asarray(heights, dtype=float)
+        intensity = np.abs(self.field(region, z))**2
+        offsets = (np.arange(len(z)) - len(z)//2) * (z[1] - z[0])
+        point = np.abs(self._propagate(np.ones_like(region.data),
+                                       region,
+                                       offsets))**2
+        # a point at the origin of the transform in the plane; center z too
+        kernel = rfftn(ifftshift(point / point.sum(), axes=0))
+        sharp = irfftn(rfftn(intensity) * np.conj(kernel) /
+                       (np.abs(kernel)**2 + chi**2),
+                       intensity.shape)
+        return sharp / sharp.max()
+
+    def locate(self,
+               region: Region,
+               heights: NDArray | None = None) -> pd.Series:
+        '''Height and direction of the particle, without a model of it.
+
+        Parameters
+        ----------
+        region : Region
+        heights : array_like, optional
+            Distances from the focal plane to look at [μm].
+            Default: 4 to 40 in steps of 0.5.
+
+        Returns
+        -------
+        place : pandas.Series
+            ``x_p``, ``y_p`` and ``z_p`` [pixels], the azimuth ``phi`` of the
+            long axis [rad], and the ``aspect`` ratio of the bright spot.
+
+        Notes
+        -----
+        ``z_p`` is negative for a particle below the focal plane: the field at
+        the focus of a transparent object that is denser than the medium is
+        :math:`+i` times a positive number on its own side, and
+        :math:`-i` times one in the twin image.  Spherical aberration moves
+        the focus, by up to a few μm.
+        '''
+        z = np.arange(4., 40.1, 0.5) if heights is None else \
+            np.asarray(heights, dtype=float)
+        waves = self.field(region, z)
+        near = np.hypot(region.axis, region.axis[:, None]) < 2.5
+        intensity = np.abs(waves)**2 * near
+        # the light is in the fewest pixels where it is in focus
+        focus = np.sum(intensity**2, (1, 2)) / np.sum(intensity, (1, 2))
+        n = int(np.argmax(focus))
+        height = z[n]
+        if 0 < n < len(z) - 1:
+            before, here, after = focus[n-1:n+2]
+            height += (0.5 * (before - after) / (before - 2.*here + after)
+                       * (z[n+1] - z[n]))
+        weight = np.where(intensity[n] > 0.35 * intensity[n].max(),
+                          intensity[n],
+                          0.)
+        weight /= weight.sum()
+        x = float(np.sum(weight * region.axis))
+        y = float(np.sum(weight * region.axis[:, None]))
+        dx, dy = region.axis - x, region.axis[:, None] - y
+        xx, yy, xy = (float(np.sum(weight * v))
+                      for v in (dx**2 * np.ones_like(dy),
+                                dy**2 * np.ones_like(dx),
+                                dx * dy))
+        spread = np.hypot(0.5 * (xx - yy), xy)
+        side = np.sign(np.sum(weight * waves[n].imag)) or 1.
+        size = self.instrument.magnification
+        return pd.Series({'x_p': region.center[0] + x / size,
+                          'y_p': region.center[1] + y / size,
+                          'z_p': side * height / size,
+                          'phi': 0.5 * np.arctan2(2.*xy, xx - yy),
+                          'aspect': np.sqrt((0.5 * (xx + yy) + spread) /
+                                            max(0.5 * (xx + yy) - spread,
+                                                1e-12))})

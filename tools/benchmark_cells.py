@@ -20,6 +20,7 @@ model does not describe.
 from argparse import ArgumentParser
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 import logging
 from multiprocessing import get_context
 import os
@@ -111,7 +112,22 @@ def judge(fit: dict[str, float],
             'sign': angle(1) <= angle(-1)}
 
 
-def analyze(number: int) -> dict:
+def analyze_fast(cell: Cell, center: tuple[float, float]) -> dict:
+    '''Fit the cell with the approximation of weak scattering.'''
+    from pylorenzmie.analysis.FastCapsuleEstimator import FastCapsuleEstimator
+    from pylorenzmie.theory import Instrument
+    estimator = FastCapsuleEstimator(Instrument(**cell.optics))
+    start = time.perf_counter()
+    fit = estimator.estimate(cell.image, center)
+    elapsed = time.perf_counter() - start
+    return {**judge(fit.to_dict(), cell.truth, cell.optics['magnification']),
+            'chi2': fit['unexplained'],
+            'dchi2': fit['dchi2'],
+            'spherical': fit['spherical'] - cell.truth['spherical'],
+            'time': elapsed}
+
+
+def analyze(number: int, fast: bool = False) -> dict:
     '''Find and fit the cell with that number, and score the result.'''
     logging.disable(logging.WARNING)
     from pylorenzmie.analysis.CapsuleEstimator import CapsuleEstimator
@@ -123,7 +139,8 @@ def analyze(number: int) -> dict:
     from pylorenzmie.utilities import estimate_noise
     cell = make_cell(number)
     truth, magnification = cell.truth, cell.optics['magnification']
-    score = {'number': number, 'found': False, 'right': False, 'chi2': np.inf,
+    score = {'number': number, 'found': False, 'right': False, 'pose': False,
+             'chi2': np.inf,
              'sign': False, 'dchi2': 0., 'spherical': np.nan, 'time': 0.,
              'error': ''}
     localizer = CellLocalizer()
@@ -134,6 +151,8 @@ def analyze(number: int) -> dict:
     x_p, y_p = float(found.x_p[0]), float(found.y_p[0])
     distance = np.hypot(x_p - truth['x_p'], y_p - truth['y_p'])
     score['found'] = bool(distance * magnification < 0.6)
+    if fast:
+        return {**score, **analyze_fast(cell, (x_p, y_p))}
     corner, width, height = found.bbox[0]
     hologram = Hologram(localizer.crop(cell.image, found.bbox[0]),
                         corner=corner)
@@ -173,6 +192,10 @@ def main() -> None:
     parser.add_argument('--cells', type=int, default=32)
     parser.add_argument('--first', type=int, default=0)
     parser.add_argument('--workers', type=int, default=4)
+    parser.add_argument('--fast',
+                        action='store_true',
+                        help='score FastCapsuleEstimator; chi2 is then the '
+                        'part of the hologram that is not explained')
     options = parser.parse_args()
     # before the workers start: they share the processor
     threads = max(1, (os.cpu_count() or 1) // options.workers)
@@ -181,18 +204,20 @@ def main() -> None:
     numbers = range(options.first, options.first + options.cells)
     scores = []
     with ProcessPoolExecutor(options.workers, get_context('spawn')) as pool:
-        for score in pool.map(analyze, numbers):
+        for score in pool.map(partial(analyze, fast=options.fast),
+                              numbers):
             scores.append(score)
             print(f'{score["number"]:4d} '
                   f'{"right" if score["right"] else "WRONG":5s} '
                   f'found {score["found"]!s:5s} '
                   f'chi2 {score["chi2"]:6.2f} '
                   f'spherical {score["spherical"]:+5.2f} '
-                  f'{score["time"]:4.0f} s {score["error"]}',
+                  f'{score["time"]:6.2f} s {score["error"]}',
                   flush=True)
     total = len(scores)
     wrong = [s for s in scores if not s['right']]
-    silent = sum(s['chi2'] < GOOD for s in wrong)
+    silent = ('not scored' if options.fast else
+              str(sum(s['chi2'] < GOOD for s in wrong)))
     sure = [s for s in scores if s['right'] and s['dchi2'] > 60.]
     times = [s['time'] for s in scores]
     print(f'found {sum(s["found"] for s in scores)} of {total}\n'
@@ -200,7 +225,7 @@ def main() -> None:
           f'wrong with a good chi-squared: {silent}\n'
           f'sign of the tilt right: {sum(s["sign"] for s in sure)} of '
           f'{len(sure)} with evidence\n'
-          f'time: median {np.median(times):.0f} s, longest {max(times):.0f} s')
+          f'time: median {np.median(times):.1f} s, longest {max(times):.1f} s')
 
 
 if __name__ == '__main__':  # pragma: no cover

@@ -85,6 +85,13 @@ PairEstimator
 .. automodule:: pylorenzmie.analysis.PairEstimator
    :members:
 
+FastCapsuleEstimator
+--------------------
+
+.. automodule:: pylorenzmie.analysis.FastCapsuleEstimator
+   :members:
+   :show-inheritance:
+
 CapsuleEstimator
 ----------------
 

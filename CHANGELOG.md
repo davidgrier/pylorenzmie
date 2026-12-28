@@ -8,6 +8,13 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Added
 
+* `pylorenzmie.reconstruction.RayleighSommerfeld` refocuses a hologram and
+  deconvolves the volume (Dixon, Cheong and Grier, 2011), and finds the
+  height, the side of the focal plane and the azimuth of an elongated
+  particle without a model of it.
+* `FastCapsuleEstimator` fits the pose, size and index of a rod-like cell,
+  and the spherical aberration, in a fraction of a second, for cells that
+  scatter weakly.  It does not need Numba.
 * `ecolitool` fits the shape of a cell to several images of its track (Refine
   Shape).  `CapsuleTracker.joint_shape` takes `Hologram` objects, leaves out
   pixels that are not finite, and can hold a parameter fixed (`free`).

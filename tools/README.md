@@ -18,7 +18,8 @@ maintainer, not imported.
   cells and microscopes: how many are found, how many fits are right, and how
   many are wrong with a good chi-squared.  Run it before and after a change
   to `CellLocalizer` or `CapsuleEstimator`, which must not be judged by the
-  few recorded frames alone.  It makes no file, and takes about five minutes.
+  few recorded frames alone.  It makes no file, and takes about five minutes,
+  or a few seconds for `FastCapsuleEstimator` (`--fast`).
 
 - `benchmark_fits.py` times the fit of a sphere on the processor and on each
   GPU backend that works (CuPy, Torch), with the solver of scipy and with the
