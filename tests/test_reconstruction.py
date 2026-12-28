@@ -2,6 +2,7 @@
 import unittest
 
 import numpy as np
+from scipy.ndimage import maximum_filter
 
 from pylorenzmie.reconstruction import RayleighSommerfeld
 from pylorenzmie.theory import Instrument, LorenzMie, Sphere
@@ -68,6 +69,36 @@ class TestRayleighSommerfeld(unittest.TestCase):
         focus = [np.sum(v**2) / np.sum(v)**2
                  for v in (before, np.clip(after, 0., None))]
         self.assertGreater(focus[1], 3. * focus[0])
+
+    def test_the_parts_of_an_aggregate_are_found(self):
+        # as in docs/reconstruction.rst: spheres at different heights
+        places = np.array([(-1.2, -0.6, 11.5), (0., 0., 12.), (1.1, -0.3, 12.6),
+                           (0.4, 1.2, 12.2), (-0.9, 0.9, 13.)])
+        spheres = [Sphere(a_p=0.3,
+                          n_p=1.42,
+                          x_p=150. + x / 0.12,
+                          y_p=150. + y / 0.12,
+                          z_p=z / 0.12) for x, y, z in places]
+        instrument = Instrument(wavelength=0.447, magnification=0.12, n_m=1.34)
+        model = LorenzMie(coordinates=LorenzMie.meshgrid((301, 301)),
+                          particle=spheres,
+                          instrument=instrument)
+        optics = RayleighSommerfeld(instrument, spacing=0.12)
+        region = optics.region(model.hologram().reshape(301, 301),
+                               (150., 150.))
+        heights = np.arange(8., 16.1, 0.25)
+        volume = optics.deconvolve(region, heights)
+        above = volume.max(axis=0)
+        peaks = (above == maximum_filter(above, 5)) & (above > 0.5)
+        rows, cols = np.nonzero(peaks)
+        self.assertEqual(len(rows), 5)
+        for row, col in zip(rows, cols, strict=True):
+            x, y = region.axis[col], region.axis[row]
+            near = places[np.argmin(np.hypot(places[:, 0] - x,
+                                             places[:, 1] - y))]
+            self.assertLess(np.hypot(near[0] - x, near[1] - y), 0.12)
+            height = heights[volume[:, row, col].argmax()]
+            self.assertAlmostEqual(height, near[2], delta=0.3)
 
     def test_the_edge_and_bad_pixels_are_not_usable(self):
         image = self.hologram(12.)

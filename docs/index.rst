@@ -30,6 +30,7 @@ Lorenz-Mie theory.
    conventions
    extending
    training
+   reconstruction
    lmtool
    ecolitool
    api/lib

@@ -1,4 +1,8 @@
-'''Rayleigh-Sommerfeld reconstruction and deconvolution of a hologram.'''
+'''Rayleigh-Sommerfeld reconstruction and deconvolution of a hologram.
+
+It takes no model of what scattered the light, and so serves for any sample
+that scatters weakly: aggregates, cells, or several objects at once.
+'''
 
 from dataclasses import dataclass, field
 
@@ -14,7 +18,7 @@ from pylorenzmie.theory.Instrument import Instrument
 
 @dataclass
 class Region:
-    '''The part of a hologram around a particle, with pixels of its own.
+    '''The part of a hologram to reconstruct, with pixels of its own.
 
     Attributes
     ----------
@@ -43,12 +47,13 @@ class Region:
 
 @dataclass
 class RayleighSommerfeld:
-    '''Reconstructs the light scattered by the particle in a hologram.
+    '''Reconstructs the light in a volume from a hologram.
 
     A normalized hologram minus 1 is about twice the real part of the
     scattered field in the focal plane.  The propagator takes that to other
-    planes, where the light comes to a focus on the particle.  Its twin image,
-    on the other side of the focal plane, is far out of focus.
+    planes, and so to a volume, where the light comes to a focus on the objects
+    that scattered it, whatever their shapes.  Their twin images, on the other
+    side of the focal plane, are far out of focus.
 
     Parameters
     ----------
@@ -56,10 +61,11 @@ class RayleighSommerfeld:
         Wavelength, pixel size, index of the medium and polarization.
     radius : float
         Radius of the region that is used [μm].  Default: 14.  A small one
-        puts the focus of a high particle too low, by 1 μm at 25 μm for a
-        radius of 9.
+        cuts off light at large angles, which lengthens the focus, and puts
+        that of a high object too low, by 1 μm at 25 μm for a radius of 9.
     spacing : float
-        Pixels smaller than this are resampled to it [μm].  Default: 0.25.
+        Pixels smaller than this are resampled to it [μm]: a smaller value
+        gives finer images and takes longer.  Default: 0.25.
     aperture : float
         Largest sine of the angle of the scattered light.  Default: 0.85.
 
@@ -73,6 +79,10 @@ class RayleighSommerfeld:
     L. Dixon, F. C. Cheong and D. G. Grier, "Holographic deconvolution
     microscopy for high-resolution particle tracking," Optics Express 19,
     16410-16417 (2011).
+
+    C. Wang et al., "Holographic characterization of protein aggregates,"
+    Journal of Pharmaceutical Sciences 105, 1074-1085 (2016), for images of
+    irregular objects.
     '''
 
     instrument: Instrument = field(default_factory=Instrument)
@@ -88,7 +98,7 @@ class RayleighSommerfeld:
     def region(self,
                image: NDArray,
                center: tuple[float, float]) -> Region:
-        '''The region of a normalized hologram around a particle.
+        '''The region of a normalized hologram around a place.
 
         Parameters
         ----------
@@ -96,7 +106,7 @@ class RayleighSommerfeld:
             Normalized hologram.  Pixels that are not finite are left out, and
             so is what lies beyond the edges.
         center : tuple of float
-            Position (x, y) of the particle [pixels].
+            Position (x, y) of the middle of the region [pixels].
 
         Returns
         -------
@@ -214,8 +224,13 @@ class RayleighSommerfeld:
         Notes
         -----
         This removes the haze of light that is out of focus.  It does not make
-        the focus shorter than the light at large angles allows, about 1 μm,
-        so it does not show the tilt of a cell of that length.
+        the focus shorter than the light at large angles allows, about 1 μm:
+        details of an object that are finer than that along the axis, such as
+        the tilt of a short rod, do not show.
+
+        The largest values along the first axis, ``volume.max(axis=0)``, are
+        an image of the whole object in focus, like a bright-field image with
+        a large depth of focus.
         '''
         z = np.asarray(heights, dtype=float)
         intensity = np.abs(self.field(region, z))**2
@@ -233,7 +248,10 @@ class RayleighSommerfeld:
     def locate(self,
                region: Region,
                heights: NDArray | None = None) -> pd.Series:
-        '''Height and direction of the particle, without a model of it.
+        '''Height and direction of the object in the middle of the region.
+
+        For an object of a few μm or less, which is looked for within 2.5 μm of
+        the middle.  Look in the volume of :meth:`deconvolve` for others.
 
         Parameters
         ----------
@@ -250,7 +268,7 @@ class RayleighSommerfeld:
 
         Notes
         -----
-        ``z_p`` is negative for a particle below the focal plane: the field at
+        ``z_p`` is negative for an object below the focal plane: the field at
         the focus of a transparent object that is denser than the medium is
         :math:`+i` times a positive number on its own side, and
         :math:`-i` times one in the twin image.  Spherical aberration moves

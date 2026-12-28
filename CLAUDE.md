@@ -449,10 +449,13 @@ logged and has a row with `success` False; the others are kept.
 
 **`Trajectory`** — aggregates `Frame` results over time for particle tracking.
 
-### `reconstruction/` — Light fields without a model of the particle
+### `reconstruction/` — Light in a volume, without a model of the object
 
 **`RayleighSommerfeld`** refocuses a region of a hologram, deconvolves the
-volume (Dixon, Cheong and Grier, 2011) and locates an elongated particle.
+volume (Dixon, Cheong and Grier, 2011) and locates a small object.  It is a
+general tool, for aggregates (Wang et al., 2016) and other samples as much as
+for the cells whose fits start from it: keep its documentation so
+(`docs/reconstruction.rst`).
 Lengths are in μm, except positions in the image.  It imports only
 `Instrument`, and nothing from `analysis`: keep it so.
 

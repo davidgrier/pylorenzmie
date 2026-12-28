@@ -9,9 +9,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 ### Added
 
 * `pylorenzmie.reconstruction.RayleighSommerfeld` refocuses a hologram and
-  deconvolves the volume (Dixon, Cheong and Grier, 2011), and finds the
-  height, the side of the focal plane and the azimuth of an elongated
-  particle without a model of it.
+  deconvolves the volume (Dixon, Cheong and Grier, 2011), without a model of
+  the objects in it, and finds the height, the side of the focal plane and the
+  azimuth of a small one.  A guide, `docs/reconstruction.rst`, shows it for an
+  aggregate.
 * `FastCapsuleEstimator` fits the pose, size and index of a rod-like cell,
   and the spherical aberration, in a fraction of a second, for cells that
   scatter weakly.  It does not need Numba.

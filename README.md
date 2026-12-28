@@ -18,6 +18,11 @@ composition, and location in three dimensions. This package extracts
 that information by fitting a recorded hologram to a generative model
 based on the Lorenz-Mie theory of light scattering.
 
+It also [reconstructs the light in a volume](https://pylorenzmie.readthedocs.io/en/latest/reconstruction.html)
+by Rayleigh-Sommerfeld back-propagation and deconvolution, which needs no model
+of the object: it shows the shapes of irregular objects such as protein
+aggregates, and refocuses a hologram at any height.
+
 <img src="https://raw.githubusercontent.com/davidgrier/pylorenzmie/master/docs/tutorials/crop.png" alt="Typical Hologram"
 width="200"/>
 
