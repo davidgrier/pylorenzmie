@@ -67,6 +67,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* `TMatrixLorenzMie` computes a cell below the focal plane (a negative
+  `z_p`) as the other calculators compute a sphere there.  It gave nearly no
+  signal.  `CapsuleEstimator` looks for cells on both sides of the plane, and
+  the control of `z_p` in `ecolitool` goes below 0.
 * `lmtool` and `ecolitool` start over when the polarization is changed, as
   they do for the wavelength, the magnification and the index of the medium.
 * A `Sphere` refuses a radius that is not positive with a `ModelDomainError`,

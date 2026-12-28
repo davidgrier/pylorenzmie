@@ -40,8 +40,8 @@ Complexes = NDArray[np.complex128]
 #: Recurrence coefficients of the Legendre functions, from
 #: :func:`coefficient_tables`.
 Tables = tuple[Reals, Reals, Reals, Reals, Reals]
-#: ``kernel(pts, cM, cN, k, nmax, a, b, c, d, e)``
-Kernel = Callable[[Reals, Complexes, Complexes, float, int,
+#: ``kernel(pts, side, cM, cN, k, nmax, a, b, c, d, e)``
+Kernel = Callable[[Reals, Reals, Complexes, Complexes, float, int,
                    Reals, Reals, Reals, Reals, Reals], Complexes]
 
 
@@ -211,15 +211,20 @@ def make_kernel(parallel: bool) -> Kernel:
     Returns
     -------
     kernel : numba.core.registry.CPUDispatcher
-        ``kernel(pts, cM, cN, k, nmax, a, b, c, d, e)``, which returns the
-        Cartesian field, shape ``(3, npts)``, at the points ``pts`` (in the
-        particle frame, in μm) of the waves with the coefficients ``cM``
-        and ``cN`` (:func:`pack`) at wave number ``k``.
+        ``kernel(pts, side, cM, cN, k, nmax, a, b, c, d, e)``, which returns
+        the Cartesian field, shape ``(3, npts)``, at the points ``pts`` (in
+        the particle frame, in μm) of the waves with the coefficients ``cM``
+        and ``cN`` (:func:`pack`) at wave number ``k``.  ``side`` is 1. for
+        a point that the light reaches after the particle, where the
+        scattered wave diverges, and -1. for one before it.  The image of
+        the particle in such a plane is a wave that converges on it: that
+        of the spherical Hankel functions of the second kind.
     '''
     loop = prange if parallel else range
 
     @njit(cache=True, parallel=parallel, error_model='numpy', fastmath=True)
     def kernel(pts: Reals,
+               side: Reals,
                cM: Complexes,
                cN: Complexes,
                k: float,
@@ -244,8 +249,10 @@ def make_kernel(parallel: bool) -> Kernel:
             cot = ct / st
             # spherical Hankel functions, and what depends on n only
             h = np.empty(nmax + 1, np.complex128)
-            h[0] = -1j * np.exp(1j * rho) / rho
-            h[1] = h[0] / rho - np.exp(1j * rho) / rho
+            s = side[i]
+            wave = np.exp(1j * s * rho) / rho
+            h[0] = -1j * s * wave
+            h[1] = h[0] / rho - wave
             for n in range(1, nmax):
                 h[n + 1] = (2. * n + 1.) / rho * h[n] - h[n - 1]
             hr = np.empty(nmax + 1, np.complex128)    # n(n+1) h_n / rho

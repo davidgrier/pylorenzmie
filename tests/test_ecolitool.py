@@ -82,6 +82,13 @@ class TestWindow(EColiToolTestCase):
         self.assertIsInstance(tool.controls, EColiWidget)
         self.assertIsInstance(tool.session.model, TMatrixLorenzMie)
 
+    def test_a_cell_can_be_below_the_focal_plane(self):
+        tool = self.tool()
+        control = tool.controls.control('z_p')
+        control.setValue(-150.)
+        self.assertEqual(control.value(), -150.)
+        self.assertEqual(tool.session.get('z_p'), -150.)
+
     def test_the_cell_parameters_are_in_the_session(self):
         tool = self.tool()
         for name in ('a_p', 'l_p', 'n_p', 'k_p', 'theta', 'phi'):
@@ -281,32 +288,24 @@ class TestTask(unittest.TestCase):
 @unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
 class TestProblems(unittest.TestCase):
 
-    def estimate(self, z_p=100.):
-        return pd.Series({'z_p': z_p})
-
     def test_a_good_fit_has_no_problem(self):
-        self.assertEqual(problems(self.estimate(), 1.1, 500.), [])
+        self.assertEqual(problems(1.1, 500.), [])
 
     def test_a_poor_fit_is_reported(self):
-        messages = problems(self.estimate(), 21.8, 500.)
+        messages = problems(21.8, 500.)
         self.assertEqual(len(messages), 1)
         self.assertIn('poor', messages[0])
 
     def test_a_nan_chi2_is_a_poor_fit(self):
-        self.assertIn('poor', problems(self.estimate(), np.nan, 500.)[0])
-
-    def test_a_negative_height_is_reported(self):
-        messages = problems(self.estimate(-183.), 1.1, 500.)
-        self.assertEqual(len(messages), 1)
-        self.assertIn('z_p', messages[0])
+        self.assertIn('poor', problems(np.nan, 500.)[0])
 
     def test_an_undetermined_sign_is_reported(self):
-        messages = problems(self.estimate(), 1.1, 3.)
+        messages = problems(1.1, 3.)
         self.assertEqual(len(messages), 1)
         self.assertIn('sign', messages[0])
 
     def test_problems_add_up(self):
-        self.assertEqual(len(problems(self.estimate(-1.), 30., 0.)), 3)
+        self.assertEqual(len(problems(30., 0.)), 2)
 
 
 @unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')

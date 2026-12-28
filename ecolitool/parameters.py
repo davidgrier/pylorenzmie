@@ -38,7 +38,14 @@ PARAMETERS = (
     specification('k_p'),
     specification('x_p'),
     specification('y_p'),
-    specification('z_p'),
+    ParameterSpec(          # negative below the focal plane
+        name='z_p',
+        text='z<sub>p</sub>',
+        range=(-2000.0, 2000.0),
+        value=100.0,
+        decimals=2,
+        step=0.1,
+        suffix=' pixel'),
     ParameterSpec(
         name='theta',
         text='θ',

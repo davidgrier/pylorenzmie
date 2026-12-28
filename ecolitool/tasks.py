@@ -19,13 +19,11 @@ SIGN_EVIDENCE = 20.
 REDCHI_LIMIT = 2.
 
 
-def problems(estimate: pd.Series, redchi: float, dchi2: float) -> list[str]:
+def problems(redchi: float, dchi2: float) -> list[str]:
     '''Say what is wrong with an estimate, if anything.
 
     Parameters
     ----------
-    estimate : pandas.Series
-        The properties of the fit.
     redchi : float
         Reduced chi-squared of the fit.
     dchi2 : float
@@ -41,8 +39,6 @@ def problems(estimate: pd.Series, redchi: float, dchi2: float) -> list[str]:
         messages.append(
             f'The fit is poor (reduced χ² = {redchi:.1f}): check that the '
             'region is on a cell, and try another candidate')
-    if number(estimate['z_p']) <= 0.:
-        messages.append('The height z_p is not positive: not a real fit')
     if dchi2 < SIGN_EVIDENCE:
         messages.append(
             f'The sign of the tilt is not determined (Δχ² = '
@@ -106,7 +102,7 @@ def run_capsule_estimate(snapshot: Snapshot,
     estimate.attrs['redchi'] = result.best.redchi
     estimate.attrs['dchi2'] = result.dchi2
     estimate.attrs['mirror'] = dict(result.mirror.params)
-    messages = problems(estimate, result.best.redchi, result.dchi2)
+    messages = problems(result.best.redchi, result.dchi2)
     if messages:
         estimate.attrs['warning'] = '.  '.join(messages)
     return estimate

@@ -90,6 +90,20 @@ class TestCapsuleEstimator(unittest.TestCase):
         best = result.best.params['theta']
         self.assertAlmostEqual(mirror, -best, delta=0.3)
 
+    def test_a_cell_below_the_focal_plane_is_found_there(self):
+        coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))
+        model = TMatrixLorenzMie(coordinates=coordinates,
+                                 instrument=self.instrument)
+        model.particle.properties = {**TRUTH, 'z_p': -TRUTH['z_p']}
+        noise = np.random.default_rng(1).normal(size=coordinates.shape[1])
+        image = (model.hologram() + NOISE * noise).reshape(SIZE, SIZE)
+        estimator = CapsuleEstimator(
+            model=TMatrixLorenzMie(instrument=self.instrument))
+        hologram = Hologram(image)
+        sphere = estimator._effective_sphere(hologram)
+        self.assertAlmostEqual(sphere['z_p'], -TRUTH['z_p'], delta=15.)
+        self.assertGreater(sphere['n_p'], self.instrument.n_m)
+
     def test_angles_are_canonical(self):
         theta, phi = self.estimate['theta'], self.estimate['phi']
         # canonical form: the same angles, to rounding

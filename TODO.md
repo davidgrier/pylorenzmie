@@ -225,20 +225,18 @@ Open work only.  What has been decided, tried or measured is in
       pixels); add a mass/contrast threshold or a verification step (for
       example, require a minimum number of ring crossings in the radial profile)
 
-- [ ] **`CapsuleEstimator` on real cells.**  `utilities/data/ecoli.png` is a
-      recorded frame (its README has the optics).  First trials (2026-12-27,
-      n_m = 1.3315 assumed, crops of 101 pixels): of four cells, three fits did
-      not finish in 100 s, run four at a time on two threads each, and one
-      raised `ModelDomainError`.  Spheres fitted to six features (crops of 71
-      pixels) have a reduced chi-squared of 4.6 to 14, some with an impossible
-      radius or index.  Look at the start from the effective sphere, and at the
-      background, whose standard deviation is twice the pixel noise.
-      2026-12-27: regions that fit the cells (`CellLocalizer`) do not cure it:
-      none of the five candidates gave a fit in 60 s, with the noise of the
-      pixels or of the background.  A synthetic cell on an empty part of the
-      frame fits in 16 s with the noise of the background (0.06), close to
-      the truth, and not in 60 s with that of the pixels (0.022), because
-      `CapsuleEstimator` restarts until the fit reaches the noise.
+- [ ] **`CapsuleEstimator` on real cells.**  Cells in a swimming sequence of
+      2026-12-27 (0.64 um and 0.173 um/pixel assumed) are 135 to 190 pixels
+      below the focal plane, and with a noise of 0.022 they fit to a reduced
+      chi-squared of 1.0 to 1.2, in 19 to 57 s on two threads.  Open:
+      - The noise.  `estimate_noise` gives 0.0099 there, because the noise is
+        correlated between pixels; the estimator then restarts in vain.
+      - The time, and one cell of four that took more than 60 s.
+      - The size.  `a_p` is 0.6 to 0.7 um and `n_p` about 1.35, which is large
+        and dilute for E. coli.  A fit constrains `(n_p - n_m) V` better than
+        its factors; the magnification and `n_m` are assumed.
+      - `utilities/data/ecoli.png`: its background varies by 0.05 to 0.07,
+        and none of the three cells tried fitted in 60 s.
 
 ## ml
 

@@ -214,6 +214,26 @@ class TestTMatrixLorenzMie(unittest.TestCase):
         clone = copy.deepcopy(model)
         self.assertTrue(close(clone.hologram(), reference))
 
+    def test_a_rod_of_no_length_is_a_sphere_on_both_sides_of_focus(self):
+        instrument = Instrument(wavelength=0.64,
+                                magnification=0.173,
+                                n_m=1.33,
+                                polarization=0.3)
+        coordinates = TMatrixLorenzMie.meshgrid((41, 41))
+        for z_p in (100., 20., -20., -100.):
+            with self.subTest(z_p=z_p):
+                place = {'x_p': 20., 'y_p': 18., 'z_p': z_p,
+                         'a_p': 0.5, 'n_p': 1.45}
+                sphere = LorenzMie(coordinates=coordinates,
+                                   instrument=instrument)
+                sphere.particle = Sphere(**place)
+                rod = TMatrixLorenzMie(coordinates=coordinates,
+                                       instrument=instrument)
+                rod.particle.properties = {**place, 'l_p': 0.}
+                np.testing.assert_allclose(rod.hologram(),
+                                           sphere.hologram(),
+                                           atol=1e-9)
+
     def test_diff_steps_are_declared(self):
         steps = TMatrixLorenzMie.diff_steps
         for name in ('a_p', 'l_p', 'n_p'):

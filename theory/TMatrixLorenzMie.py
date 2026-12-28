@@ -239,12 +239,13 @@ class TMatrixLorenzMie(LorenzMie):
         gx, gy = np.meshgrid(g, g)
         pts = np.ascontiguousarray(R.T @ np.stack(
             [gx.ravel() * 0.1, gy.ravel() * 0.1, np.full(gx.size, -15.)]))
+        side = np.ones(gx.size)
         profile = capsule_profile(a, length, self._nodes(k, a, length))
         previous, best = None, (np.inf, int(kr) + 6)
         for nmax in range(int(kr) + 1, int(kr) + 1 + maxstep):
             blocks = tmatrix(nmax, k, k * m, profile)
             coefficients = self._coefficients(blocks, nmax, R)
-            field = self._evaluate(pts, coefficients, k, nmax, False)
+            field = self._evaluate(pts, side, coefficients, k, nmax, False)
             if previous is not None:
                 change = abs(field - previous).max() / abs(field).max()
                 if not np.isfinite(change) or (change > 0.1
@@ -313,13 +314,15 @@ class TMatrixLorenzMie(LorenzMie):
 
     def _evaluate(self,
                   pts: NDArray[np.float64],
+                  side: NDArray[np.float64],
                   coefficients: tuple[NDArray[np.complex128],
                                       NDArray[np.complex128]],
                   k: float,
                   nmax: int,
                   parallel: bool) -> Field:
-        '''Cartesian field in the particle frame at points in μm.'''
-        arguments = (np.ascontiguousarray(pts), *coefficients, k, nmax,
+        '''Cartesian field in the particle frame at points in μm, on the
+        given sides of the particle (see ``make_kernel``).'''
+        arguments = (np.ascontiguousarray(pts), side, *coefficients, k, nmax,
                      *_tables(nmax))
         if parallel and not _numba._FORKED:
             with _numba._PARALLEL_LOCK:
@@ -431,5 +434,12 @@ class TMatrixLorenzMie(LorenzMie):
         parallel = (self.parallel
                     and points.shape[1] >= self.parallel_threshold)
         coefficients = self._scatter[1]
-        field = self._evaluate(R.T @ points, coefficients, k, nmax, parallel)
+        # the light propagates along -z
+        side = np.where(points[2] > 0., -1., 1.)
+        field = self._evaluate(R.T @ points,
+                               side,
+                               coefficients,
+                               k,
+                               nmax,
+                               parallel)
         return (R @ field) * np.exp(-1j * k * r_p[2] * mag)

@@ -90,6 +90,8 @@ POSE = ['x_p', 'y_p', 'z_p', 'theta', 'phi']
 SHAPE = ['a_p', 'l_p', 'n_p']
 
 _SPHERE = ['x_p', 'y_p', 'z_p', 'a_p', 'n_p']
+#: Starting heights of the effective sphere, relative to the estimate.
+_HEIGHTS = (1., 0.5, -1., -0.5)
 _THETAS = np.radians(np.arange(-90., 91., 15.))
 _PHIS = np.radians(np.arange(-75., 91., 15.))      # (-90, 90]
 
@@ -451,7 +453,12 @@ class CapsuleEstimator(BaseEstimator):
                                 fraction)
 
     def _effective_sphere(self, hologram: Hologram) -> dict:
-        '''Position, radius and index of the sphere that fits best.'''
+        '''Position, radius and index of the sphere that fits best.
+
+        The profile gives a height above the focal plane.  The fit starts
+        from it, from half of it, and from the same heights below the plane,
+        where the contrast of a cell is inverted.
+        '''
         instrument = self.model.instrument
         estimator = Estimator(instrument=instrument, n_p=1.4)
         estimator.center = self.center
@@ -468,11 +475,24 @@ class CapsuleEstimator(BaseEstimator):
                                  seed=0,
                                  exclude=self.exclude)
             estimate = search.estimate(hologram)
-        model.properties = {k: number(estimate[k]) for k in _SPHERE}
+        start = {k: number(estimate[k]) for k in _SPHERE}
         optimizer = self._optimizer(model, hologram, _SPHERE)
-        fit = optimizer.optimize(hologram)
-        sphere = {k: number(fit[k]) for k in _SPHERE}
-        sphere['redchi'] = number(fit['redchi'])
+        spheres = []
+        for factor in _HEIGHTS:
+            model.properties = {**start, 'z_p': factor * start['z_p']}
+            try:
+                fit = optimizer.optimize(hologram)
+            except ModelDomainError:
+                continue
+            sphere = {k: number(fit[k]) for k in _SPHERE}
+            sphere['redchi'] = number(fit['redchi'])
+            spheres.append(sphere)
+        if not spheres:
+            raise RuntimeError('no sphere could be fitted to the hologram')
+        # a cell on one side of the focal plane looks like a sphere of an
+        # index below that of the medium on the other
+        dense = [s for s in spheres if s['n_p'] > instrument.n_m]
+        sphere = min(dense or spheres, key=lambda s: s['redchi'])
         self.logger.debug('effective sphere: %s', sphere)
         return sphere
 
