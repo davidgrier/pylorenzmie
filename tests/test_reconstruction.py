@@ -68,6 +68,28 @@ class TestRayleighSommerfeld(unittest.TestCase):
         threads = RayleighSommerfeld(self.instrument, workers=2)
         np.testing.assert_allclose(threads.field(region, even), waves)
 
+    def test_objects_are_found_in_a_whole_image(self):
+        # the patterns overlap, and the objects are on both sides
+        places = [(60., 70., 100.), (150., 90., -130.), (110., 170., 160.)]
+        size = 0.12
+        instrument = Instrument(wavelength=0.45, magnification=size, n_m=1.34)
+        model = LorenzMie(coordinates=LorenzMie.meshgrid((200, 220)),
+                          instrument=instrument)
+        image = np.ones((200, 220))
+        for x, y, z in places:
+            model.particle = Sphere(a_p=0.3, n_p=1.4, x_p=x, y_p=y, z_p=z)
+            image += model.hologram().reshape(image.shape) - 1.
+        image += np.random.default_rng(0).normal(0., 0.02, image.shape)
+        image[5, 5] = np.nan
+        found = RayleighSommerfeld(instrument).find(image)
+        self.assertGreaterEqual(len(found), 3)
+        self.assertTrue(found['brightness'].is_monotonic_decreasing)
+        for x, y, _ in places:
+            away = np.hypot(found['x_p'][:3] - x, found['y_p'][:3] - y)
+            self.assertLess(away.min() * size, 0.3)
+        blank = 1. + np.random.default_rng(1).normal(0., 0.02, (200, 220))
+        self.assertEqual(len(RayleighSommerfeld(instrument).find(blank)), 0)
+
     def test_deconvolution_removes_the_haze(self):
         region = self.optics.region(self.hologram(14.), CENTER)
         heights = np.arange(6., 22., 0.25)

@@ -11,7 +11,7 @@ from numpy.typing import NDArray
 import pandas as pd
 from scipy.fft import (fft2, fftfreq, ifft2, ifftshift, irfftn, next_fast_len,
                        rfftn)
-from scipy.ndimage import maximum_filter
+from scipy.ndimage import gaussian_filter, maximum_filter
 
 from pylorenzmie.theory.Instrument import Instrument
 
@@ -266,6 +266,77 @@ class RayleighSommerfeld:
                        intensity.shape,
                        workers=self.workers)
         return sharp / sharp.max()
+
+    def find(self,
+             image: NDArray,
+             heights: NDArray | None = None,
+             threshold: float = 10.,
+             separation: float = 1.5) -> pd.DataFrame:
+        '''Finds the objects in a whole image, wherever they are in depth.
+
+        The image is refocused at several heights.  An object is a place where
+        the light becomes much brighter than it is elsewhere, so patterns that
+        overlap are told apart, and their shapes do not matter.
+
+        Parameters
+        ----------
+        image : numpy.ndarray
+            Normalized hologram.  Pixels that are not finite are left out.
+        heights : array_like, optional
+            Evenly spaced distances from the focal plane to look at [μm].  An
+            object on either side of the plane is found.
+            Default: 5 to 40 in steps of 2.5.
+        threshold : float
+            Least brightness of an object, relative to the median over the
+            image.  Default: 10.
+        separation : float
+            Least distance in the plane between two objects [μm].
+            Default: 1.5.
+
+        Returns
+        -------
+        places : pandas.DataFrame
+            ``x_p`` and ``y_p`` [pixels] and ``brightness``, the brightest
+            first.  :meth:`locate` gives the height and the direction of each.
+        '''
+        z = np.arange(5., 40.1, 2.5) if heights is None else \
+            np.asarray(heights, dtype=float)
+        size = self.instrument.magnification
+        data = np.where(np.isfinite(image), image - 1., 0.)
+        # the margin keeps the light at one edge from the opposite one
+        full = [int(next_fast_len(n + int(np.ceil(5. / size))))
+                for n in data.shape]
+        less = [min(n, int(next_fast_len(int(np.ceil(n * size
+                                                     / self.spacing)))))
+                for n in full]
+        rows, cols = (np.r_[:m - m//2, n - m//2:n]
+                      for n, m in zip(full, less, strict=True))
+        spectrum = fft2(data, full, workers=self.workers)[np.ix_(rows, cols)]
+        qy, qx = (2.*np.pi * fftfreq(n, size)[keep]
+                  for n, keep in zip(full, (rows, cols), strict=True))
+        k = self.wavenumber
+        qsq = qx**2 + qy[:, None]**2
+        lit = qsq < (self.aperture * k)**2
+        kz = np.sqrt(np.where(lit, k**2 - qsq, k**2)) - k
+        light = np.zeros(less)
+        for height in z:
+            wave = ifft2(spectrum * lit * np.exp(-1j * kz * height),
+                         workers=self.workers)
+            spots = gaussian_filter(np.abs(wave)**2, 0.5 / self.spacing)
+            np.maximum(light, spots, out=light)
+        scale = np.array(full) / less
+        light = light[:int(np.ceil(data.shape[0] / scale[0])),
+                      :int(np.ceil(data.shape[1] / scale[1]))]
+        reach = 2 * int(np.ceil(separation / self.spacing)) + 1
+        light /= max(float(np.median(light)), 1e-300)
+        row, col = np.nonzero((light == maximum_filter(light, reach))
+                              & (light > threshold))
+        places = pd.DataFrame({'x_p': col * scale[1],
+                               'y_p': row * scale[0],
+                               'brightness': light[row, col]})
+        return places.sort_values('brightness',
+                                  ascending=False,
+                                  ignore_index=True)
 
     def locate(self,
                region: Region,
