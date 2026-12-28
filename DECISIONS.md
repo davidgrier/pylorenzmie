@@ -84,6 +84,15 @@ history: `git show 2d2d0a2:TODO.md`.
   frames it corrects 2.  A preference for a smooth motion would overrule the
   data: recorded cells turn by up to 90 degrees between frames, with evidence
   of more than 200 after allowing for shared noise.
+- **`CapsuleEstimator` holds the opposite tilt to find the evidence for the
+  sign** (2026-12-27).  With the tilt free, the fit returned to the best one,
+  and the evidence was near zero for nearly all of 48 simulated cells tilted
+  by 0.03 to 0.3 rad.  Held, it is above 60 for all but one of those tilted by
+  0.1 or more, and the three whose sign is wrong have less than 10.  Setting
+  the shape free too changes it by 2%.
+- **It starts the effective sphere at eight heights**, four on each side of
+  the focal plane.  Four starts gave a wrong height for 2 of 60 simulated
+  cells, and eight for none; it takes 1 to 2 s more.
 - **The tilt of a cell needs evidence of 60 in `ecolitool`** (2026-12-27).  On
   320 empty patches of those frames the noise of the evidence has 6 times the
   variance that it has for independent pixels.  With 20, up to 5% of the cells

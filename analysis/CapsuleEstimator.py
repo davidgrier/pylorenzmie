@@ -17,7 +17,10 @@ in stages, and measures how well the sign is determined.
    together on all of them.
 4. The better of the two is challenged by its mirror state (the tilt with
    the opposite sign, the shape held fixed): the difference of the
-   chi-squared values is the evidence for the sign.
+   chi-squared values is the evidence for the sign.  The opposite tilt is
+   held while the rest of the pose adapts, because a fit in which it is free
+   often returns to the first state, and says nothing about the sign.  A
+   challenge that fits better takes the place of the first state.
 
 A second seed strategy (the capsule of the volume of the effective sphere)
 serves cells seen nearly end-on, and runs in full only when the first misses
@@ -83,7 +86,7 @@ from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
     AberratedTMatrixLorenzMie)
 from pylorenzmie.theory.LorenzMie import LorenzMie as BaseLorenzMie
 from pylorenzmie.theory.Sphere import ModelDomainError
-from pylorenzmie.theory.Spherocylinder import canonical
+from pylorenzmie.theory.Spherocylinder import canonical, director
 from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
 
 #: Parameters of the position and the orientation.
@@ -93,7 +96,7 @@ SHAPE = ['a_p', 'l_p', 'n_p']
 
 _SPHERE = ['x_p', 'y_p', 'z_p', 'a_p', 'n_p']
 #: Starting heights of the effective sphere, relative to the estimate.
-_HEIGHTS = (1., 0.5, -1., -0.5)
+_HEIGHTS = (1., 0.7, 0.5, 1.4, -1., -0.7, -0.5, -1.4)
 #: Index above which an effective sphere is not that of a cell.
 _MAX_INDEX = 1.6
 _THETAS = np.radians(np.arange(-90., 91., 15.))
@@ -161,6 +164,24 @@ def capsule_radius(volume: float, length: float) -> float:
     upper = (3. * volume / (4. * np.pi))**(1. / 3.) + 1e-9
     root = brentq(lambda a: capsule_volume(a, length) - volume, 1e-3, upper)
     return float(cast(float, root))
+
+
+def nearer(pose: dict, one: dict, other: dict) -> bool:
+    '''Whether the axis of a cell is nearer to one direction than to another.
+
+    Parameters
+    ----------
+    pose, one, other : dict
+        Each has the angles ``theta`` and ``phi`` of an axis.
+
+    Returns
+    -------
+    nearer : bool
+        True if the axis of ``pose`` is nearer to that of ``one``.
+    '''
+    axis, first, second = (director(p['theta'], p['phi'])
+                           for p in (pose, one, other))
+    return bool(abs(axis @ first) > abs(axis @ second))
 
 
 @dataclass
@@ -391,7 +412,7 @@ class CapsuleEstimator(BaseEstimator):
             best = self._restarts(hologram, best, threshold, instrument.n_m)
         if best is None:
             raise RuntimeError('no spherocylinder fits the hologram')
-        mirror = self._mirror(hologram, best)
+        best, mirror = self._challenge(hologram, best)
         self.result = CapsuleResult(best=best,
                                     mirror=mirror,
                                     dchi2=mirror.chi2 - best.chi2,
@@ -496,8 +517,8 @@ class CapsuleEstimator(BaseEstimator):
         '''Position, radius and index of the sphere that fits best.
 
         The profile gives a height above the focal plane.  The fit starts
-        from it, from half of it, and from the same heights below the plane,
-        where the contrast of a cell is inverted.
+        from it, from some multiples of it, and from the same heights below
+        the plane, where the contrast of a cell is inverted.
         '''
         instrument = self.model.instrument
         estimator = Estimator(instrument=instrument, n_p=1.4)
@@ -735,20 +756,76 @@ class CapsuleEstimator(BaseEstimator):
                 break                   # another round would repeat this one
         return candidate
 
-    def _mirror(self, hologram: Hologram, best: Candidate) -> Candidate:
-        '''Fit the mirror state (``theta -> -theta``) with the shape of
-        ``best`` held fixed.'''
+    def _challenge(self,
+                   hologram: Hologram,
+                   best: Candidate) -> tuple[Candidate, Candidate]:
+        '''The best fit and that of the opposite tilt.
+
+        A fit from the mirror state that is better than ``best``, wherever it
+        ends, is refined and takes its place.
+        '''
+        for _ in range(3):
+            mirror, free = self._mirror(hologram, best)
+            better = min(mirror, free, key=lambda fit: fit.chi2)
+            if better.chi2 > best.chi2 or self._agree(better, best):
+                break
+            try:
+                fit = self._refine(hologram,
+                                   better.params,
+                                   better.params,
+                                   better.sign,
+                                   first_stage=2)
+            except ModelDomainError:
+                break
+            if fit.chi2 > best.chi2:
+                break
+            best = fit
+        else:
+            mirror, _ = self._mirror(hologram, best)
+        if mirror.chi2 < best.chi2:
+            best, mirror = mirror, best
+        return best, mirror
+
+    def _mirror(self,
+                hologram: Hologram,
+                best: Candidate) -> tuple[Candidate, Candidate]:
+        '''Fits from the opposite tilt, with the shape of ``best``.
+
+        The opposite tilt is held while the rest of the pose adapts, and is
+        then set free.  It may return to ``best``, and the mirror state is
+        then the one whose tilt was held.
+
+        Returns
+        -------
+        mirror : Candidate
+            The best fit with the opposite tilt.
+        free : Candidate
+            Where the fit went when the tilt was free.
+        '''
         params = dict(best.params)
         params['theta'] = -params['theta']
         model = self._model(hologram, params)
-        optimizer = self._optimizer(model, hologram, POSE)
-        fit = optimizer.optimize(hologram)
-        found = {k: number(model.properties[k]) for k in params}
-        theta, phi = canonical(found['theta'], found['phi'])
-        found['theta'], found['phi'] = theta, phi
+        held = self._pose(model,
+                          hologram,
+                          [name for name in POSE if name != 'theta'])
+        free = self._pose(model, hologram, POSE)
+        if nearer(free.params, best.params, held.params):
+            return held, free
+        return free, free
+
+    def _pose(self,
+              model: TMatrixLorenzMie,
+              hologram: Hologram,
+              names: list[str]) -> Candidate:
+        '''Fit part of the pose from the state of the model.'''
+        fit = self._optimizer(model, hologram, names).optimize(hologram)
+        params = {k: number(model.properties[k])
+                  for k in [*POSE, *SHAPE, *self.vary]}
+        params['theta'], params['phi'] = canonical(params['theta'],
+                                                   params['phi'])
         redchi = number(fit['redchi'])
         return Candidate(sign=-1 if params['theta'] < 0. else 1,
-                         params=found,
+                         params=params,
                          redchi=redchi,
-                         chi2=redchi * (int(number(fit['npix'])) - len(POSE)),
+                         chi2=redchi * (int(number(fit['npix'])) - len(names)),
                          accuracy=model.accuracy)

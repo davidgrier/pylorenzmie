@@ -10,7 +10,7 @@ from pylorenzmie.theory.Spherocylinder import canonical, director
 
 try:
     from pylorenzmie.analysis.CapsuleEstimator import (
-        CapsuleEstimator, capsule_radius, capsule_volume)
+        POSE, Candidate, CapsuleEstimator, capsule_radius, capsule_volume)
     from pylorenzmie.analysis.CapsuleTracker import CapsuleTracker
     from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
         AberratedTMatrixLorenzMie)
@@ -93,6 +93,47 @@ class TestCapsuleEstimator(unittest.TestCase):
         mirror = result.mirror.params['theta']
         best = result.best.params['theta']
         self.assertAlmostEqual(mirror, -best, delta=0.3)
+
+    def test_a_small_tilt_has_evidence_too(self):
+        # a fit from the mirror state returns to the tilt of the cell
+        truth = {**TRUTH, 'z_p': -100., 'theta': 0.2}
+        coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))
+        model = TMatrixLorenzMie(coordinates=coordinates,
+                                 instrument=self.instrument)
+        model.particle.properties = truth
+        noise = np.random.default_rng(1).normal(size=coordinates.shape[1])
+        image = (model.hologram() + 0.25 * NOISE * noise)
+        hologram = Hologram(image.reshape(SIZE, SIZE))
+        instrument = Instrument(wavelength=0.532,
+                                magnification=0.1,
+                                n_m=1.33,
+                                noise=0.25 * NOISE)
+        estimator = CapsuleEstimator(
+            model=TMatrixLorenzMie(instrument=instrument))
+        params = dict(truth)
+        first = Candidate(sign=1, params=params)
+        state = estimator._pose(estimator._model(hologram, params),
+                                hologram,
+                                POSE)
+        first.redchi, first.chi2 = state.redchi, state.chi2
+        mirror, _ = estimator._mirror(hologram, first)
+        self.assertAlmostEqual(mirror.params['theta'], -0.2, delta=0.02)
+        self.assertGreater(mirror.chi2 - first.chi2, 20.)
+        best, mirror = estimator._challenge(hologram, first)
+        self.assertGreater(best.params['theta'], 0.1)
+        self.assertGreater(mirror.chi2 - best.chi2, 20.)
+
+    def test_a_challenge_that_fits_better_takes_the_place(self):
+        hologram = Hologram(self.image)
+        best = self.estimator.result.best
+        wrong = {**best.params, 'theta': -best.params['theta']}
+        model = self.estimator._model(hologram, wrong)
+        held = self.estimator._pose(model, hologram, ['x_p', 'y_p', 'phi'])
+        found, mirror = self.estimator._challenge(hologram, held)
+        self.assertAlmostEqual(found.params['theta'],
+                               TRUTH['theta'],
+                               delta=0.05)
+        self.assertGreater(mirror.chi2, found.chi2)
 
     def test_a_cell_below_the_focal_plane_is_found_there(self):
         coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))

@@ -86,6 +86,13 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* The evidence of `CapsuleEstimator` for the sign of the tilt (`dchi2`) was
+  near zero for most cells, whatever their tilt, and `ecolitool` warned that
+  the sign was not determined: the fit of the opposite tilt returned to the
+  best one.  The opposite tilt is now held.  If the challenge finds a better
+  fit, the estimate goes on from it.
+* `CapsuleEstimator` starts from more heights, so that fewer cells are fitted
+  at a wrong one.
 * `estimate_noise` no longer gives a multiple of the gray level of the image,
   which was up to 15% off for noise near one level.
 * `CapsuleEstimator` no longer fails when the sphere that it starts from

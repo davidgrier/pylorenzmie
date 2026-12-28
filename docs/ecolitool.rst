@@ -129,12 +129,12 @@ Estimate
 Estimate fits the cell in stages: the sphere that fits best, a search over
 the orientation and the length on a subsample of the pixels, and then the
 position and orientation, the length, and the radius and index, each freed in
-turn.  It takes 20 to 140 s for
+turn.  It takes about a minute for
 these images (more pixels take longer), runs in the background and stops at
 Esc.  When it
 is done, the status bar gives the reduced chi-squared of the fit and the
 evidence for the sign of the tilt, and the parameters of the cell are in the
-panel.  For the three examples it finds the cell to a part in a hundred or
+panel.  For the three examples it finds the shape of the cell to 3% or
 better, and **Optimize** refines it with the robust fit of lmtool.
 
 .. image:: tutorials/ecolitool_fit.png
@@ -149,15 +149,12 @@ nearly the same hologram, so the data may not say which way the cell leans.
 Estimate fits the opposite tilt as well, with the shape held fixed, and
 reports the difference of the chi-squared values as ``Δχ²``.  A value of 60
 or more means that the sign is determined, as for ``ecoli_oblique.png``
-(140,000) and ``ecoli_endon.png`` (640,000); a value near zero means that it
-is not, as for ``ecoli_inplane.png`` (3), and the program says so.
-The sign cannot be determined for a cell in the imaging plane, whatever the
-noise, and it is determined less well the farther the cell is from the
-camera.
-
-.. image:: tutorials/ecolitool_inplane.png
-   :alt: the in-plane example, where the sign of the tilt is not determined
-   :width: 100%
+(130,000), ``ecoli_endon.png`` (560,000) and even ``ecoli_inplane.png``
+(700), which is tilted by 0.04 radians.  A smaller value means that it is
+not, and the program says so.  The evidence vanishes for a cell in the imaging
+plane, whatever the noise, and is weaker for one that is farther from the
+focal plane or in a noisier image: a recorded cell can need a tilt of 0.1
+radians or more.
 
 **Particles → Flip Tilt** (Ctrl+T) swaps the orientation for the one with
 the opposite tilt, the fit of the mirror state that Estimate made, and swaps

@@ -56,6 +56,7 @@ from scipy.optimize import least_squares
 
 from pylorenzmie.analysis.CapsuleEstimator import (POSE,
                                                    SHAPE,
+                                                   nearer,
                                                    number,
                                                    subset_optimizer)
 from pylorenzmie.analysis.Hologram import Hologram
@@ -64,7 +65,7 @@ from pylorenzmie.theory import Instrument
 from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
     AberratedTMatrixLorenzMie)
 from pylorenzmie.theory.Sphere import ModelDomainError
-from pylorenzmie.theory.Spherocylinder import canonical, director
+from pylorenzmie.theory.Spherocylinder import canonical
 
 logger = logging.getLogger(__name__)
 
@@ -188,9 +189,7 @@ class CapsuleTracker:
                           held.pose,
                           self.shape,
                           self.fraction)
-        axis, first, mirror = (director(p['theta'], p['phi'])
-                               for p in (other.pose, frame.pose, held.pose))
-        if abs(axis @ first) > abs(axis @ mirror):
+        if nearer(other.pose, frame.pose, held.pose):
             other = held                # it has returned to the first fit
         if other.chi2 < frame.chi2:
             frame, other = other, frame

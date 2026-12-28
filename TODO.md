@@ -243,10 +243,9 @@ Open work only.  What has been decided, tried or measured is in
         fitted apart, mostly agree on `phi`.  Whether cells wobble that fast
         depends on the time between frames, which is not known.  Fitted
         apart, the rings disagree on the size of `theta`.
-      - `CapsuleEstimator.dchi2` is near zero, and `ecolitool` warns that the
-        sign of the tilt is not determined, also when the fit of the mirror
-        state returns to the best one.  `CapsuleTracker` holds the opposite
-        tilt instead (`_challenge`); the estimator should do the same.
+      - The estimate of `docs/tutorials/ecoli_endon.png` stops at a reduced
+        chi-squared of 1.9, with a radius that is 3% too small, though the
+        model that made the image is the one that is fitted.
       - What is left of the residuals: three fits of eight have a reduced
         chi-squared of 2.1 to 2.4 at the noise of their regions, and
         `ecolitool` calls those fits poor.
