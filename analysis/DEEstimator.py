@@ -53,8 +53,8 @@ def default_bounds(magnification: float) -> Bounds:
     '''
     return {
         'z_p': (1. / magnification, 200. / magnification),
-        'a_p': (0.25, 10.0),
-        'n_p': (1.0, 3.0),
+        'a_p': (0.25, 5.0),
+        'n_p': (1.3, 2.7),
     }
 
 
@@ -179,7 +179,8 @@ class DEEstimator(_DESearch, BaseEstimator):
         units of the parameter: ``z_p`` in pixels, ``a_p`` in μm.
         Default: ``None``, which searches ``z_p`` from 1 to 200 μm (at the
         magnification of the instrument, see :func:`default_bounds`),
-        ``a_p`` from 0.25 to 10 μm and ``n_p`` from 1 to 3.
+        ``a_p`` from 0.25 to 5 μm and ``n_p`` from 1.3 to 2.7.  Give bounds
+        for a larger particle, or for a bubble.
     fraction : float, optional
         Fraction of pixels used for the DE objective function.
         Default: 0.02.  A fixed random subsample is drawn once per
@@ -192,7 +193,7 @@ class DEEstimator(_DESearch, BaseEstimator):
         :class:`~pylorenzmie.analysis.Feature.Feature`.
     popsize : int, optional
         DE population size multiplier (population = popsize ×
-        len(bounds)).  Default: 10.
+        len(bounds)).  Default: 20.
     seed : int or None, optional
         Random seed passed to :func:`scipy.optimize.differential_evolution`
         for reproducibility.  Default: ``None``.
@@ -207,7 +208,7 @@ class DEEstimator(_DESearch, BaseEstimator):
     For large particles (``a_p`` ≳ 1 μm) the hologram fringe pattern
     is dense and the coarsely-sampled objective function becomes
     multi-modal.  In that regime increase ``fraction`` (e.g. 0.05)
-    and ``popsize`` (e.g. 15) at the cost of longer run time, or supply
+    and ``popsize`` (e.g. 30) at the cost of longer run time, or supply
     tighter ``bounds`` to reduce the search volume.
 
     The model coordinates are temporarily overridden during the search
@@ -242,7 +243,7 @@ class DEEstimator(_DESearch, BaseEstimator):
     bounds: Bounds | None = None
     fraction: float = 0.02
     exclude: NDArray[np.bool_] | None = None
-    popsize: int = 10
+    popsize: int = 20
     seed: int | None = None
     settings: dict = field(default_factory=lambda: {'tol': 0.01,
                                                      'polish': False,

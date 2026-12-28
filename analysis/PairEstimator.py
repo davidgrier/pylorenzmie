@@ -21,6 +21,9 @@ class PairEstimator(DEEstimator):
 
     Inherits from :class:`~pylorenzmie.analysis.DEEstimator.DEEstimator`.
 
+    ``popsize`` is 10 by default, because the search has twice as many
+    parameters.
+
     Notes
     -----
     ``model.particle`` must be a :class:`~pylorenzmie.theory.Pair.Pair`.
@@ -29,6 +32,8 @@ class PairEstimator(DEEstimator):
     :func:`~pylorenzmie.analysis.pair_grouping.group_overlapping`
     stores on a merged two-particle row.
     '''
+
+    popsize: int = 10
 
     def estimate(self,
                  hologram: Hologram,

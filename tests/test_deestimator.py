@@ -134,7 +134,8 @@ class TestDEEstimator(unittest.TestCase):
         '''The default covers 1 to 200 um at each magnification.'''
         self.assertEqual(default_bounds(0.1)['z_p'], (10., 2000.))
         self.assertEqual(default_bounds(0.2)['z_p'], (5., 1000.))
-        self.assertEqual(default_bounds(0.1)['a_p'], (0.25, 10.))
+        self.assertEqual(default_bounds(0.1)['a_p'], (0.25, 5.))
+        self.assertEqual(default_bounds(0.1)['n_p'], (1.3, 2.7))
 
     def test_search_range_follows_the_magnification(self):
         '''The default bounds cover the same height in the sample.'''

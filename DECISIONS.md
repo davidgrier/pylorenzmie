@@ -315,3 +315,24 @@ which goes with a reduced chi-squared below 1.1.
   450 pixels, `a_p` of 0.5 to 6 um and `n_p` of 1.3 to 1.8.
 - **`Estimator` cannot estimate `n_p`**, and needs to be told it: 29 of 45
   fits succeed at 2 to 4 um with the true index, and 5 of 45 with the default.
+
+### Limits and population of the default search (2026-12-28)
+
+`DEEstimator` searched radii of 0.25 to 10 um and indexes of 1 to 3 with
+`popsize=10`.  159 simulated spheres (0.3 to 4 um, index 1.4 to 2.6, `z_p` of 80
+to 600 pixels, 151 x 151 pixels, 2% noise), the same for each setting, with a
+reduced chi-squared below 1.2 for a good fit:
+
+| limits | `popsize` | good fits | up to 1.5 um | 1.5 to 4 um |
+|---|---|---|---|---|
+| 0.25 to 10 um, 1 to 3 | 10 | 106 | 66 of 80 | 40 of 79 |
+| 0.25 to 5 um, 1.3 to 2.7 | 10 | 108 | 64 | 44 |
+| 0.25 to 5 um, 1.3 to 2.7 | 20 | 130 | 74 | 56 |
+
+- **The population matters, the limits by themselves hardly do.**  The default
+  is the last row.  An estimate takes 0.5 s, not 0.3 s.
+- On the two recorded spheres of `image0010.png`, the first row gives 4 wrong
+  fits of 60 and the last none of 80.
+- The better of two searches has a good fit for 128, 128 and 146 spheres.
+- Pairs and `RadialEstimator` share the limits and keep `popsize=10`: they were
+  not measured.

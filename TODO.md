@@ -212,14 +212,10 @@ Open work only.  What has been decided, tried or measured is in
 
 ## detection
 
-- [ ] **The default search of `Frame` and `Feature` sometimes finds a particle
-      that is nothing like the real one.**  4 of 60 fits of the two spheres of
-      `image0010.png` (radius 1.2 um) ended at radii from 0.2 to 12 um, with a
-      reduced chi-squared of 7 to 27 where the others have 4.  With `z_p` from
-      50 to 1000 pixels, `a_p` from 0.25 to 3 um and `n_p` from 1.34 to 1.8,
-      none of 50 did, and with `popsize=20` and the default bounds none of 50,
-      in twice the time.  The quickstart says to set bounds.  Decide between
-      narrower default bounds and another search when the fit is poor.
+- [ ] **A search for the start of a fit still misses about one sphere in five**
+      (`DECISIONS.md`, *Limits and population*), most of them large.  A second
+      search when the fit is poor finds half of those: decide whether `Feature`
+      should make one.
 
 - [ ] **Revisit `Localizer`.** It finds only one of the particles in a
       PS/silica image (`PS_silica.png`) that has several, and many false

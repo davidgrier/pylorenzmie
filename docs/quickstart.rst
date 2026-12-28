@@ -100,8 +100,9 @@ known about the sample:
    feature.estimate()
    result = feature.optimize()
 
-The search is random, and without bounds it covers radii up to 10 μm and any
-index from 1 to 3.  It then sometimes ends at a particle that is nothing like
+The search is random, and without bounds it covers radii from 0.25 to 5 μm and
+indexes from 1.3 to 2.7, so a larger sphere or a bubble needs bounds.  A wide
+search sometimes ends at a particle that is nothing like
 the real one.  Such a fit has a reduced chi-squared (``redchi``) several times
 that of the others.
 

@@ -68,7 +68,7 @@ class TestPairEstimator(unittest.TestCase):
         for z in (bounds[0], bounds[3]):
             self.assertAlmostEqual(z[0], z_lo / magnification)
             self.assertAlmostEqual(z[1], z_hi / magnification)
-        self.assertEqual(bounds[1], (0.25, 10.))
+        self.assertEqual(bounds[1], (0.25, 5.))
 
     def test_returns_series(self) -> None:
         '''estimate() returns a pandas.Series.'''

@@ -44,7 +44,7 @@ class RadialEstimator(_DESearch, BaseEstimator):
         Default: ``None``, which searches ``z_p`` from 1 to 200 μm (at the
         magnification of the instrument, see
         :func:`~pylorenzmie.analysis.DEEstimator.default_bounds`),
-        ``a_p`` from 0.25 to 10 μm and ``n_p`` from 1 to 3.
+        ``a_p`` from 0.25 to 5 μm and ``n_p`` from 1.3 to 2.7.
     popsize : int, optional
         DE population size multiplier (population = popsize ×
         len(bounds)).  Default: 10.

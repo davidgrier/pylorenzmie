@@ -6,6 +6,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-28
+
 ### Breaking changes
 
 * `hologram()` of the calculators, and `batch_hologram()`, have no
@@ -21,6 +23,9 @@ All notable changes to pylorenzmie are recorded here. The format follows
   the hologram, in place of fitting the pixels that were to be left out.
 * `field(cartesian=False)` raises a `ValueError` for more than one particle.
   It added components that refer to different centers.
+* The searches for starting values cover radii up to 5 um and indexes from
+  1.3 to 2.7 by default, not 10 um and 1 to 3.  Give `bounds` to `DEEstimator`,
+  `RadialEstimator` or `PairEstimator` for a larger particle, or for a bubble.
 
 ### Added
 
@@ -70,6 +75,9 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* `DEEstimator`, the default of `Feature`, `Frame` and `lmtool`, has a
+  population twice as large (`popsize=20`).  In a test with 159 simulated
+  spheres, 130 fits were good, not 106.  An estimate takes 0.5 s, not 0.3 s.
 * `ecolitool` estimates a cell in a few seconds rather than minutes: Estimate
   runs `FastCapsuleEstimator`, and the T-matrix only to score the result, or
   to fit it if it is poor.  It keeps parameters of the shape that are fixed.
@@ -108,14 +116,11 @@ All notable changes to pylorenzmie are recorded here. The format follows
   before.
 * `cupyOptimizer(double_precision=None)`, the default, leaves the precision
   of the model as it is.  It used to set single precision.
-
 * `lmtool.launch.show_message` is public (it was `_show`); `ecolitool`
   uses it.
-
 * `ecolitool` has no Profile tab: the hologram of a cell is not radially
   symmetric, so the azimuthal average of the data never agreed with the cut
   of the model along one line.
-
 * `TMatrixLorenzMie`: the surface integrals of the T-matrix are one matrix
   product per azimuthal order (the eight terms of each integral side by
   side along the quadrature) in place of 32 small ones, and the
@@ -210,11 +215,6 @@ All notable changes to pylorenzmie are recorded here. The format follows
   the default of 512 KiB overflowed in the LAPACK of numpy 1.26, the lowest
   version that the package accepts, when `ecolitool` solved the system of the
   T-matrix: a bus error that ended the process.
-
-* `RayleighSommerfeld.deconvolve` refuses heights that are not evenly spaced,
-  for which the volume was wrong.
-* Track Cell of `ecolitool` keeps the images that are done when it comes to one
-  that cannot be fitted, such as a blank one.
 * `Frame` says how to give it an estimator: a class such as `DEEstimator`, which
   needs a model, does not do.
 
