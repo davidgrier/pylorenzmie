@@ -163,6 +163,19 @@ The tag push triggers two CI workflows automatically:
   GitHub Release (do not run `gh release create` manually).
 - `update-citation.yml` updates `CITATION.cff` and commits it back.
 
+4. Pull the commit that updates `CITATION.cff`, and reinstall the package in
+   every environment that has it as an editable install (`pylorenzmie`,
+   `catch` and `holo` in `~/python/venvs`).  The code there is already
+   current, but `pip` records the version when it installs, so `lmtool` and
+   `__version__` report the old one until then:
+
+```bash
+for v in pylorenzmie catch holo; do
+    ~/python/venvs/$v/bin/python -m pip install --no-deps \
+        -e ~/python/pylorenzmie
+done
+```
+
 The GitHub Release event fires Zenodo's webhook and mints a version DOI.
 `CITATION.cff` carries the project (concept) DOI, 10.5281/zenodo.20784723,
 which always resolves to the latest version, so nothing needs updating after
