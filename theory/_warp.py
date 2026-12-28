@@ -226,18 +226,16 @@ def _summed_block(kinds: Kinds,
                   alphas: Vector,
                   x: Vector,
                   y: Vector,
-                  lo: int,
-                  hi: int,
                   nsteps: int,
                   z2: float,
                   n_m: float,
                   q0: float,
                   q1: float,
                   s: float) -> tuple[Vector, Vector]:
-    '''Runge-Kutta flow of points lo..hi through the summed generator.'''
-    n = hi - lo
-    xs = x[lo:hi].copy()
-    ys = y[lo:hi].copy()
+    '''Runge-Kutta flow of a block of points through the summed generator.'''
+    n = x.size
+    xs = x.copy()
+    ys = y.copy()
     h = 1. / nsteps
     k1x = np.empty(n)
     k1y = np.empty(n)
@@ -270,21 +268,23 @@ def _summed_block(kinds: Kinds,
 
 
 # ------------------------------------------------------------------ drivers
-def _make(parallel: bool) -> tuple:
+def _make(parallel: bool) -> Callable[..., tuple[Vector, Vector]]:
     loop = prange if parallel else range
 
     @njit(fastmath=True, parallel=parallel, cache=True)
-    def composed(x: Vector,
-                 y: Vector,
-                 kinds: Kinds,
-                 alphas: Vector,
-                 nsteps: int,
-                 z_p: float,
-                 n_m: float,
-                 q0: float,
-                 q1: float,
-                 s: float) -> tuple[Vector, Vector]:
-        '''Points through the flows, the last listed operator first.
+    def warp(x: Vector,
+             y: Vector,
+             kinds: Kinds,
+             alphas: Vector,
+             composed: bool,
+             nsteps: int,
+             z_p: float,
+             n_m: float,
+             q0: float,
+             q1: float,
+             s: float) -> tuple[Vector, Vector]:
+        '''Points through the flow of the summed generator or, if
+        ``composed``, the flow of each generator, the last listed first.
 
         The flow of one generator with coefficient alpha is the summed
         flow of that generator alone, so each aberration reuses the
@@ -294,19 +294,18 @@ def _make(parallel: bool) -> tuple:
         ox = np.empty(n)
         oy = np.empty(n)
         z2 = z_p * z_p
+        together = 1 if composed else max(kinds.size, 1)
         nblocks = (n + BLOCK - 1) // BLOCK
         for b in loop(nblocks):
             lo = b * BLOCK
             hi = min(lo + BLOCK, n)
             xs = x[lo:hi].copy()
             ys = y[lo:hi].copy()
-            for j in range(kinds.size - 1, -1, -1):
-                xs, ys = _summed_block(kinds[j:j + 1],
-                                       alphas[j:j + 1],
+            for end in range(kinds.size, 0, -together):
+                xs, ys = _summed_block(kinds[end - together:end],
+                                       alphas[end - together:end],
                                        xs,
                                        ys,
-                                       0,
-                                       hi - lo,
                                        nsteps,
                                        z2,
                                        n_m,
@@ -317,47 +316,11 @@ def _make(parallel: bool) -> tuple:
             oy[lo:hi] = ys
         return ox, oy
 
-    @njit(fastmath=True, parallel=parallel, cache=True)
-    def summed(x: Vector,
-               y: Vector,
-               kinds: Kinds,
-               alphas: Vector,
-               nsteps: int,
-               z_p: float,
-               n_m: float,
-               q0: float,
-               q1: float,
-               s: float) -> tuple[Vector, Vector]:
-        '''Points through one flow of the summed generator.'''
-        n = x.size
-        ox = np.empty(n)
-        oy = np.empty(n)
-        z2 = z_p * z_p
-        nblocks = (n + BLOCK - 1) // BLOCK
-        for b in loop(nblocks):
-            lo = b * BLOCK
-            hi = min(lo + BLOCK, n)
-            xs, ys = _summed_block(kinds,
-                                   alphas,
-                                   x,
-                                   y,
-                                   lo,
-                                   hi,
-                                   nsteps,
-                                   z2,
-                                   n_m,
-                                   q0,
-                                   q1,
-                                   s)
-            ox[lo:hi] = xs
-            oy[lo:hi] = ys
-        return ox, oy
-
-    return composed, summed
+    return warp
 
 
-warp_composed, warp_summed = _make(False)
-warp_composed_parallel, warp_summed_parallel = _make(True)
+warp = _make(False)
+warp_parallel = _make(True)
 
 _warmed = False
 
@@ -375,12 +338,10 @@ def warm_up() -> None:
     if _warmed:
         return
     x = np.zeros(2)
-    args = (x, x, np.zeros(1, dtype=np.int64), np.zeros(1), 1,
+    args = (x, x, np.zeros(1, dtype=np.int64), np.zeros(1), True, 1,
             1., 1., 0., 0., 1.)
-    warp_composed(*args)
-    warp_summed(*args)
+    warp(*args)
     if not _mie._FORKED:
         with PARALLEL_LOCK():
-            warp_composed_parallel(*args)
-            warp_summed_parallel(*args)
+            warp_parallel(*args)
     _warmed = True

@@ -306,9 +306,7 @@ class TestDistortedLorenzMie(unittest.TestCase):
         code = (
             'from pylorenzmie.theory import _warp\n'
             'from pylorenzmie.theory.Distorted import DistortedLorenzMie\n'
-            'kernels = (_warp.warp_composed, _warp.warp_summed,\n'
-            '           _warp.warp_composed_parallel,\n'
-            '           _warp.warp_summed_parallel)\n'
+            'kernels = (_warp.warp, _warp.warp_parallel)\n'
             'assert not any(k.signatures for k in kernels)\n'
             'DistortedLorenzMie()\n'
             'assert all(k.signatures for k in kernels)\n')

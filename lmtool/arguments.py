@@ -12,29 +12,30 @@ from pylorenzmie.backends import BACKENDS
 _ROOT = Path(__file__).parent.parent
 
 
-def argument_parser() -> argparse.ArgumentParser:
-    '''The command line of lmtool.
+def add_image_arguments(parser: argparse.ArgumentParser,
+                        default: str | None = None) -> None:
+    '''Add the image to open, and how to normalize it, to a command line.
 
-    Returns
-    -------
-    argparse.ArgumentParser
-        Parser of the file to open and of the options ``--background``,
-        ``--dark``, ``--saturation``, ``--distorted``, ``--backend`` and
-        ``--solver``.
+    Parameters
+    ----------
+    parser : argparse.ArgumentParser
+        The command line, which gets the name of the file and the options
+        ``--background``, ``--dark`` and ``--saturation``.
+    default : str, optional
+        The file to open if none is named.  Default: None, which lets the
+        program ask.
     '''
-    default_file = str(_ROOT / 'utilities' / 'data' / 'crop.png')
-
-    parser = argparse.ArgumentParser()
-    parser.add_argument('filename',
-                        type=str,
-                        default=default_file,
-                        nargs='?',
-                        action='store')
+    parser.add_argument(
+        'filename',
+        type=str,
+        default=default,
+        nargs='?',
+        help=('hologram to open (default: '
+              f'{"ask" if default is None else "an example"})'),
+    )
     parser.add_argument('-b',
                         '--background',
-                        dest='background',
                         default=None,
-                        action='store',
                         help='background: image path or intensity value')
     parser.add_argument(
         '-D',
@@ -51,6 +52,22 @@ def argument_parser() -> argparse.ArgumentParser:
         help=('gray level at which the camera saturates, such as 4095 '
               'for 12 bits (default: the largest that the file can hold)'),
     )
+
+
+def argument_parser() -> argparse.ArgumentParser:
+    '''The command line of lmtool.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Parser of the file to open and of the options ``--background``,
+        ``--dark``, ``--saturation``, ``--distorted``, ``--backend`` and
+        ``--solver``.
+    '''
+    default_file = str(_ROOT / 'utilities' / 'data' / 'crop.png')
+
+    parser = argparse.ArgumentParser()
+    add_image_arguments(parser, default_file)
     parser.add_argument(
         '-d',
         '--distorted',

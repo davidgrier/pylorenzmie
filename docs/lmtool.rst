@@ -249,9 +249,9 @@ solver: pixel fraction, method, loss function, scale of the loss
 Changing the optics or the background
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Particles are found and fitted with the wavelength, the magnification and the
-index of the medium that the controls show, in an image normalized by the
-background and the dark count.  When you change one of these, lmtool starts
+Particles are found and fitted with the wavelength, the magnification, the
+index of the medium and the polarization that the controls show, in an image
+normalized by the background and the dark count.  When you change one of these, lmtool starts
 over, as with a new image: it empties the Particles tab, including the
 particles that you added, looks for particles again, and selects the first.
 After a change of the optics it waits until the value has been left alone for

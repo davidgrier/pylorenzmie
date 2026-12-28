@@ -6,10 +6,15 @@ imported at the top of this module: the window of the splash screen has to
 exist before :mod:`pylorenzmie.lmtool.LMTool` is imported.
 '''
 
+from __future__ import annotations
+
+from argparse import ArgumentParser, Namespace
+from collections.abc import Callable
 import logging
 from pathlib import Path
 import sys
 from types import TracebackType
+from typing import TYPE_CHECKING
 
 try:
     from qtpy.QtCore import Qt
@@ -23,6 +28,9 @@ except ImportError as error:
 
 from pylorenzmie import __version__
 from pylorenzmie.lmtool.arguments import argument_parser
+
+if TYPE_CHECKING:       # slow to import
+    from pylorenzmie.lmtool.LMTool import LMTool
 
 logger = logging.getLogger(__name__)
 
@@ -121,29 +129,66 @@ def show_message(splash: QSplashScreen, message: str) -> None:
     QApplication.processEvents()
 
 
-def lmtool() -> None:
-    '''Start the program.
+class UnusableChoice(Exception):
+    '''The program cannot run with the options that it was given.'''
+
+
+def run(name: str,
+        parser: ArgumentParser,
+        load: Callable[[Namespace, QSplashScreen],
+                       Callable[[], LMTool]]) -> None:
+    '''Run a program whose main window is an ``LMTool``.
 
     Parse the command line, show a splash screen while the analysis
-    pipeline is imported, make the model, and run the main window.
+    pipeline is imported, and run the main window.
+
+    Parameters
+    ----------
+    name : str
+        The name of the program, for the splash screen.
+    parser : argparse.ArgumentParser
+        The command line.  What it does not know is left to Qt.
+    load : callable
+        Does the slow imports, given the arguments and the splash screen,
+        and returns the function that makes the window.  It raises
+        :class:`UnusableChoice` if the program cannot run, which is
+        reported as an error of the command line.
     '''
     logging.basicConfig(level=logging.WARNING,
                         format='%(name)s: %(levelname)s: %(message)s')
     sys.excepthook = report_exception
 
-    parser = argument_parser()
     args, unparsed = parser.parse_known_args()
     app = QApplication.instance() or QApplication(sys.argv[:1] + unparsed)
 
-    splash = _splash()
+    splash = _splash(name)
     splash.show()
     # macOS does not display the splash screen unless it is also raised
     # and activated.
     splash.raise_()
     splash.activateWindow()
 
-    # Everything below is slow to import: keep it after the splash screen.
     show_message(splash, 'Loading the analysis pipeline...')
+    try:
+        window = load(args, splash)
+    except UnusableChoice as error:
+        splash.close()
+        parser.error(str(error))
+
+    show_message(splash, 'Starting...')
+    tool = window()
+    tool.show()
+    splash.finish(tool)
+    status = app.exec()
+    # The program can end without closing the window, which is what stops a
+    # task, and Qt aborts if a thread that is running is destroyed.
+    tool.tasks.shutdown()
+    sys.exit(status)
+
+
+def _load(args: Namespace,
+          splash: QSplashScreen) -> Callable[[], LMTool]:
+    '''Import the pipeline and make the model.'''
     from pylorenzmie.theory import model_class
     from pylorenzmie.lmtool.ALMWidget import ALMWidget
     from pylorenzmie.lmtool.LMTool import LMTool
@@ -152,23 +197,18 @@ def lmtool() -> None:
     try:
         model = model_class(args.backend, args.distorted)
     except (ValueError, ImportError) as error:
-        splash.close()
-        parser.error(str(error))
+        raise UnusableChoice(str(error)) from error
+    return lambda: LMTool(ALMWidget.with_model(model),
+                          args.filename,
+                          args.background,
+                          args.dark,
+                          args.saturation,
+                          args.solver)
 
-    show_message(splash, 'Starting...')
-    tool = LMTool(ALMWidget.with_model(model),
-                  args.filename,
-                  args.background,
-                  args.dark,
-                  args.saturation,
-                  args.solver)
-    tool.show()
-    splash.finish(tool)
-    status = app.exec()
-    # The program can end without closing the window, which is what stops a
-    # task, and Qt aborts if a thread that is running is destroyed.
-    tool.tasks.shutdown()
-    sys.exit(status)
+
+def lmtool() -> None:
+    '''Start the program.'''
+    run('lmtool', argument_parser(), _load)
 
 
 if __name__ == '__main__':  # pragma: no cover

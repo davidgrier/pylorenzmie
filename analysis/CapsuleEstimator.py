@@ -62,7 +62,7 @@ References
    extinction: 1.397 at 589 nm, and rising toward short wavelengths.
 '''
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 import time
 from typing import Any, cast
@@ -216,6 +216,38 @@ class CapsuleResult:
     dchi2: float
     sphere: dict
     seconds: float
+
+
+def subset_optimizer(model: BaseLorenzMie,
+                     free: Sequence[str],
+                     excluded: np.ndarray,
+                     fraction: float = 1.) -> Optimizer:
+    '''An optimizer on a random part of the pixels, the same at every call.
+
+    Parameters
+    ----------
+    model : LorenzMie
+        The calculator to fit.
+    free : sequence of str
+        The properties that vary; every other one is fixed.
+    excluded : numpy.ndarray of bool
+        Pixels that take no part.
+    fraction : float
+        Fraction of the other pixels to fit. Default: 1.
+
+    Returns
+    -------
+    Optimizer
+        The optimizer.
+    '''
+    mask = None
+    if fraction < 1. or excluded.any():
+        mask = Mask(fraction=fraction, seed=0, exclude=excluded)
+    # the optimizer types its model as the calculator that
+    # ``pylorenzmie.theory`` exports, which a calculator subclasses
+    optimizer = Optimizer(model=cast(LorenzMie, model), mask=mask)
+    optimizer.fixed = [p for p in model.properties if p not in free]
+    return optimizer
 
 
 @dataclass(eq=False)
@@ -413,15 +445,10 @@ class CapsuleEstimator(BaseEstimator):
                    fraction: float = 1.) -> Optimizer:
         '''An optimizer that varies exactly ``free``, on a fixed random
         ``fraction`` of the usable pixels.'''
-        excluded = self._excluded(hologram)
-        mask = None
-        if fraction < 1. or excluded.any():
-            mask = Mask(fraction=fraction, seed=0, exclude=excluded)
-        # the optimizer types its model as the calculator that
-        # ``pylorenzmie.theory`` exports, which a calculator subclasses
-        optimizer = Optimizer(model=cast(LorenzMie, model), mask=mask)
-        optimizer.fixed = [p for p in model.properties if p not in free]
-        return optimizer
+        return subset_optimizer(model,
+                                free,
+                                self._excluded(hologram),
+                                fraction)
 
     def _effective_sphere(self, hologram: Hologram) -> dict:
         '''Position, radius and index of the sphere that fits best.'''

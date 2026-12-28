@@ -62,6 +62,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* `lmtool` and `ecolitool` start over when the polarization is changed, as
+  they do for the wavelength, the magnification and the index of the medium.
 * A `Sphere` refuses a radius that is not positive with a `ModelDomainError`,
   as `LayeredSphere` does.  A fit could return a negative radius as a success;
   now it rejects such a step.

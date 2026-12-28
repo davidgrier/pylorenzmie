@@ -14,7 +14,6 @@ For a GPU on Apple silicon, or for an AMD or Intel GPU, see
 :class:`~pylorenzmie.theory.torchLorenzMie.torchLorenzMie`.
 '''
 
-from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 import cmath
@@ -24,21 +23,7 @@ import numpy as np
 
 from pylorenzmie.theory.LorenzMie import LorenzMie
 from pylorenzmie.theory.Particle import Particle
-
-# Steps of the finite differences of a hologram in single precision: those
-# of torchLorenzMie, whose single-precision kernel has the same errors.  With
-# them the Jacobian of a sphere of 0.5 to 3 um differs from one in double
-# precision by 0.1% to 0.8%.
-_SINGLE_PRECISION_STEPS: Mapping[str, float] = MappingProxyType({
-    'x_p': 5e-2, 'y_p': 5e-2, 'z_p': 0.15,
-    'a_p': 1e-4, 'n_p': 3e-5, 'k_p': 3e-5,
-    't_s': 1e-4, 'n_s': 3e-5, 'k_s': 3e-5,
-    'wavelength': 1e-5, 'magnification': 1e-6, 'n_m': 1e-4,
-    'defocus': 1e-3, 'spherical': 1e-3, 'coma': 1e-4,
-    'astigmatism': 1e-5, 'distortion': 1e-6, 'piston': 1e-4,
-    'x_c': 3e-3, 'y_c': 3e-3})
-
-
+from pylorenzmie.theory._steps import SINGLE_PRECISION_STEPS
 
 
 class cupyLorenzMie(LorenzMie):
@@ -107,7 +92,7 @@ class cupyLorenzMie(LorenzMie):
             self.ctype = cp.complex64
         self._double_precision = bool(double_precision)
         self.diff_steps = (MappingProxyType({}) if double_precision
-                           else _SINGLE_PRECISION_STEPS)
+                           else SINGLE_PRECISION_STEPS)
         if self._ready:     # the buffers have the other precision
             self._allocate()
 

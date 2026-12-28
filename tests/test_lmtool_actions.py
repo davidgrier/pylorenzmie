@@ -441,6 +441,13 @@ class TestStartingOver(ToolTestCase):
         self.assertFalse(tool.tasks.busy)
         self.assertEqual(tool.particles.unsaved(), 0)
 
+    def test_a_new_polarization_starts_over(self):
+        tool = self.tool()
+        self.edit(tool, 'polarization', 1.5)
+        search = self.searches(tool)
+        tool._applyOptics()
+        search.assert_called_once_with()
+
     def test_a_new_image_uses_optics_that_were_just_changed(self):
         tool = self.tool()
         self.edit(tool, 'magnification', 0.1)

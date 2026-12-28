@@ -273,20 +273,17 @@ def Distorted(base_class: type) -> type:
             kinds = np.array([NAMES.index(name) for name, _ in active],
                              dtype=np.int64)
             alphas = np.array([c * scale for _, c in active])
-            summed = self.mode == 'summed'
             args = (np.ascontiguousarray(rho[0]),
                     np.ascontiguousarray(rho[1]),
-                    kinds, alphas, int(self.nsteps), float(z_p),
+                    kinds, alphas, self.mode != 'summed',
+                    int(self.nsteps), float(z_p),
                     float(self.instrument.n_m), float(q[0]), float(q[1]),
                     1. / float(scale))
             if kernels.parallel_allowed(self, rho.shape[1]):
-                func = (kernels.warp_summed_parallel if summed
-                        else kernels.warp_composed_parallel)
                 with kernels.PARALLEL_LOCK():
-                    x, y = func(*args)
+                    x, y = kernels.warp_parallel(*args)
             else:
-                func = kernels.warp_summed if summed else kernels.warp_composed
-                x, y = func(*args)
+                x, y = kernels.warp(*args)
             return np.vstack([x, y])
 
         def _displacements(self, particle: Particle) -> Coordinates:

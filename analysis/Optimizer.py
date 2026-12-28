@@ -45,7 +45,7 @@ structure that a model does not explain usually is.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import numpy as np
@@ -627,13 +627,18 @@ class Optimizer(LMObject):
         if settings.get('loss', 'linear') != 'linear':
             raise ValueError("the method 'broyden' does least squares: use "
                              "'trf' for a robust loss")
-        if self._bounds:
-            raise ValueError("the method 'broyden' does not take bounds: "
-                             "use 'trf'")
+        self._check_least_squares('broyden', settings)
+
+    def _check_least_squares(self, method: str, settings: Settings) -> None:
+        '''Raise a ValueError for what the solvers of this package, and not
+        of scipy, do not do.'''
         for name, usual in (('x_scale', 'jac'), ('jac', '2-point')):
             if settings.get(name, usual) != usual:
-                raise ValueError(f"the method 'broyden' needs {name} = "
+                raise ValueError(f'the method {method!r} needs {name} = '
                                  f'{usual!r}, not {settings[name]!r}')
+        if self._bounds:
+            raise ValueError(f'the method {method!r} does not take bounds: '
+                             "use 'trf'")
 
     def report(self) -> str:
         '''Format fitting results as a human-readable string.
@@ -744,22 +749,45 @@ class Optimizer(LMObject):
             + ': a sphere that is closer to the focal plane than its '
             'radius, or a value that is not a number, does this')
 
-    def _residuals(self, values: NDArray[np.floating]) -> Image:
+    def _evaluate(self,
+                  values: NDArray[np.floating],
+                  difference: Callable[[], Any],
+                  finite: Callable[[Any], bool]) -> Any:
+        '''The residuals of the model at the values, or None for a step to
+        reject.
+
+        A step of the fit can leave the range that the model computes (a
+        radius of more than 50 um, say).  The starting point must be in it,
+        and give residuals that are finite: the caller must correct one
+        that does not, so that is an error.
+
+        Parameters
+        ----------
+        values : numpy.ndarray
+            Values of :attr:`variables`.
+        difference : callable
+            Returns the residuals at the properties that the model has.
+        finite : callable
+            Whether all of the residuals are finite.
+        '''
         self.model.properties = dict(zip(self.variables, values, strict=True))
         try:
-            residuals = self._difference()
+            residuals = difference()
         except ModelDomainError:
-            # a step of the fit left the range that the model computes
-            # (a radius of more than 50 um, say): reject the step, but
-            # not the starting point, which the caller must correct
             if not self._started:
                 raise
-            residuals = np.full(self._pixels.shape, PENALTY)
-            self._last = (np.array(values), residuals)
-            return residuals
-        if not self._started and not np.isfinite(residuals).all():
+            return None
+        if not self._started and not finite(residuals):
             raise self._not_finite(values)
         self._started = True
+        return residuals
+
+    def _residuals(self, values: NDArray[np.floating]) -> Image:
+        residuals = self._evaluate(values,
+                                   self._difference,
+                                   lambda r: bool(np.isfinite(r).all()))
+        if residuals is None:
+            residuals = np.full(self._pixels.shape, PENALTY)
         self._last = (np.array(values), residuals)
         return residuals
 

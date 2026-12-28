@@ -220,10 +220,7 @@ class Sphere(Particle):
             ns = np.floor(xl + 4. * np.cbrt(xl) + 2.)
 
         # Yang (2003) Eq. (30)
-        xm = np.abs(x * m)
-        xm_1 = np.abs(np.roll(x, -1) * m)
-        nstop = np.max([ns, np.max(xm), np.max(xm_1)])
-        return int(nstop)
+        return int(max(ns, np.abs(x * m)))
 
     @staticmethod
     def neves_pisignano(x: float,

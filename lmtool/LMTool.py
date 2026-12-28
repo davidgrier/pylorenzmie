@@ -153,7 +153,7 @@ class LMTool(QMainWindow):
 
     #: The optics.  When the user changes one of these, particles are looked
     #: for again and earlier fits are discarded.
-    OPTICS = ('wavelength', 'magnification', 'n_m')
+    OPTICS = ('wavelength', 'magnification', 'n_m', 'polarization')
 
     #: How long the optics must be left alone before that happens [ms].
     SETTLE_TIME = 500

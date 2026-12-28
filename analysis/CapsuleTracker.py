@@ -47,17 +47,17 @@ References
 from dataclasses import dataclass
 from collections.abc import Sequence
 import logging
-from typing import cast
 
 import numpy as np
 from scipy.optimize import least_squares
 
-from pylorenzmie.analysis.CapsuleEstimator import POSE, SHAPE, number
+from pylorenzmie.analysis.CapsuleEstimator import (POSE,
+                                                   SHAPE,
+                                                   number,
+                                                   subset_optimizer)
 from pylorenzmie.analysis.Hologram import Hologram
-from pylorenzmie.analysis.Mask import Mask
-from pylorenzmie.analysis.Optimizer import Optimizer
 from pylorenzmie.lib.lmtypes import Image
-from pylorenzmie.theory import Instrument, LorenzMie
+from pylorenzmie.theory import Instrument
 from pylorenzmie.theory.Sphere import ModelDomainError
 from pylorenzmie.theory.Spherocylinder import canonical
 from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
@@ -134,14 +134,10 @@ class CapsuleTracker:
              fraction: float) -> TrackedFrame:
         '''Fit the pose of one frame at the shape of the model.'''
         model.properties = {**start, **shape}
-        mask = None
-        excluded = np.array(hologram.excluded, dtype=bool)
-        if fraction < 1. or excluded.any():
-            mask = Mask(fraction=fraction, seed=0, exclude=excluded)
-        # the optimizer types its model as the calculator that
-        # ``pylorenzmie.theory`` exports, which a calculator subclasses
-        optimizer = Optimizer(model=cast(LorenzMie, model), mask=mask)
-        optimizer.fixed = [p for p in model.properties if p not in POSE]
+        optimizer = subset_optimizer(model,
+                                     POSE,
+                                     np.array(hologram.excluded, dtype=bool),
+                                     fraction)
         fit = optimizer.optimize(hologram)
         pose = {k: number(model.properties[k]) for k in POSE}
         pose['theta'], pose['phi'] = canonical(pose['theta'], pose['phi'])

@@ -24,7 +24,6 @@ from pylorenzmie.analysis.Optimizer import (MATCHED_SCALE, MINIMUM_SPREAD,
                                             PENALTY, Optimizer,
                                             covariance_of)
 from pylorenzmie.lib.lmtypes import Image, Settings
-from pylorenzmie.theory.Sphere import ModelDomainError
 
 AUTO_THRESHOLD = 20000
 '''Fewest pixels for which ``method='auto'`` fits on the device.  Below it
@@ -112,10 +111,13 @@ class DeviceOptimizer(Optimizer):
         super()._load(pixels)
         self.devicedata = self._to_device(pixels)
 
-    def _difference(self) -> Image:
+    def _device_difference(self) -> Any:
+        '''The difference of the model and the pixels, on the device.'''
         noise = self.model.instrument.noise
-        residuals = (self._hologram() - self.devicedata) / noise
-        return self.ops.to_host(residuals)
+        return (self._hologram() - self.devicedata) / noise
+
+    def _difference(self) -> Image:
+        return self.ops.to_host(self._device_difference())
 
     def optimize(self, hologram: Hologram) -> pd.Series:
         if self.settings.get('method') == 'device':
@@ -133,27 +135,15 @@ class DeviceOptimizer(Optimizer):
             raise ValueError("the method 'device' does least squares or "
                              "the 'cauchy' loss, not "
                              f"{settings['loss']!r}")
-        for name, usual in (('x_scale', 'jac'), ('jac', '2-point')):
-            if settings.get(name, usual) != usual:
-                raise ValueError(f"the method 'device' needs {name} = "
-                                 f'{usual!r}, not {settings[name]!r}')
-        if self._bounds:
-            raise ValueError("the method 'device' does not take bounds: "
-                             "use 'trf'")
+        self._check_least_squares('device', settings)
 
     def _device_residuals(self, values: NDArray[np.floating]) -> Any:
         '''The residuals of the model at the values, left on the device.'''
-        self.model.properties = dict(zip(self.variables, values, strict=True))
-        try:
-            residuals = ((self._hologram() - self.devicedata)
-                         / self.model.instrument.noise)
-        except ModelDomainError:
-            if not self._started:
-                raise
+        residuals = self._evaluate(values,
+                                   self._device_difference,
+                                   self._all_finite)
+        if residuals is None:
             return self._full(self.devicedata.shape, PENALTY)
-        if not self._started and not self._all_finite(residuals):
-            raise self._not_finite(values)
-        self._started = True
         return residuals
 
     def _choose(self, settings: Settings) -> str:

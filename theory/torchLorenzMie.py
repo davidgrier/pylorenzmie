@@ -15,7 +15,6 @@ import cmath
 import logging
 import math
 import warnings
-from types import MappingProxyType
 from typing import Any, Union
 
 import numpy as np
@@ -23,6 +22,7 @@ import torch
 
 from pylorenzmie.theory.LorenzMie import LorenzMie
 from pylorenzmie.theory.Particle import Particle
+from pylorenzmie.theory._steps import SINGLE_PRECISION_STEPS
 from pylorenzmie.lib.lmtypes import Image
 
 logger = logging.getLogger(__name__)
@@ -300,19 +300,7 @@ class torchLorenzMie(LorenzMie):
     method: str = 'torch numpy'
     warpable: bool = False      # the field is formed on the device
 
-    # Chosen against double precision for spheres of 0.3 to 3 um at heights
-    # of 50 to 700 pixels (positions in pixels, radii in um).  The steps of
-    # the radius, the index and the instrument are those that give the most
-    # accurate derivative; fits converged better with steps of the position
-    # five times the most accurate ones.
-    diff_steps = MappingProxyType({
-        'x_p': 5e-2, 'y_p': 5e-2, 'z_p': 0.15,
-        'a_p': 1e-4, 'n_p': 3e-5, 'k_p': 3e-5,
-        't_s': 1e-4, 'n_s': 3e-5, 'k_s': 3e-5,
-        'wavelength': 1e-5, 'magnification': 1e-6, 'n_m': 1e-4,
-        'defocus': 1e-3, 'spherical': 1e-3, 'coma': 1e-4,
-        'astigmatism': 1e-5, 'distortion': 1e-6, 'piston': 1e-4,
-        'x_c': 3e-3, 'y_c': 3e-3, 'polarization': 3e-2})
+    diff_steps = SINGLE_PRECISION_STEPS
 
     def __init__(self,
                  *args: Any,
@@ -466,7 +454,7 @@ class torchLorenzMie(LorenzMie):
 
     def _kernel_intensity(self,
                           particle: Particle,
-                          bohren: bool) -> torch.Tensor | None:
+                          bohren: bool) -> Union[torch.Tensor, None]:
         '''Hologram of one particle, intensity formed in the Metal kernel.
 
         Saves writing out and re-reading the complex field and the
