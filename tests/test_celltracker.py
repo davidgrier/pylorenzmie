@@ -74,7 +74,7 @@ class TestCellTracker(unittest.TestCase):
         tracks = tracker.analyze(images)
         self.compare(tracks, truth)
         self.assertAlmostEqual(tracks.attrs['spherical'], SPHERICAL, delta=0.2)
-        self.assertEqual(steps, [(n, 8) for n in range(1, 9)])
+        self.assertEqual(steps, [(n, 12) for n in range(1, 13)])
         for _, track in tracks.groupby('particle'):
             for name in ('a_p', 'l_p', 'n_p'):
                 self.assertAlmostEqual(np.ptp(track[name]), 0.)
@@ -110,6 +110,18 @@ class TestCellTracker(unittest.TestCase):
                 tracks = tracker.analyze(images)
                 self.assertEqual(len(tracks), 0)
                 self.assertIn('particle', tracks.columns)
+
+    def test_it_can_be_stopped(self):
+        class Stop(Exception):
+            pass
+
+        def stop(done, total):
+            raise Stop
+
+        for workers in (1, 2):
+            tracker = CellTracker(instrument(), workers=workers, progress=stop)
+            with self.subTest(workers=workers), self.assertRaises(Stop):
+                tracker.analyze(movie(3)[0])
 
     def test_what_cannot_be_done_is_refused(self):
         tracker = CellTracker(instrument(), workers=1)

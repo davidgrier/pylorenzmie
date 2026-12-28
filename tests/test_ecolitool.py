@@ -34,6 +34,7 @@ try:
                                                 in_order, run_capsule_track,
                                                 run_refine_shape)
     from pylorenzmie.lmtool.background import Background
+    from tests.test_celltracker import SPHERICAL, movie
     from pylorenzmie.lmtool.tasks import Cancelled
     from pylorenzmie.theory import Instrument
     from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
@@ -433,6 +434,120 @@ class TestTask(unittest.TestCase):
         cancel.set()
         with self.assertRaises(Cancelled):
             run_capsule_estimate(snapshot, cancel)
+
+
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
+class TestTrackAll(EColiToolTestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.folder = Path(folder.name)
+        images, cls.truth = movie(3)
+        cls.files = []
+        for n, image in enumerate(images, start=8):      # 8, 9 and 10
+            cls.files.append(str(cls.folder / f'm{n}.png'))
+            raw = np.clip(np.rint(100. * image), 0, 255).astype(np.uint8)
+            Image.fromarray(raw).save(cls.files[-1])
+
+    def opened(self):
+        '''A window on the second image, that knows only the optics.'''
+        tool = self.tool()
+        tool.background.use(100.)
+        tool.readHologram(self.files[1])
+        tool.session.update({'wavelength': 0.64,
+                             'magnification': 0.173,
+                             'n_m': 1.3315})
+        tool._applyOptics()
+        self.wait(tool)
+        return tool
+
+    def test_every_cell_is_followed_listed_and_saved(self):
+        tool = self.opened()
+        tool.particles.clear()
+        messages = []
+        tool.statusBar().messageChanged.connect(messages.append)
+        tool.trackAll(self.files[::-1])
+        self.assertFalse(tool.actionTrackAll.isEnabled())
+        self.wait(tool)
+        self.assertTrue(tool.actionTrackAll.isEnabled())
+        self.assertTrue(any('100%' in message for message in messages))
+        tracks = tool._track
+        self.assertEqual(len(tracks), 6)
+        self.assertEqual(sorted(set(tracks['file'])),
+                         ['m10.png', 'm8.png', 'm9.png'])
+        self.assertAlmostEqual(tool.session.get('spherical'),
+                               SPHERICAL,
+                               delta=0.2)
+        # the cells of the image that is shown are in the table
+        self.assertEqual(tool.particles.count, 2)
+        for cell in self.truth[self.truth['frame'] == 1].to_dict('records'):
+            row = tool.particles.rowAt(cell['x_p'], cell['y_p'], 1.)
+            entry = tool.particles.entry(row)
+            self.assertEqual(entry['status'], 'estimated')
+            self.assertAlmostEqual(entry['properties']['l_p'],
+                                   cell['l_p'],
+                                   delta=0.12)
+        self.assertGreaterEqual(tool.particles.current, 0)
+        # the paths are drawn apart, each with a number
+        x, _ = tool.path.getData()
+        self.assertEqual(np.count_nonzero(np.isnan(x)), 2)
+        self.assertEqual(len(tool._numbers), 2)
+        self.assertFalse(tool.actionRefineShape.isEnabled())
+        name = self.folder / 'tracks.json'
+        tool.saveTrack(str(name))
+        document = json.loads(name.read_text())
+        self.assertEqual(len(document['results']), 6)
+        self.assertEqual(document['metadata']['magnification'], 0.173)
+        self.assertEqual({row['frame'] for row in document['results']},
+                         {0, 1, 2})
+        name = self.folder / 'tracks.csv'
+        tool.saveTrack(str(name))
+        header = name.read_text().splitlines()[0].split(',')
+        self.assertEqual(header[:3], ['frame', 'file', 'particle'])
+        self.assertEqual(len(header), len(set(header)))
+        tool.readHologram(self.files[0])
+        self.assertEqual(tool._numbers, [])
+        self.assertIsNone(tool._track)
+
+    def test_an_aberration_that_is_fixed_is_held(self):
+        tool = self.opened()
+        tool.session.set('spherical', 1.4)
+        tool.session.setFixed('spherical', True)
+        tool.trackAll(self.files)
+        self.wait(tool)
+        tool._trackSaved = True
+        self.assertEqual(tool._track.attrs['metadata']['spherical'], 1.4)
+        self.assertEqual(tool.session.get('spherical'), 1.4)
+
+    def test_a_fit_is_not_replaced(self):
+        tool = self.opened()
+        tool.particles.clear()
+        row = tool.particles.add(94., 112., 40)
+        values = {**tool.session.properties, 'x_p': 94., 'y_p': 112.}
+        tool.particles.setResult(row, values, pd.Series({**values,
+                                                         'redchi': 1.}))
+        tool._listCells([{'x_p': 95., 'y_p': 112., 'l_p': 1.234}])
+        entry = tool.particles.entry(row)
+        self.assertNotEqual(entry['properties']['l_p'], 1.234)
+        self.assertEqual(tool.particles.count, 1)
+        tool.particles.markSaved()
+
+    def test_it_can_be_cancelled(self):
+        tool = self.opened()
+        tool.trackAll(self.files)
+        tool.tasks.cancel()
+        self.wait(tool)
+        self.assertIsNone(tool._track)
+        self.assertIn('Cancelled', tool.statusBar().currentMessage())
+
+    def test_the_image_must_be_one_of_the_sequence(self):
+        tool = self.opened()
+        tool.trackAll(self.files[2:])
+        self.assertFalse(tool.tasks.busy)
+        self.assertIn('one of the sequence', tool.statusBar().currentMessage())
 
 
 @unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')

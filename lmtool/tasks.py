@@ -54,6 +54,7 @@ class Task(StrEnum):
     ESTIMATE = 'estimate'
     OPTIMIZE = 'optimize'
     TRACK = 'track'
+    TRACK_ALL = 'track all'
     REFINE = 'refine'
 
 

@@ -1,5 +1,6 @@
 '''The main window of ecolitool.'''
 
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import replace
 from functools import partial
@@ -20,7 +21,7 @@ from pylorenzmie.ecolitool.EColiWidget import EColiWidget
 from pylorenzmie.ecolitool.tasks import REDCHI_LIMIT, run_capsule_estimate
 from pylorenzmie.ecolitool.tracking import (Refinement, TrackRequest,
                                             in_order, run_capsule_track,
-                                            run_refine_shape)
+                                            run_refine_shape, run_track_all)
 from pylorenzmie.lmtool.LMTool import LMTool, LoadedImage, logger
 from pylorenzmie.lmtool.ParticleTable import ParticleTable
 from pylorenzmie.lmtool.results import save_results
@@ -100,7 +101,8 @@ class EColiTool(LMTool):
     make nearly the same hologram.  Flip Tilt swaps the pose for the one of
     the other sign, so that a fit can be compared.  Track Cell follows the
     cell through a sequence of images, and Refine Shape fits its shape to
-    several of them at once.
+    several of them at once.  Track All Cells finds and follows every cell in
+    a sequence, with nothing known about them.
 
     Parameters
     ----------
@@ -131,13 +133,15 @@ class EColiTool(LMTool):
 
     actionFlipTilt: QAction
     actionTrack: QAction
+    actionTrackAll: QAction
     actionSaveTrack: QAction
     actionRefineShape: QAction
 
-    #: Emitted by the thread of a tracking with the number of images done.
+    #: Emitted by the thread of a tracking with the number of images done, or
+    #: the percentage for all cells.
     tracked = Signal(int)
 
-    # the path of the cell that was tracked last, or None
+    # the path of the cell that was tracked last, or of all cells, or None
     _track: pd.DataFrame | None = None
     _trackSaved = True
     _trackRequest: TrackRequest | None = None   # what gave the track
@@ -149,6 +153,7 @@ class EColiTool(LMTool):
         super().__init__(controls, *args, **kwargs)
         self._handlers[Task.TRACK] = self._onTracked
         self._handlers[Task.REFINE] = self._onRefined
+        self._handlers[Task.TRACK_ALL] = self._onTrackedAll
         self.setWindowTitle('ecolitool')
         # the spherical aberration that each cell gave, with these optics
         self._aberrations: dict[tuple, float] = {}
@@ -178,11 +183,18 @@ class EColiTool(LMTool):
             'Follow the cell through a sequence of images')
         self.actionTrack.setStatusTip(self.actionTrack.toolTip())
         self.actionTrack.triggered.connect(self.trackCell)
+        self.actionTrackAll = QAction('Track All Cells ...', self)
+        self.actionTrackAll.setShortcut('Ctrl+Alt+T')
+        self.actionTrackAll.setToolTip(
+            'Find and follow every cell in a sequence of images')
+        self.actionTrackAll.setStatusTip(self.actionTrackAll.toolTip())
+        self.actionTrackAll.triggered.connect(self.trackAll)
         self.actionSaveTrack = QAction('Save Track ...', self)
         self.actionSaveTrack.setEnabled(False)
         self.actionSaveTrack.triggered.connect(self.saveTrack)
         self.menuParticles.addSeparator()
         self.menuParticles.addAction(self.actionTrack)
+        self.menuParticles.addAction(self.actionTrackAll)
         self.menuParticles.addAction(self.actionSaveTrack)
         self.actionRefineShape = QAction('Refine Shape', self)
         self.actionRefineShape.setEnabled(False)
@@ -192,7 +204,9 @@ class EColiTool(LMTool):
         self.actionRefineShape.triggered.connect(self.refineShape)
         self.menuParticles.addAction(self.actionRefineShape)
         self.tracked.connect(self._showProgress)
-        self.path = pg.PlotCurveItem(pen=pg.mkPen('c', width=2))
+        self.path = pg.PlotCurveItem(pen=pg.mkPen('c', width=2),
+                                     connect='finite')
+        self._numbers: list[pg.TextItem] = []    # of the cells, on the image
         cast(Any, self.path).setParentItem(self.imageWidget.image)
         # the shadow of the cell on the image, where the model has it
         self.outline = pg.PlotCurveItem(pen=pg.mkPen('y', width=2))
@@ -343,12 +357,14 @@ class EColiTool(LMTool):
     def _setUIBusy(self, busy: bool) -> None:
         super()._setUIBusy(busy)
         self.actionTrack.setEnabled(not busy)
+        self.actionTrackAll.setEnabled(not busy)
         self.actionFlipTilt.setEnabled(not busy)
         self.actionRefineShape.setEnabled(not busy and self._canRefine())
 
     def _canRefine(self) -> bool:
-        '''Whether there is a track of two images or more.'''
-        return self._track is not None and len(self._track) > 1
+        '''Whether there is a track of one cell in two images or more.'''
+        return (self._track is not None and len(self._track) > 1
+                and 'particle' not in self._track)
 
     def _setTrack(self, track: pd.DataFrame | None) -> None:
         '''Keep a track, or forget the last one, and draw its path.'''
@@ -356,11 +372,32 @@ class EColiTool(LMTool):
         self._trackSaved = track is None
         self.actionSaveTrack.setEnabled(track is not None)
         self.actionRefineShape.setEnabled(self._canRefine())
+        for text in self._numbers:
+            text.setParentItem(None)
+            scene = text.scene()
+            if scene is not None:
+                scene.removeItem(text)
+        self._numbers = []
         if track is None:
             self.path.setData([], [])
+        elif 'particle' in track:
+            self._drawPaths(track)
         else:
             self.path.setData(track['x_p'].to_numpy(dtype=float),
                               track['y_p'].to_numpy(dtype=float))
+
+    def _drawPaths(self, tracks: pd.DataFrame) -> None:
+        '''Draw the path of every cell, with its number where it ends.'''
+        points = []
+        for cell, track in tracks.groupby('particle'):
+            path = track[['x_p', 'y_p']].to_numpy(dtype=float)
+            points += [path, [[np.nan, np.nan]]]        # a gap
+            text = pg.TextItem(str(cell), color='c', anchor=(-0.6, 1.1))
+            cast(Any, text).setParentItem(self.imageWidget.image)
+            text.setPos(*path[-1])
+            self._numbers.append(text)
+        x, y = np.vstack(points).T if points else ([], [])
+        self.path.setData(x, y)
 
     def _confirmTrack(self) -> bool:
         '''True if there is no unsaved track, or the user lets it go.'''
@@ -370,7 +407,7 @@ class EColiTool(LMTool):
         answer = QMessageBox.question(
             self,
             'ecolitool',
-            'The track of the cell has not been saved.  Discard it?',
+            'The last tracking has not been saved.  Discard it?',
             button.Discard | button.Cancel,
             button.Cancel,
         )
@@ -402,6 +439,34 @@ class EColiTool(LMTool):
         if self.particles.entry(row)['properties'] is None:
             self._say('Estimate the cell before tracking it', 8000)
             return
+        self._startTracking(Task.TRACK, run_capsule_track, files)
+
+    @Slot()
+    def trackAll(self, files: list[str] | None = None) -> None:
+        '''Find every cell in a sequence of images and follow it.
+
+        Nothing has to be estimated first.  The image that is shown is one of
+        the sequence, and is only needed to show the result.  The spherical
+        aberration is measured, unless it is fixed.  The images are divided
+        by the background of the window.  Cancel (Esc) stops, and keeps
+        nothing.
+
+        Parameters
+        ----------
+        files : list[str], optional
+            The images, which are taken in the order of the numbers in their
+            names.  Default: ask for them.
+        '''
+        self._applyOptics()       # first, if they have just been changed
+        if self.data is None or self._busy():
+            return
+        self._startTracking(Task.TRACK_ALL, run_track_all, files)
+
+    def _startTracking(self,
+                       task: Task,
+                       function: Callable[..., pd.DataFrame],
+                       files: list[str] | None) -> None:
+        '''Ask for the images, if there are none, and start a tracking.'''
         if not files:
             files, _ = QFileDialog.getOpenFileNames(
                 self,
@@ -428,12 +493,15 @@ class EColiTool(LMTool):
                                self.tracked.emit,
                                tuple(self.session.fixed))
         self._trackRequest = request
-        self.tasks.start(Task.TRACK, run_capsule_track, request)
+        self.tasks.start(task, function, request)
 
     @Slot(int)
     def _showProgress(self, done: int) -> None:
         request = self._trackRequest
         if request is None:
+            return
+        if self.tasks.name == Task.TRACK_ALL:
+            self._say(f'Tracking all cells: {done}% ... (Esc cancels)')
             return
         progress = f'Tracking: {done} of {len(request.files)} images ... '
         if self.tasks.name == Task.TRACK:
@@ -448,6 +516,51 @@ class EColiTool(LMTool):
                   f'{total} images: Save Track keeps the path',
                   15000)
         self._warn(track.attrs.get('warning'))
+
+    def _onTrackedAll(self, tracks: pd.DataFrame) -> None:
+        '''Show the paths, and list the cells of the image that is shown.'''
+        request = cast(TrackRequest, self._trackRequest)
+        if len(tracks) == 0:
+            self._say('No cell was found in the images', 15000)
+            return
+        self._setTrack(tracks)
+        spherical = tracks.attrs['metadata']['spherical']
+        self.session.set('spherical', spherical)
+        names = [*POSE, *SHAPE]
+        here = tracks['frame'].to_numpy() == request.first
+        self._listCells([dict(zip(names, values, strict=True)) for values in
+                         tracks[names].to_numpy(dtype=float)[here].tolist()])
+        self._say(f'Followed {tracks["particle"].nunique()} cells through '
+                  f'{len(request.files)} images, with a spherical aberration '
+                  f'of {spherical:.2f}: Save Track keeps them',
+                  15000)
+
+    def _listCells(self, cells: list[dict[str, float]]) -> None:
+        '''Put cells in the table as estimates, and go to the nearest one.
+
+        A cell that Optimize has fitted keeps that fit.
+        '''
+        if not cells:
+            return
+        x, y = self.session.get('x_p'), self.session.get('y_p')
+        rows = []
+        for values in cells:
+            x_p, y_p = values['x_p'], values['y_p']
+            row = self.particles.rowAt(x_p, y_p, self.PARTICLE_TOLERANCE)
+            if row is None:
+                row = self.particles.add(x_p, y_p, self.imageWidget.radius)
+            if self.particles.entry(row)['result'] is None:
+                self.particles.setEstimate(
+                    row, {**self.session.properties, **values})
+            rows.append((np.hypot(x_p - x, y_p - y), row))
+        _, row = min(rows)
+        self._mirror = None         # it is of an estimate
+        self.particles.setCurrent(row)
+        properties = self.particles.entry(row)['properties']
+        self.imageWidget.setRegion(properties['x_p'],
+                                   properties['y_p'],
+                                   self.imageWidget.radius)
+        self.session.update(properties)
 
     @Slot()
     def refineShape(self) -> None:
@@ -516,7 +629,8 @@ class EColiTool(LMTool):
 
     @Slot()
     def saveTrack(self, filename: str | None = None) -> None:
-        '''Save the track of the cell, one row for each image.
+        '''Save the track of the cell, one row for each image, or those of
+        all cells, one row for each cell in each image.
 
         The format follows the suffix of the file name, as for
         :meth:`~pylorenzmie.lmtool.LMTool.LMTool.saveResults`.
@@ -537,8 +651,11 @@ class EColiTool(LMTool):
         if not filename:
             return
         metadata = pd.Series(self._track.attrs['metadata'], dtype=object)
+        track = self._track
+        if 'particle' in track:         # the rows are of images, as for one
+            track = track.set_index('frame')
         try:
-            saved = save_results(self._track, metadata, filename)
+            saved = save_results(track, metadata, filename)
         except Exception as error:
             logger.exception('Could not save the track')
             self._say(f'Could not save the track: {error}', 8000)

@@ -88,7 +88,9 @@ class CellTracker:
         the number of processors less one, up to 8.
     progress : callable, optional
         Called with the number of steps that are done and the number of all
-        steps: each image is one step twice.  Default: none.
+        steps: each image is one step twice, and up to six are one more if
+        the aberration is measured.  It can raise an exception to stop.
+        Default: none.
 
     Notes
     -----
@@ -144,16 +146,20 @@ class CellTracker:
         pool = (nullcontext() if workers == 1 else
                 ProcessPoolExecutor(workers, get_context('spawn')))
         with pool as executor:
-            spherical = self.spherical
-            if spherical is None:
-                spherical = self._aberration(images, executor)
-            task = replace(self, spherical=spherical, progress=None)
             count = len(images)
+            chosen = np.unique(np.linspace(0, count - 1, 6).astype(int))
+            spherical, extra = self.spherical, 0
+            if spherical is None:
+                extra = len(chosen)
+                spherical = self._aberration([images[n] for n in chosen],
+                                             extra + 2 * count,
+                                             executor)
+            task = replace(self, spherical=spherical, progress=None)
             found: list[dict] = []
             jobs = ((task, n, image) for n, image in enumerate(images))
             for n, cells in enumerate(_run(_find, jobs, executor, workers)):
                 found += cells
-                self._report(n + 1, 2 * count)
+                self._report(extra + n + 1, extra + 2 * count)
             tracks = self._link(found, count)
             wanted = _expected(tracks, count)
             jobs = ((task, n, image, wanted.get(n, []))
@@ -161,7 +167,7 @@ class CellTracker:
             rows: list[dict] = []
             for n, cells in enumerate(_run(_refit, jobs, executor, workers)):
                 rows += cells
-                self._report(count + n + 1, 2 * count)
+                self._report(extra + count + n + 1, extra + 2 * count)
         table = self._finish(rows, count)
         table.attrs['spherical'] = spherical
         return table
@@ -242,14 +248,16 @@ class CellTracker:
 
     def _aberration(self,
                     images: Sequence[Source],
+                    total: int,
                     executor: Executor | None) -> float:
-        '''The aberration on which the cells of up to six images agree.'''
-        chosen = np.unique(np.linspace(0, len(images) - 1, 6).astype(int))
+        '''The aberration on which the cells of some images agree.'''
         task = replace(self, progress=None)
-        jobs = ((task, int(n), images[n]) for n in chosen)
-        values = np.array([cell['spherical']
-                           for cells in _run(_find, jobs, executor, 6)
-                           for cell in cells])
+        jobs = ((task, n, image) for n, image in enumerate(images))
+        found: list[float] = []
+        for n, cells in enumerate(_run(_find, jobs, executor, len(images))):
+            found += [cell['spherical'] for cell in cells]
+            self._report(n + 1, total)
+        values = np.array(found)
         if len(values) == 0:
             raise ValueError('no cell was found from which to measure the '
                              'spherical aberration')
@@ -323,12 +331,16 @@ def _run(work: Callable[[tuple], list[dict]],
         yield from map(work, jobs)
         return
     waiting: list = []
-    for job in jobs:
-        waiting.append(executor.submit(work, job))
-        if len(waiting) > 2 * workers:
+    try:
+        for job in jobs:
+            waiting.append(executor.submit(work, job))
+            if len(waiting) > 2 * workers:
+                yield waiting.pop(0).result()
+        while waiting:
             yield waiting.pop(0).result()
-    while waiting:
-        yield waiting.pop(0).result()
+    finally:                    # it was stopped: do not wait for the rest
+        for future in waiting:
+            future.cancel()
 
 
 def _numbers(cell: pd.Series) -> dict[str, float]:

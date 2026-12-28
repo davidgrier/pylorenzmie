@@ -2,7 +2,7 @@
 shape to several of them, which run in a thread.'''
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 import re
 import threading
@@ -15,6 +15,7 @@ from pylorenzmie.analysis.CapsuleEstimator import POSE, SHAPE, number
 from pylorenzmie.analysis.CapsuleTracker import (CapsuleTracker,
                                                  TrackedFrame,
                                                  region)
+from pylorenzmie.analysis.CellTracker import CellTracker, Source
 from pylorenzmie.analysis.FastCapsuleEstimator import FastCapsuleEstimator
 from pylorenzmie.ecolitool.tasks import REDCHI_LIMIT
 from pylorenzmie.lib.lmtypes import Property
@@ -49,6 +50,32 @@ def in_order(files: Sequence[str]) -> list[str]:
                 for part in re.split(r'(\d+)', name) if part]
 
     return sorted(files, key=key)
+
+
+def read_image(name: str | Path,
+               background: Background) -> NDArray[np.floating] | None:
+    '''A normalized image, with NaN where it is saturated.
+
+    Parameters
+    ----------
+    name : str or pathlib.Path
+        The file.
+    background : Background
+        What the image is divided by.
+
+    Returns
+    -------
+    image : numpy.ndarray or None
+        None if the file cannot be read.
+    '''
+    raw = imread(name)
+    if raw is None:
+        return None
+    image, _ = background.normalize(raw)
+    saturated = background.saturated(raw)
+    if saturated is not None:
+        image = np.where(saturated, np.nan, image)
+    return image
 
 
 @dataclass(frozen=True)
@@ -95,14 +122,7 @@ class TrackRequest:
         image : numpy.ndarray or None
             None if the file cannot be read.
         '''
-        raw = imread(self.files[index])
-        if raw is None:
-            return None
-        image, _ = self.background.normalize(raw)
-        saturated = self.background.saturated(raw)
-        if saturated is not None:
-            image = np.where(saturated, np.nan, image)
-        return image
+        return read_image(self.files[index], self.background)
 
     def tracker(self) -> CapsuleTracker:
         '''A tracker with the shape and the optics of the request.'''
@@ -211,6 +231,81 @@ def run_capsule_track(request: TrackRequest,
     if messages:
         track.attrs['warning'] = '.  '.join(messages)
     return track
+
+
+@dataclass
+class FileTracker(CellTracker):
+    '''A tracker of all cells that reads files as the window does.
+
+    Parameters
+    ----------
+    background : Background
+        What the images are divided by, in place of ``normalizer``.
+    **kwargs
+        See :class:`~pylorenzmie.analysis.CellTracker.CellTracker`.
+    '''
+
+    background: Background = field(default_factory=Background)
+
+    def read(self, image: Source) -> NDArray[np.floating]:
+        if not isinstance(image, str | Path):
+            return super().read(image)
+        data = read_image(image, self.background)
+        if data is None:
+            raise OSError(f'could not read {Path(image).name}')
+        return data
+
+
+def run_track_all(request: TrackRequest,
+                  cancel: threading.Event) -> pd.DataFrame:
+    '''Find and follow every cell in the images of a request.
+
+    Nothing about the cells has to be known.  The spherical aberration is
+    measured, unless it is one of the parameters that the request holds fixed.
+
+    Parameters
+    ----------
+    request : TrackRequest
+        The images, the optics and the background.  ``progress`` is called
+        with the percentage that is done.
+    cancel : threading.Event
+        Set to stop.  Nothing is kept, because the cells get their shapes and
+        final poses last.
+
+    Returns
+    -------
+    tracks : pandas.DataFrame
+        The table of the ``analyze`` of a ``CellTracker``, with the name of
+        the ``file`` of each row.  Its ``attrs`` hold ``metadata``, the optics
+        and the aberration.
+
+    Raises
+    ------
+    Cancelled
+        If ``cancel`` is set before it is done.
+    '''
+    def progress(done: int, total: int) -> None:
+        if cancel.is_set():
+            raise Cancelled
+        if request.progress is not None:
+            request.progress(100 * done // total)
+
+    values = {name: number(request.properties[name])
+              for name in (*OPTICS, 'spherical')}
+    instrument = Instrument()
+    instrument.properties = {name: values[name] for name in OPTICS}
+    tracker = FileTracker(instrument,
+                          (values['spherical']
+                           if 'spherical' in request.fixed else None),
+                          background=request.background,
+                          progress=progress)
+    tracks = tracker.analyze(request.files)
+    values['spherical'] = float(tracks.attrs['spherical'])
+    names = np.array([Path(name).name for name in request.files], dtype=object)
+    tracks.insert(1, 'file', names[tracks['frame'].to_numpy(dtype=int)])
+    tracks.attrs = {'metadata': {**values,
+                                 'datafile': request.files[request.first]}}
+    return tracks
 
 
 def choose(track: pd.DataFrame, count: int = MAX_IMAGES) -> list[int]:
