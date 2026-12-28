@@ -231,7 +231,19 @@ Open work only.  What has been decided, tried or measured is in
       - The coefficient: 1.9 to 2.5 for six of eight cells in regions of 60
         and 80 pixels, 1.2 to 1.5 for the cell near (700, 810) in both frames.
         See whether it is one number for the microscope or changes with depth.
-      - The size has not been compared with another measurement.
+      - The size has not been compared with another measurement.  It is
+        repeatable: one shape for each of four cells, fitted to the even and
+        to the odd frames, agrees to 0.05 um in `a_p`, 0.11 um in `l_p` and
+        0.005 in `n_p`, and fits as well as a shape for each frame.  An error
+        that is the same in every frame, as from the spherical aberration,
+        would not show.
+      - The orientation of the two short cells (`l_p` of 1.1 to 1.4 um) jumps
+        by more than 1 rad between frames.  That of the two long ones is steady,
+        and their axes are within 3 degrees of the direction of swimming.
+        `CapsuleTracker` could prefer a pose near that of the last frame.
+      - `CapsuleTracker.track` takes 3 to 5 s for a frame of 131 x 131 pixels
+        here (two threads, four at once), not the 0.1 to 0.25 s of its
+        docstring.
       - What is left of the residuals: three fits of eight have a reduced
         chi-squared of 2.1 to 2.4 at the noise of their regions, and
         `ecolitool` calls those fits poor.
