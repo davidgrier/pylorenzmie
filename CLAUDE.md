@@ -446,6 +446,8 @@ function that the Estimate action runs.
 with a `TMatrixLorenzMie` and a panel for the shape and orientation of the
 cell.  `EColiTool(LMTool)` adds the Flip Tilt action (swaps the pose for the
 mirror state that Estimate found) and the outline of the shadow of the cell;
+its `localizerClass`, `CellLocalizer`, sizes a region by the reach of the
+fringes above the background (for cells, not for spheres);
 `tasks.run_capsule_estimate` runs `CapsuleEstimator` in the worker thread and
 warns of a poor fit, a height that is not positive, or an undetermined sign
 (`problems`).  A preview: tested on synthetic holograms only.  Like `lmtool`

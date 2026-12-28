@@ -25,6 +25,12 @@ Localizer
 .. automodule:: pylorenzmie.analysis.Localizer
    :members:
 
+CellLocalizer
+-------------
+
+.. automodule:: pylorenzmie.analysis.CellLocalizer
+   :members:
+
 CATCHAnalyzer
 -------------
 

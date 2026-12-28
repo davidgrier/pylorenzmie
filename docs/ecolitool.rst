@@ -47,7 +47,9 @@ Getting started
 2. Set the **wavelength**, the **magnification** (μm per pixel) and the
    index of the **medium** in the Instrument box to match the experiment.
 3. Press **Find Particles**, choose the candidate that is on a cell with
-   **Particles → Next Particle**, or put the region on the cell by hand.
+   **Particles → Next Particle**, or put the region on the cell by hand.  The
+   region of a candidate reaches as far as its fringes stand out from the
+   background.
 4. Press **Estimate**, and read the status bar: it warns when the fit is poor
    (reduced chi-squared above 2), when ``z_p`` is not positive, or when the
    sign of the tilt is not determined.  Then **Optimize**.

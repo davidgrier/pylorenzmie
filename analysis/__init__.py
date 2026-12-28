@@ -1,5 +1,6 @@
 from contextlib import suppress
 from .Localizer import Localizer
+from .CellLocalizer import CellLocalizer
 from .BaseEstimator import BaseEstimator
 from .Estimator import Estimator
 from .DEEstimator import DEEstimator
@@ -15,7 +16,8 @@ from .Trajectory import Trajectory
 from .Hologram import Hologram
 from .pair_grouping import group_overlapping
 
-__all__ = ['Hologram', 'Localizer', 'BaseEstimator', 'Estimator',
+__all__ = ['Hologram', 'Localizer', 'CellLocalizer',
+           'BaseEstimator', 'Estimator',
            'DEEstimator', 'PairEstimator', 'RadialEstimator',
            'CATCHAnalyzer', 'catch_available',
            'Optimizer', 'Mask', 'RadialMask', 'Feature',

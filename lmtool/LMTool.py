@@ -19,7 +19,7 @@ from qtpy.QtWidgets import (QAbstractItemView, QFileDialog,
                             QProgressBar, QTableView, QTabWidget,
                             QVBoxLayout)
 
-from pylorenzmie.analysis import catch_available
+from pylorenzmie.analysis import Localizer, catch_available
 from pylorenzmie.analysis.Optimizer import gpu_library
 from pylorenzmie.lib import (Azimuthal, LMObject)
 from pylorenzmie.lib.lmtypes import Coordinates, Image
@@ -153,6 +153,9 @@ class LMTool(QMainWindow):
     #: estimate gives (its ``ESTIMATED``) and which columns it shows.  A
     #: window for another kind of particle names its own.
     tableClass: ClassVar[type[ParticleTable]] = ParticleTable
+
+    #: What finds the particles, unless CATCH does, and sizes their regions.
+    localizerClass: ClassVar[type[Localizer]] = Localizer
 
     #: How far the ROI can be from a particle, in pixels, and still be on it.
     PARTICLE_TOLERANCE = 10.
@@ -554,6 +557,7 @@ class LMTool(QMainWindow):
                 self.useCATCH,
                 self._instrument(),
                 cast(LoadedImage, self._image).saturated,
+                self.localizerClass,
             ),
         )
 

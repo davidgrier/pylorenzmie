@@ -8,6 +8,9 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Added
 
+* `CellLocalizer` sizes the box of a cell by the reach of its fringes above
+  the background near it.  `ecolitool` uses it: its regions were several
+  times too large where the background is uneven.
 * `Instrument.polarization` is the direction of the linear polarization of
   the illumination, in radians from the x axis of the camera toward y.  The
   default is 0, as before.  An `Optimizer` holds it fixed, and `lmtool` and

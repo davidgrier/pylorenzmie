@@ -233,6 +233,12 @@ Open work only.  What has been decided, tried or measured is in
       pixels) have a reduced chi-squared of 4.6 to 14, some with an impossible
       radius or index.  Look at the start from the effective sphere, and at the
       background, whose standard deviation is twice the pixel noise.
+      2026-12-27: regions that fit the cells (`CellLocalizer`) do not cure it:
+      none of the five candidates gave a fit in 60 s, with the noise of the
+      pixels or of the background.  A synthetic cell on an empty part of the
+      frame fits in 16 s with the noise of the background (0.06), close to
+      the truth, and not in 60 s with that of the pixels (0.022), because
+      `CapsuleEstimator` restarts until the fit reaches the noise.
 
 ## ml
 

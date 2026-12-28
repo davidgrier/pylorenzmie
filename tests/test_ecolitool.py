@@ -336,6 +336,16 @@ class TestLaunch(unittest.TestCase):
             self.assertEqual(tool.session.get(name), value, name)
         self.assertAlmostEqual(float(np.median(tool.data)), 1., 2)
 
+    def test_the_regions_of_the_example_fit_the_cells(self):
+        from pylorenzmie.ecolitool import launch
+        parser = launch.argument_parser()
+        tool = launch._load(parser.parse_args([]), mock.Mock())()
+        self.addCleanup(tool.close)
+        ToolTestCase.wait(tool)
+        self.assertGreater(tool.particles.count, 0)
+        for row in range(tool.particles.count):
+            self.assertLess(tool.particles.entry(row)['radius'], 70)
+
     def test_a_file_that_is_named_does_not_get_the_settings(self):
         from pylorenzmie.ecolitool import launch
         parser = launch.argument_parser()

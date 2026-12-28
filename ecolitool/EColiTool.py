@@ -8,6 +8,7 @@ from qtpy.QtCore import Slot
 from qtpy.QtGui import QAction
 import pyqtgraph as pg
 
+from pylorenzmie.analysis.CellLocalizer import CellLocalizer
 from pylorenzmie.ecolitool.EColiWidget import EColiWidget
 from pylorenzmie.ecolitool.tasks import run_capsule_estimate
 from pylorenzmie.lmtool.LMTool import LMTool
@@ -93,6 +94,7 @@ class EColiTool(LMTool):
     '''
 
     tableClass = EColiTable
+    localizerClass = CellLocalizer
 
     # the pose that Flip Tilt gives back, or None; set by an estimate
     _mirror: dict[str, float] | None = None

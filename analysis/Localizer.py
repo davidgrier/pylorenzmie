@@ -199,7 +199,7 @@ class Localizer(LMObject):
             if check is not None:
                 check()
             r_p = feature[['x', 'y']].to_numpy()
-            radius = self._extent(Azimuthal.avg(image, r_p), nfringes)
+            radius = self._radius(image, r_p, nfringes)
             x0 = max(int(np.floor(r_p[0] - radius)), 0)
             y0 = max(int(np.floor(r_p[1] - radius)), 0)
             x1 = min(int(np.ceil(r_p[0] + radius)) + 1, nx)
@@ -213,6 +213,17 @@ class Localizer(LMObject):
                               columns=['x_p', 'y_p', 'bbox', 'mass'])
         result.attrs['nfound'] = nfound
         return result
+
+    def _radius(self,
+                image: Image,
+                r_p: np.ndarray,
+                nfringes: int) -> float:
+        '''Half of the side [pixels] of the box of the feature at ``r_p``.
+
+        A subclass that measures the reach of the fringes in another way
+        overrides this.
+        '''
+        return self._extent(Azimuthal.avg(image, r_p), nfringes)
 
     @staticmethod
     def _extent(profile: np.ndarray, nfringes: int) -> float:

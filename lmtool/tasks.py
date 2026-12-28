@@ -142,6 +142,9 @@ class LocalizeRequest:
     saturated : numpy.ndarray of bool, optional
         Saturated pixels of the image, which CATCH leaves out.
         Default: none.
+    localizer : type[Localizer], optional
+        Class that finds the particles, unless CATCH does.
+        Default: :class:`~pylorenzmie.analysis.Localizer.Localizer`.
     '''
 
     image: np.ndarray
@@ -149,6 +152,7 @@ class LocalizeRequest:
     catch: bool = False
     instrument: Mapping[str, float] | None = None
     saturated: np.ndarray | None = None
+    localizer: type[Localizer] = Localizer
 
 
 @dataclass
@@ -272,9 +276,9 @@ def run_localize(request: LocalizeRequest,
     check()
     if request.catch:
         return _catch_localize(request, cancel)
-    return Localizer().localize(request.image,
-                                maxfeatures=request.maxfeatures,
-                                check=check)
+    return request.localizer().localize(request.image,
+                                        maxfeatures=request.maxfeatures,
+                                        check=check)
 
 
 def _analyzer(properties: Mapping[str, Property] | None) -> CATCHAnalyzer:

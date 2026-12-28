@@ -6,7 +6,8 @@ estimate, optimize.
 - `Hologram.py` holds an image with its coordinates and its saturated
   pixels, and `Mask.py` and `RadialMask.py` choose the pixels that take part
   in a fit.
-- `Localizer.py` finds the features in a frame.
+- `Localizer.py` finds the features in a frame, and `CellLocalizer.py` those
+  of cells, whose boxes need another measure.
 - `CATCHAnalyzer.py` finds them and estimates them with the neural networks
   of the optional package CATCH.
 - `Estimator.py`, `DEEstimator.py`, `RadialEstimator.py`,
