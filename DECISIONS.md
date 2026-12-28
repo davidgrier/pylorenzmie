@@ -124,6 +124,13 @@ history: `git show 2d2d0a2:TODO.md`.
   and light that lands beyond the region is left out of the model.  With 9 um
   for every cell, and light that came back in on the other side, 74 of 100
   were right and radii were 6% too large; with both changes, 98 and 1%.
+- **The polish of a poor fast fit chooses the order again.**  The order of the
+  T-matrix is fixed during a fit, and the start of a steep cell is 0.5 um too
+  short, so the order can be too low for the cell.  The fit then settles at the
+  wrong length with a reduced chi-squared of 1.5 to 1.9, below the limit for a
+  warning; it did so on GitHub's runners and for some starts here.  With the
+  order chosen again for up to four starts, and `broyden`, 24 of 24 starts
+  give the length within 0.06 um.
 - **The form factor of the cell is compiled, and the propagator is not.**
   The transform of the capsule took 75% of a fit.  `_capsuleform.py` gives it
   with all of its derivatives in one pass, where NumPy needs five; with the

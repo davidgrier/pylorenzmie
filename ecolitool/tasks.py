@@ -35,6 +35,12 @@ REDCHI_LIMIT = 2.
 #: Number of pixels that a fit with the full model uses in an estimate.
 POLISH_PIXELS = 3000
 
+#: The polish starts again from where it stops while its reduced chi-squared
+#: is above this, up to POLISH_STARTS times: it can stall at a wrong size with
+#: a value that is not yet poor.
+POLISHED = 1.2
+POLISH_STARTS = 4
+
 
 def problems(redchi: float, dchi2: float) -> list[str]:
     '''Say what is wrong with an estimate, if anything.
@@ -83,19 +89,28 @@ def _polish(tracker: CapsuleTracker,
                     instrument=tracker.instrument,
                     spherical=tracker.spherical)
     model.properties = {name: start[name] for name in (*POSE, *SHAPE)}
+    redchi = np.inf
     try:
-        model.fix_order()
         optimizer = subset_optimizer(model,
                                      free,
                                      np.array(hologram.excluded, dtype=bool),
                                      min(1., POLISH_PIXELS
                                          / hologram.data.size))
-        fit = optimizer.optimize(hologram)
+        # length, tilt and height trade along a narrow valley, where
+        # scipy's 'lm' stalls more often
+        optimizer.settings['method'] = 'broyden'
+        for _ in range(POLISH_STARTS):
+            # the order that serves the start can be too low for the cell,
+            # and a fit then settles at a wrong size
+            model.fix_order()
+            redchi = number(optimizer.optimize(hologram)['redchi'])
+            if redchi < POLISHED:
+                break
     except ModelDomainError:
         return start, np.inf
     values = {name: number(model.properties[name]) for name in free}
     values['theta'], values['phi'] = canonical(values['theta'], values['phi'])
-    return values, number(fit['redchi'])
+    return values, redchi
 
 
 def run_capsule_estimate(snapshot: Snapshot,

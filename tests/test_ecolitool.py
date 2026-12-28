@@ -23,7 +23,13 @@ try:
     from pylorenzmie.ecolitool.arguments import argument_parser
     from pylorenzmie.ecolitool.EColiTool import EColiTable, EColiTool
     from pylorenzmie.ecolitool.EColiWidget import EColiWidget
-    from pylorenzmie.ecolitool.tasks import problems, run_capsule_estimate
+    from pylorenzmie.analysis.CapsuleTracker import (CapsuleTracker,
+                                                     POSE,
+                                                     SHAPE)
+    from pylorenzmie.analysis.Hologram import Hologram
+    from pylorenzmie.ecolitool.tasks import (_polish,
+                                             problems,
+                                             run_capsule_estimate)
     from pylorenzmie.ecolitool.tracking import (TrackRequest, choose,
                                                 in_order, run_capsule_track,
                                                 run_refine_shape)
@@ -335,6 +341,34 @@ class TestEstimate(EColiToolTestCase):
             self.assertAlmostEqual(tool.session.get(name),
                                    value,
                                    delta=tolerance)
+
+    def test_the_polish_does_not_stop_at_a_wrong_size(self):
+        # places where one fit stalls, 0.5 um too short
+        path = (Path(__file__).parent.parent
+                / 'docs' / 'tutorials' / 'ecoli_endon.png')
+        image = np.asarray(Image.open(path)).astype(float)
+        hologram = Hologram(np.where(image < 255, image / 128., np.nan))
+        instrument = Instrument(wavelength=0.447,
+                                magnification=0.048,
+                                n_m=1.340,
+                                noise=0.02)
+        start = {'x_p': 79.248, 'y_p': 81.323, 'phi': -0.503,
+                 'a_p': 0.512, 'n_p': 1.394}
+        for pose in ({'z_p': 115.395, 'theta': 0.902, 'l_p': 1.782},
+                     {'z_p': 115.065, 'theta': 0.904, 'l_p': 1.766}):
+            values = {**start, **pose}
+            tracker = CapsuleTracker(instrument=instrument,
+                                     shape={name: values[name]
+                                            for name in SHAPE},
+                                     spherical=0.)
+            with self.subTest(**pose):
+                fit, redchi = _polish(tracker,
+                                      hologram,
+                                      values,
+                                      [*POSE, *SHAPE],
+                                      lambda: None)
+                self.assertLess(redchi, 1.2)
+                self.assertAlmostEqual(fit['l_p'], 2.3, delta=0.1)
 
     def test_a_fixed_shape_is_held_by_the_estimate(self):
         tool = self.loaded()

@@ -45,6 +45,9 @@ All notable changes to pylorenzmie are recorded here. The format follows
   runs `FastCapsuleEstimator`, and the T-matrix only to score the result, or
   to fit it if it is poor.  It keeps parameters of the shape that are fixed.
   Track Cell takes about half a second for an image.
+* The fit that Estimate makes when the fast one is poor no longer stops at a
+  wrong size: it chooses the order of the T-matrix again, and starts again
+  from where it stopped.
 * `CellLocalizer` finds cells whatever the size of the pixels
   (`magnification`), centers its boxes on them, lists each cell once, and
   ranks them by the strength of their patterns.  Its `background` is in um.
