@@ -317,6 +317,36 @@ class TestEstimate(EColiToolTestCase):
             value = tool.session.get(name)
             self.assertAlmostEqual(value, TRUTH[name], delta=tolerance)
 
+    def test_a_poor_fast_fit_is_polished_with_the_full_model(self):
+        # a steep cell near the focal plane, which the fast fit gets too short
+        path = (Path(__file__).parent.parent
+                / 'docs' / 'tutorials' / 'ecoli_endon.png')
+        tool = EColiTool(filename=str(path), background=128)
+        self.addCleanup(tool.close)
+        self.wait(tool)
+        tool.session.update({'x_p': 80., 'y_p': 80., 'spherical': 0.})
+        tool.session.setFixed('spherical', True)
+        tool.estimate()
+        self.wait(tool, seconds=240)
+        for name, value, tolerance in (('a_p', 0.5, 0.02),
+                                       ('l_p', 2.3, 0.15),
+                                       ('n_p', 1.39, 0.004),
+                                       ('theta', 1., 0.04)):
+            self.assertAlmostEqual(tool.session.get(name),
+                                   value,
+                                   delta=tolerance)
+
+    def test_a_fixed_shape_is_held_by_the_estimate(self):
+        tool = self.loaded()
+        tool.session.update({'x_p': 30., 'y_p': 29., 'a_p': TRUTH['a_p']})
+        tool.session.setFixed('a_p', True)
+        tool.estimate()
+        self.wait(tool, seconds=240)
+        self.assertAlmostEqual(tool.session.get('a_p'), TRUTH['a_p'])
+        self.assertAlmostEqual(tool.session.get('l_p'),
+                               TRUTH['l_p'],
+                               delta=0.3)
+
     def test_optimize_refines_the_pose_and_the_shape(self):
         tool = self.loaded()
         tool.session.update({'x_p': 30.8, 'y_p': 29.0, 'z_p': 176.,

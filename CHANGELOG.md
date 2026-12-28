@@ -18,8 +18,7 @@ All notable changes to pylorenzmie are recorded here. The format follows
 * `ecolitool` fits the shape of a cell to several images of its track (Refine
   Shape).  `CapsuleTracker.joint_shape` takes `Hologram` objects, leaves out
   pixels that are not finite, and can hold a parameter fixed (`free`).
-* `CapsuleEstimator` reports what it is doing (`progress`), and `ecolitool`
-  shows it.
+* `CapsuleEstimator` reports what it is doing (`progress`).
 * `ecolitool` follows a cell through a sequence of images (Track Cell), draws
   its path and saves it (Save Track).  `CapsuleTracker.follow` does so in a
   script: its region moves with the cell.
@@ -40,6 +39,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* `ecolitool` estimates a cell in a few seconds rather than minutes: Estimate
+  runs `FastCapsuleEstimator`, and the T-matrix only to score the result, or
+  to fit it if it is poor.  It keeps parameters of the shape that are fixed.
+  Track Cell takes about half a second for an image.
 * `CellLocalizer` finds cells whatever the size of the pixels
   (`magnification`), centers its boxes on them, lists each cell once, and
   ranks them by the strength of their patterns.  Its `background` is in um.

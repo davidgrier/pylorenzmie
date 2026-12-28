@@ -21,7 +21,7 @@ from pylorenzmie.ecolitool.tasks import REDCHI_LIMIT, run_capsule_estimate
 from pylorenzmie.ecolitool.tracking import (Refinement, TrackRequest,
                                             in_order, run_capsule_track,
                                             run_refine_shape)
-from pylorenzmie.lmtool.LMTool import LMTool, logger
+from pylorenzmie.lmtool.LMTool import LMTool, LoadedImage, logger
 from pylorenzmie.lmtool.ParticleTable import ParticleTable
 from pylorenzmie.lmtool.results import save_results
 from pylorenzmie.lmtool.tasks import Task
@@ -94,9 +94,8 @@ class EColiTool(LMTool):
 
     The window of :class:`~pylorenzmie.lmtool.LMTool.LMTool` with the model
     of a :class:`~pylorenzmie.theory.Spherocylinder.Spherocylinder`.  Estimate
-    runs the staged fit of
-    :class:`~pylorenzmie.analysis.CapsuleEstimator.CapsuleEstimator`, which
-    takes several seconds, and reports how well the sign of the tilt of the
+    runs :class:`~pylorenzmie.analysis.FastCapsuleEstimator`, which takes about
+    a second, and reports how well the sign of the tilt of the
     cell is determined: a cell tilted toward the camera and one tilted away
     make nearly the same hologram.  Flip Tilt swaps the pose for the one of
     the other sign, so that a fit can be compared.  Track Cell follows the
@@ -137,8 +136,6 @@ class EColiTool(LMTool):
 
     #: Emitted by the thread of a tracking with the number of images done.
     tracked = Signal(int)
-    #: Emitted by the thread of an estimate with what it is doing.
-    estimating = Signal(str)
 
     # the path of the cell that was tracked last, or None
     _track: pd.DataFrame | None = None
@@ -195,7 +192,6 @@ class EColiTool(LMTool):
         self.actionRefineShape.triggered.connect(self.refineShape)
         self.menuParticles.addAction(self.actionRefineShape)
         self.tracked.connect(self._showProgress)
-        self.estimating.connect(self._showStep)
         self.path = pg.PlotCurveItem(pen=pg.mkPen('c', width=2))
         cast(Any, self.path).setParentItem(self.imageWidget.image)
         # the shadow of the cell on the image, where the model has it
@@ -243,13 +239,12 @@ class EColiTool(LMTool):
         super().estimate()
 
     def estimateTask(self) -> Any:
-        '''The staged fit of a cell.'''
-        return partial(run_capsule_estimate, progress=self.estimating.emit)
-
-    @Slot(str)
-    def _showStep(self, step: str) -> None:
-        if self.tasks.name == Task.ESTIMATE:
-            self._say(f'Estimating: {step} ... (Esc cancels)')
+        '''The fast fit of a cell, with the whole image.'''
+        image = np.array(self.data, dtype=float)
+        saturated = cast(LoadedImage, self._image).saturated
+        if saturated is not None:
+            image[saturated] = np.nan
+        return partial(run_capsule_estimate, image=image)
 
     def _onEstimated(self, result: pd.Series) -> None:
         super()._onEstimated(result)

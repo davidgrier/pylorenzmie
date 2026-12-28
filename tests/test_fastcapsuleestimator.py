@@ -87,6 +87,52 @@ class TestFastCapsuleEstimator(unittest.TestCase):
         for name, value in shape.items():
             self.assertAlmostEqual(fit[name], value)
 
+    def test_a_part_of_the_shape_is_held(self):
+        fit = FastCapsuleEstimator(self.instrument,
+                                   shape={'a_p': 0.45}).estimate(
+            self.image(), (82., 78.))
+        self.check(fit)
+        self.assertEqual(fit.a_p, 0.45)
+        self.assertNotEqual(fit.l_p, FastCapsuleEstimator.typical['l_p'])
+
+    def test_the_mirror_has_the_opposite_tilt(self):
+        fit = FastCapsuleEstimator(self.instrument).estimate(self.image(),
+                                                             (82., 78.))
+        self.assertAlmostEqual(fit.attrs['mirror']['theta'], -fit.theta)
+
+    def test_a_cell_that_moves_and_turns_is_followed(self):
+        poses = [{'x_p': 60. + 12.*n,
+                  'y_p': 70. + 5.*n,
+                  'z_p': -100. + 4.*n,
+                  'theta': 0.4 - 0.2*n,
+                  'phi': 0.7 + 0.3*n} for n in range(4)]
+        shape = {name: TRUTH[name] for name in ('a_p', 'l_p', 'n_p')}
+        estimator = FastCapsuleEstimator(self.instrument,
+                                         spherical=1.5,
+                                         shape=shape)
+        images = [self.image(**pose) for pose in poses]
+        fits = list(estimator.follow(images, poses[0]))
+        self.assertEqual(len(fits), 4)
+        for fit, pose in zip(fits, poses, strict=True):
+            self.assertLess(np.hypot(fit.x_p - pose['x_p'],
+                                     fit.y_p - pose['y_p']), 0.7)
+            self.assertAlmostEqual(np.sin(fit.phi - pose['phi']), 0., delta=.05)
+            self.assertAlmostEqual(abs(fit.theta),
+                                   abs(pose['theta']),
+                                   delta=0.07)
+
+    def test_following_ends_where_the_image_does(self):
+        start = {**TRUTH, 'x_p': 200.}
+        estimator = FastCapsuleEstimator(self.instrument)
+        self.assertEqual(list(estimator.follow([self.image()], start)), [])
+
+    def test_it_can_be_stopped(self):
+        def stop():
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            FastCapsuleEstimator(self.instrument,
+                                 check=stop).estimate(self.image(), (82., 78.))
+
     def test_the_sign_of_no_tilt_is_unknown(self):
         fit = FastCapsuleEstimator(self.instrument).estimate(
             self.image(theta=0.), (82., 78.))

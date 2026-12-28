@@ -1,6 +1,7 @@
 '''A fast fit of the hologram of a rod-like cell, for light it scatters weakly.
 '''
 
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import ClassVar
 
@@ -8,6 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 import pandas as pd
 from scipy.fft import ifft2
+from scipy.ndimage import gaussian_filter
 from scipy.special import j0, j1
 
 from pylorenzmie.reconstruction import RayleighSommerfeld, Region
@@ -16,6 +18,7 @@ from pylorenzmie.theory.Spherocylinder import canonical
 
 _NAMES = ('x_p', 'y_p', 'z_p', 'a_p', 'l_p', 'n_p', 'theta', 'phi',
           'spherical')
+_POSE = ('x_p', 'y_p', 'z_p', 'theta', 'phi')
 _X, _Y, _Z, _A, _L, _N, _THETA, _PHI, _SPHERICAL = range(9)
 # lengths in μm, and the index relative to that of the medium
 _SCALE = np.array([.05, .05, .5, .05, .3, .01, .2, .2, .3])
@@ -57,6 +60,17 @@ def _quadratic(x: NDArray, bessel: NDArray) -> NDArray:
     return np.where(small,
                     1./8. - x**2 / 96.,
                     (2.*bessel / y - j0(y)) / y**2)
+
+
+def _flipped(p: NDArray) -> NDArray:
+    '''The parameters with the opposite tilt.'''
+    return np.where(np.arange(len(p)) == _THETA, -p, p)
+
+
+def _inside(image: NDArray, place: NDArray) -> bool:
+    '''Whether a place (x, y) is in the image.'''
+    return bool(0. <= place[0] <= image.shape[1] - 1
+                and 0. <= place[1] <= image.shape[0] - 1)
 
 
 class _Model:
@@ -184,7 +198,9 @@ class _Model:
     def fit(self,
             start: NDArray,
             free: list[int],
-            steps: int = 25) -> tuple[float, NDArray]:
+            steps: int = 25,
+            check: Callable[[], None] | None = None
+            ) -> tuple[float, NDArray]:
         '''Levenberg-Marquardt: the sum of squares and the parameters.'''
         p, indexes = np.clip(start, _LOWER, _UPPER), np.array(free)
         scale = _SCALE[indexes]
@@ -193,6 +209,8 @@ class _Model:
         rest = self.data - hologram
         cost = float(rest @ rest)
         for _ in range(steps):
+            if check is not None:
+                check()
             rows = rows * scale[:, None]
             curvature, slope = rows @ rows.T, rows @ rest
             diagonal = np.diag(curvature)
@@ -235,12 +253,14 @@ class FastCapsuleEstimator:
         Spherical aberration, if it is known; it belongs to the microscope.
         Default: None, to fit it.
     shape : dict, optional
-        ``a_p`` [μm], ``l_p`` [μm] and ``n_p`` of a cell whose shape is known,
-        to fit its pose only.  Default: None.
+        Those of ``a_p`` [μm], ``l_p`` [μm] and ``n_p`` that are known, and
+        are not fitted.  Default: None.
     radius : float, optional
         Radius of the region that is fitted [μm].  Default: None, for 0.55
         times the height, and from 9 to 15: only light at large angles shows
         the radius of the cell.
+    check : callable, optional
+        Called often: it can raise an exception to stop.  Default: none.
 
     Notes
     -----
@@ -252,14 +272,17 @@ class FastCapsuleEstimator:
 
     instrument: Instrument = field(default_factory=Instrument)
     spherical: float | None = None
-    shape: dict[str, float] | None = None
+    shape: Mapping[str, float] | None = None
     radius: float | None = None
+    check: Callable[[], None] | None = None
 
-    typical: ClassVar[dict[str, float]] = {'a_p': 0.46, 'l_p': 1.6, 'dn': 0.04}
+    typical: ClassVar[dict[str, float]] = {'a_p': 0.46, 'l_p': 1.6}
+    contrast: ClassVar[float] = 0.04        # of the index with the medium
 
     def estimate(self,
                  image: NDArray,
-                 center: tuple[float, float]) -> pd.Series:
+                 center: tuple[float, float],
+                 near: Mapping[str, float] | None = None) -> pd.Series:
         '''Fits the cell at a place in a normalized hologram.
 
         Parameters
@@ -268,6 +291,9 @@ class FastCapsuleEstimator:
             Normalized hologram; pixels that are not finite are left out.
         center : tuple of float
             Position (x, y) of the cell, to about 1 μm [pixels].
+        near : dict, optional
+            ``z_p``, ``theta`` and ``phi`` from which to start too, such as
+            those of the cell in the last image.  Default: None.
 
         Returns
         -------
@@ -278,7 +304,8 @@ class FastCapsuleEstimator:
             ``unexplained``, its square relative to that of the hologram
             minus 1; and ``dchi2``, how much worse the opposite tilt fits, in
             units of the variance of the residual.  A small ``dchi2`` means
-            that the sign of the tilt is not known.
+            that the sign of the tilt is not known.  ``attrs['mirror']`` has
+            the parameters of the fit with the opposite tilt.
 
         Raises
         ------
@@ -296,36 +323,110 @@ class FastCapsuleEstimator:
         region = optics.region(image, center)
         model = _Model(optics, region)
         size, n_m = self.instrument.magnification, self.instrument.n_m
-        shape = self.shape
+        shape = {**self.typical, 'n_p': n_m + self.contrast,
+                 **(self.shape or {})}
         start = np.zeros(9)
         start[[_X, _Y]] = [(center[0] - region.center[0]) * size,
                            (center[1] - region.center[1]) * size]
         start[_PHI] = place.phi
-        start[[_A, _L, _N]] = (list(self.typical.values()) if shape is None
-                               else [shape['a_p'],
-                                     shape['l_p'],
-                                     shape['n_p'] - n_m])
+        start[[_A, _L, _N]] = shape['a_p'], shape['l_p'], shape['n_p'] - n_m
         free = [_X, _Y, _Z, _THETA, _PHI]
-        if shape is None:
-            free += [_A, _L, _N]
+        known = self.shape or {}
+        free += [n for n in (_A, _L, _N) if _NAMES[n] not in known]
         if self.spherical is None:
             free += [_SPHERICAL]
-        fits = []
+        guesses = []
         for z, spherical in self._scan(model, start, place.z_p * size):
             for theta in (-0.4, 0.4):
                 guess = start.copy()
                 guess[[_Z, _THETA, _SPHERICAL]] = z, theta, spherical
-                fits.append(model.fit(guess, free, steps=8))
-        cost, p = model.fit(min(fits, key=lambda fit: fit[0])[1], free)
-        mirror = p.copy()
-        mirror[_THETA] *= -1.
-        free.remove(_THETA)
-        other = model.fit(mirror, free)[0]
+                guesses.append(guess)
+        if near is not None:
+            guess = guesses[0].copy()
+            guess[[_Z, _THETA, _PHI]] = (near['z_p'] * size,
+                                         near['theta'],
+                                         near['phi'])
+            guesses.append(guess)
+        fits = [model.fit(guess, free, 8, self.check) for guess in guesses]
+        cost, p = model.fit(min(fits, key=lambda fit: fit[0])[1],
+                            free,
+                            check=self.check)
+        held = [n for n in free if n != _THETA]
+        other, mirror = model.fit(_flipped(p), held, check=self.check)
         if other < cost:                # the first fit had stopped too early
-            free.append(_THETA)
-            cost, p = model.fit(mirror, free)
-            other = cost
-        return self._result(model, region, p, cost, other)
+            cost, p = model.fit(mirror, free, check=self.check)
+            other, mirror = model.fit(_flipped(p), held, check=self.check)
+        result = self._values(region, p)
+        npix = len(model.data)
+        result['residual'] = np.sqrt(cost / npix)
+        result['unexplained'] = cost / float(model.data @ model.data)
+        result['dchi2'] = (other / cost - 1.) * npix
+        result.attrs['mirror'] = self._values(region, mirror).to_dict()
+        return result
+
+    def follow(self,
+               images: Iterable[NDArray],
+               start: Mapping[str, float],
+               reach: float = 3.5) -> Iterator[pd.Series]:
+        '''Fits a cell in a sequence of images in which it moves.
+
+        In each image after the first, the light is brought to a focus near
+        the height that the cell had, and the cell is where that is brightest
+        around the place that its last step leads to.
+
+        Parameters
+        ----------
+        images : iterable of numpy.ndarray
+            Normalized images, read one at a time.  Pixels that are not
+            finite are left out.
+        start : dict
+            Pose in the first image: ``x_p``, ``y_p``, ``z_p``, ``theta`` and
+            ``phi``.
+        reach : float, optional
+            How far the cell can be from where it is expected [μm].
+            Default: 3.5.
+
+        Yields
+        ------
+        result : pandas.Series
+            As from :meth:`estimate`.  It ends when the cell leaves the image,
+            or with the images.
+        '''
+        pose = {name: float(start[name]) for name in _POSE}
+        center = np.array([pose['x_p'], pose['y_p']])
+        step = np.zeros(2)
+        for n, image in enumerate(images):
+            place = center + step
+            if n and _inside(image, place):
+                place = self._find(image, place, pose['z_p'], reach)
+            if not _inside(image, place):
+                return
+            result = self.estimate(image, (place[0], place[1]), pose)
+            pose = {name: float(result.at[name]) for name in _POSE}
+            found = np.array([pose['x_p'], pose['y_p']])
+            if not _inside(image, found):
+                return
+            center, step = found, found - center
+            yield result
+
+    def _find(self,
+              image: NDArray,
+              place: NDArray,
+              z_p: float,
+              reach: float) -> NDArray:
+        '''Where the refocused light is brightest around a place [pixels].'''
+        optics = RayleighSommerfeld(self.instrument)
+        region = optics.region(image, (place[0], place[1]))
+        size = self.instrument.magnification
+        heights = z_p * size + np.arange(-4., 4.1, 1.)
+        heights = heights[heights * z_p > 0.]
+        light = np.max(np.abs(optics.field(region, heights))**2, axis=0)
+        light = gaussian_filter(light, 0.5 / region.spacing)
+        dx, dy = ((region.axis + (c - p) * size)
+                  for c, p in zip(region.center, place, strict=True))
+        light[np.hypot(dx, dy[:, None]) > reach] = 0.
+        row, col = np.unravel_index(int(np.argmax(light)), light.shape)
+        return place + np.array([dx[col], dy[row]]) / size
 
     def _scan(self,
               model: _Model,
@@ -366,23 +467,13 @@ class FastCapsuleEstimator:
                 break
         return starts
 
-    def _result(self,
-                model: _Model,
-                region: Region,
-                p: NDArray,
-                cost: float,
-                other: float) -> pd.Series:
+    def _values(self, region: Region, p: NDArray) -> pd.Series:
+        '''Parameters in the units of the models.'''
         size = self.instrument.magnification
-        theta, phi = canonical(p[_THETA], p[_PHI])
         values = p.copy()
         values[_X] = region.center[0] + p[_X] / size
         values[_Y] = region.center[1] + p[_Y] / size
         values[_Z] = p[_Z] / size
         values[_N] += self.instrument.n_m
-        values[_THETA], values[_PHI] = theta, phi
-        npix = len(model.data)
-        result = pd.Series(dict(zip(_NAMES, values.tolist(), strict=True)))
-        result['residual'] = np.sqrt(cost / npix)
-        result['unexplained'] = cost / float(model.data @ model.data)
-        result['dchi2'] = (other / cost - 1.) * npix
-        return result
+        values[[_THETA, _PHI]] = canonical(p[_THETA], p[_PHI])
+        return pd.Series(dict(zip(_NAMES, values.tolist(), strict=True)))

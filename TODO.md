@@ -251,12 +251,12 @@ Open work only.  What has been decided, tried or measured is in
         `ecolitool` calls those fits poor.
       - The regions of `CellLocalizer` (81 to 107 pixels here) reach the marks
         that the background subtraction leaves beside the cells, and make an
-        estimate slow: one took more than 110 s at 80 pixels.
-      - `FastCapsuleEstimator` is not used by `ecolitool` yet: Estimate could
-        start from it, and Track Cell follow a cell with the shape and the
-        aberration held.  Scored on one cell to an image; a neighbor within
-        the region, up to 15 um away, is not modeled.
-      - Speed where the spherical aberration is far from 0, where the search
+        estimate with `CapsuleEstimator` slow: one took more than 110 s at 80
+        pixels.
+      - `FastCapsuleEstimator` is scored on one cell to an image; a neighbor
+        within the region, up to 15 um away, is not modeled.  Its length and
+        tilt are unreliable for a cell seen nearly end-on.
+      - Speed of `CapsuleEstimator` where the spherical aberration is far from 0, where the search
         starts: the fits crawl along a valley in which it trades against the
         height, for 2 to 4 minutes (cells 0, 21, 28 and 210 of
         `tools/benchmark_cells.py`).  Freeing it in the first stage, scaling

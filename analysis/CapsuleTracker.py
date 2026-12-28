@@ -182,6 +182,34 @@ class CapsuleTracker:
         model.fixed_nmax = self.nmax
         return model
 
+    def score(self,
+              image: Image,
+              pose: dict,
+              radius: int = 60) -> float:
+        '''Reduced chi-squared of a pose in an image, without a fit.
+
+        Parameters
+        ----------
+        image : numpy.ndarray
+            A normalized image.  Pixels that are not finite are left out.
+        pose : dict
+            ``x_p``, ``y_p``, ``z_p``, ``theta`` and ``phi``.
+        radius : int, optional
+            Half the side of the region that is compared, in pixels.
+            Default: 60.
+
+        Returns
+        -------
+        redchi : float
+        '''
+        pose = {name: pose[name] for name in POSE}
+        hologram = region(image, pose, radius)
+        good = ~hologram.excluded.ravel()
+        model = self._model(hologram, pose)
+        rest = (model.hologram() - hologram.flat_data)[good]
+        return float(np.sum((rest / self.instrument.noise)**2)
+                     / (rest.size - len(POSE)))
+
     @staticmethod
     def _fit(model: Any,
              hologram: Hologram,

@@ -45,7 +45,7 @@ Getting started
    is used, which is only as good as the image is empty.  ``ecolitool`` alone
    opens an example, a recorded hologram of swimming *E. coli* in water, with
    its wavelength, magnification and background.  Its sharp cells are below
-   the focal plane.  Estimate takes from half a minute to a few minutes on one.
+   the focal plane.  Estimate takes a few seconds on one.
 2. Set the **wavelength**, the **magnification** (μm per pixel) and the
    index of the **medium** in the Instrument box to match the experiment.
 3. Press **Find Particles**, choose the candidate that is on a cell with
@@ -128,16 +128,19 @@ press **Estimate**.
 Estimate
 --------
 
-Estimate fits the cell in stages: the sphere that fits best, a search over
-the orientation and the length on a subsample of the pixels, and then the
-position and orientation, the length, and the radius and index, each freed in
-turn.  It takes from ten seconds to a minute for
-these images (more pixels take longer), says in the status bar what it is
-doing, runs in the background and stops at Esc.  When it
-is done, the status bar gives the reduced chi-squared of the fit and the
+Estimate brings the light of the hologram to a focus by Rayleigh-Sommerfeld
+propagation, which gives the height of the cell, its side of the focal plane
+and its direction.  From there it fits the position, orientation, shape and
+spherical aberration with a model for cells that scatter weakly, as bacteria
+in water do.  Parameters of the shape and an aberration that are fixed keep
+their values.  This takes a second or two.  If the full model then finds the
+result poor, as it can for a cell that is steep and near the focal plane, it
+fits the cell too, in a few seconds more.  Estimate runs in the background and
+stops at Esc.  When it is done, the status bar gives the reduced chi-squared of the fit and the
 evidence for the sign of the tilt, and the parameters of the cell are in the
-panel.  For the three examples it finds the shape of the cell to 3% or
-better, and **Optimize** refines it with the robust fit of lmtool.
+panel.  For the three examples, whose spherical aberration is 0,
+it finds the shape of the cell to 5% or better if the aberration is fixed at
+0, and **Optimize** refines it with the robust fit of the full model.
 
 .. image:: tutorials/ecolitool_fit.png
    :alt: the data, the model and the residuals after an estimate
@@ -148,11 +151,11 @@ The sign of the tilt
 
 A cell tilted toward the camera and one tilted away by the same angle make
 nearly the same hologram, so the data may not say which way the cell leans.
-Estimate fits the opposite tilt as well, with the shape held fixed, and
+Estimate fits the opposite tilt as well, and
 reports the difference of the chi-squared values as ``Δχ²``.  A value of 60
 or more means that the sign is determined, as for ``ecoli_oblique.png``
-(130,000), ``ecoli_endon.png`` (560,000) and even ``ecoli_inplane.png``
-(700), which is tilted by 0.04 radians.  A smaller value means that it is
+(40,000), ``ecoli_endon.png`` (5,000) and even ``ecoli_inplane.png``
+(600), which is tilted by 0.04 radians.  A smaller value means that it is
 not, and the program says so.  The evidence vanishes for a cell in the imaging
 plane, whatever the noise, and is weaker for one that is farther from the
 focal plane or in a noisier image: a recorded cell can need a tilt of 0.1
@@ -174,8 +177,9 @@ in their names and divided by the background of the window.
 The shape of the cell and the optics are held fixed, and the position and
 orientation are fitted in each image, forward from the one that is shown and
 then backward from it.  The region has the size of the one on the image, and
-moves with the cell.  In each image the cell is looked for within 20 pixels,
-along x and y, of the place where its last step leads.  The track ends when
+moves with the cell.  In each image the cell is looked for within 3.5 μm of
+the place where its last step leads, by bringing the light to a focus near its
+last height.  An image takes about half a second.  The track ends when
 the cell leaves the image.  Esc stops, and keeps the images that are done.
 
 The path is drawn on the image, and **Particles → Save Track** writes it as
@@ -222,8 +226,9 @@ scattering model of a rod-like cell that Wang, Garmann and Manoharan used for
 *E. coli*: they fitted the scattered field of a spherocylinder, from the
 discrete dipole approximation, to each hologram with the Levenberg-Marquardt
 algorithm, starting each frame from the fit of the previous one.  ecolitool
-computes the field from the T-matrix of the cell instead.  The stages of the
-estimate, the seeds from the polarizability of the effective sphere, the test
+computes the field from the T-matrix of the cell instead.  The start from
+a reconstruction follows Dixon, Cheong and Grier (2011).  The fit in the
+approximation of weak scattering, the test
 of the sign of the tilt, and the shape held fixed along a trajectory are
 developed for this package: we know of no published description of them.
 

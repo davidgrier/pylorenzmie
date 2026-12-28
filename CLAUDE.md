@@ -474,10 +474,11 @@ its `localizerClass`, `CellLocalizer`, refines each place to a center of
 symmetry and sizes a region by the reach of the fringes above the background
 (for cells, not for spheres; its lengths are in μm, so it needs
 `magnification`);
-`tasks.run_capsule_estimate` runs `CapsuleEstimator` in the worker thread and
-warns of a poor fit, a height that is not positive, or an undetermined sign
-(`problems`).  Track Cell runs `tracking.run_capsule_track`, which follows the
-cell through files, forward and backward from the image that is shown, and
+`tasks.run_capsule_estimate` runs `FastCapsuleEstimator` on the whole image in
+the worker thread, scores the result with the T-matrix, fits with it
+(`_polish`) only if the score is poor, and warns of a poor fit or an
+undetermined sign (`problems`).  Track Cell runs `tracking.run_capsule_track`,
+which follows the cell (`FastCapsuleEstimator.follow`) through files, forward and backward from the image that is shown, and
 Refine Shape runs `tracking.run_refine_shape`, a joint fit of the shape to some
 of them.
 A preview: tested on synthetic holograms and a few recorded ones.  Like `lmtool`

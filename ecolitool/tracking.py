@@ -15,6 +15,7 @@ from pylorenzmie.analysis.CapsuleEstimator import POSE, SHAPE, number
 from pylorenzmie.analysis.CapsuleTracker import (CapsuleTracker,
                                                  TrackedFrame,
                                                  region)
+from pylorenzmie.analysis.FastCapsuleEstimator import FastCapsuleEstimator
 from pylorenzmie.ecolitool.tasks import REDCHI_LIMIT
 from pylorenzmie.lib.lmtypes import Property
 from pylorenzmie.lmtool.background import Background
@@ -119,8 +120,8 @@ def run_capsule_track(request: TrackRequest,
     '''Follow a cell through images, forward and backward from one of them.
 
     The shape of the cell and the optics are held fixed, and the pose is
-    fitted in each image
-    (:meth:`~pylorenzmie.analysis.CapsuleTracker.CapsuleTracker.follow`).
+    fitted in each image (``FastCapsuleEstimator.follow``).  The model of the
+    window then gives the reduced chi-squared of each.
 
     Parameters
     ----------
@@ -146,7 +147,12 @@ def run_capsule_track(request: TrackRequest,
     values = {name: number(value)
               for name, value in request.properties.items()}
     tracker = request.tracker()
+    estimator = FastCapsuleEstimator(tracker.instrument,
+                                     spherical=tracker.spherical,
+                                     shape=tracker.shape)
     unread: list[str] = []
+
+    shown: list[NDArray[np.floating]] = []      # the image that is fitted
 
     def images(indexes: Sequence[int]) -> Iterator[NDArray[np.floating]]:
         for index in indexes:
@@ -156,6 +162,7 @@ def run_capsule_track(request: TrackRequest,
             if image is None:
                 unread.append(request.files[index])
                 return
+            shown[:] = [image]
             yield image
 
     found: dict[int, TrackedFrame] = {}
@@ -165,9 +172,14 @@ def run_capsule_track(request: TrackRequest,
     for indexes in (forward, backward):
         if len(indexes) < 2 and found:
             continue
-        frames = tracker.follow(images(indexes), start, request.radius)
-        for index, frame in zip(indexes, frames, strict=False):
-            found.setdefault(index, frame)
+        fits = estimator.follow(images(indexes), start)
+        for index, fit in zip(indexes, fits, strict=False):
+            if index not in found:
+                pose = {name: number(fit[name]) for name in POSE}
+                found[index] = TrackedFrame(
+                    pose,
+                    tracker.score(shown[0], pose, request.radius),
+                    dchi2=number(fit['dchi2']))
             if request.progress is not None:
                 request.progress(len(found))
     if not found and cancel.is_set():

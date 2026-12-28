@@ -114,6 +114,12 @@ history: `git show 2d2d0a2:TODO.md`.
   six frames its heights are within 1 um of those of the T-matrix, and it
   finds the aberration (1.8 to 2.5).  A cell seen nearly end-on (tilt above
   1.2) has a poor length and tilt.
+- **`ecolitool` estimates and tracks with it, and scores with the T-matrix.**
+  Ten recorded cells took 1 to 3 s, and 27 to 220 s before.  The poses of 24
+  frames, with the shape held, have reduced chi-squared values within 0.1 of
+  those that the T-matrix fits.  A steep cell 6 um from the focal plane came
+  out 21% too short with a reduced chi-squared above 2; the fit with the
+  T-matrix that a poor score starts takes 3 to 5 s and corrects it.
 - **The region that it fits grows with the height** (0.55 times, 9 to 15 um),
   and light that lands beyond the region is left out of the model.  With 9 um
   for every cell, and light that came back in on the other side, 74 of 100

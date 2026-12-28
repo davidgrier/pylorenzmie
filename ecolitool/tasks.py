@@ -2,15 +2,25 @@
 
 from collections.abc import Callable
 import threading
+from typing import Any
 
+import numpy as np
+from numpy.typing import NDArray
 import pandas as pd
 
-from pylorenzmie.analysis.CapsuleEstimator import CapsuleEstimator, number
+from pylorenzmie.analysis.CapsuleEstimator import (POSE,
+                                                   SHAPE,
+                                                   number,
+                                                   subset_optimizer)
+from pylorenzmie.analysis.CapsuleTracker import CapsuleTracker, region
+from pylorenzmie.analysis.FastCapsuleEstimator import FastCapsuleEstimator
 from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.lmtool.tasks import Cancelled, Snapshot
 from pylorenzmie.theory import Instrument
 from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
     AberratedTMatrixLorenzMie)
+from pylorenzmie.theory.Sphere import ModelDomainError
+from pylorenzmie.theory.Spherocylinder import canonical
 
 #: Evidence for the sign of the tilt (chi-squared of the mirror state minus
 #: that of the fit) below which the sign is not determined.  It is larger than
@@ -21,6 +31,9 @@ SIGN_EVIDENCE = 60.
 #: Reduced chi-squared above which the fit is not to be trusted.  A fit of
 #: noise alone gives 1, and a cell that the model describes well, 1.1 or so.
 REDCHI_LIMIT = 2.
+
+#: Number of pixels that a fit with the full model uses in an estimate.
+POLISH_PIXELS = 3000
 
 
 def problems(redchi: float, dchi2: float) -> list[str]:
@@ -50,16 +63,52 @@ def problems(redchi: float, dchi2: float) -> list[str]:
     return messages
 
 
+def _polish(tracker: CapsuleTracker,
+            hologram: Hologram,
+            start: dict[str, float],
+            free: list[str],
+            check: Callable[[], None]) -> tuple[dict[str, float], float]:
+    '''Fit all of the parameters with the model of the window.
+
+    For a cell that the fast fit does not describe well, such as one that is
+    steep and near the focal plane.  The start is close, so it takes seconds.
+    '''
+    class Checked(AberratedTMatrixLorenzMie):
+
+        def hologram(self, **kwargs: Any) -> Any:
+            check()
+            return super().hologram(**kwargs)
+
+    model = Checked(coordinates=hologram.flat_coordinates,
+                    instrument=tracker.instrument,
+                    spherical=tracker.spherical)
+    model.properties = {name: start[name] for name in (*POSE, *SHAPE)}
+    try:
+        model.fix_order()
+        optimizer = subset_optimizer(model,
+                                     free,
+                                     np.array(hologram.excluded, dtype=bool),
+                                     min(1., POLISH_PIXELS
+                                         / hologram.data.size))
+        fit = optimizer.optimize(hologram)
+    except ModelDomainError:
+        return start, np.inf
+    values = {name: number(model.properties[name]) for name in free}
+    values['theta'], values['phi'] = canonical(values['theta'], values['phi'])
+    return values, number(fit['redchi'])
+
+
 def run_capsule_estimate(snapshot: Snapshot,
                          cancel: threading.Event,
-                         progress: Callable[[str], None] | None = None
+                         image: NDArray[np.floating] | None = None
                          ) -> pd.Series:
-    '''Fit the cell of a snapshot with a spherocylinder, in stages.
+    '''Fit the cell of a snapshot with a spherocylinder.
 
-    The estimate is the whole staged fit of
-    :class:`~pylorenzmie.analysis.CapsuleEstimator.CapsuleEstimator`: the
-    position, the shape and the orientation, which takes 10 to 60 s, and the
-    spherical aberration unless the snapshot holds it fixed.
+    :class:`~pylorenzmie.analysis.FastCapsuleEstimator` fits the position, the
+    orientation, the shape and the spherical aberration, except for what the
+    snapshot holds fixed of the last two.  It takes about a second.  The model
+    of the window then gives the reduced chi-squared of the result, and is
+    fitted from there, which takes some seconds more, only if that is poor.
 
     Parameters
     ----------
@@ -67,9 +116,10 @@ def run_capsule_estimate(snapshot: Snapshot,
         The state of the session and the hologram of the region.
     cancel : threading.Event
         Set to stop the estimate.
-    progress : callable, optional
-        Called in the thread of the task with a description of each step.
-        Default: none.
+    image : numpy.ndarray, optional
+        The whole normalized image, NaN where it is not usable.  The light at
+        large angles, which tells the size of a cell, can land outside of the
+        region.  Default: the region alone.
 
     Returns
     -------
@@ -98,27 +148,51 @@ def run_capsule_estimate(snapshot: Snapshot,
                                           'n_m',
                                           'noise',
                                           'polarization')}
-    hologram = Hologram.from_coordinates(snapshot.data,
-                                         snapshot.coordinates,
-                                         snapshot.saturated)
-    model = AberratedTMatrixLorenzMie(
-        instrument=instrument,
-        spherical=number(properties['spherical']))
-    vary = () if 'spherical' in snapshot.fixed else ('spherical',)
-    estimator = CapsuleEstimator(model=model,
-                                 vary=vary,
-                                 check=check,
-                                 progress=progress)
-    estimator.center = (number(properties['x_p']),
-                        number(properties['y_p']))
-    estimator.exclude = hologram.excluded
-    estimate = estimator.estimate(hologram)
-    result = estimator.result
-    assert result is not None
-    estimate.attrs['redchi'] = result.best.redchi
-    estimate.attrs['dchi2'] = result.dchi2
-    estimate.attrs['mirror'] = dict(result.mirror.params)
-    messages = problems(result.best.redchi, result.dchi2)
+    corner = np.zeros(2)
+    if image is None:
+        corner = snapshot.coordinates[:, 0, 0]
+        image = np.where(False if snapshot.saturated is None
+                         else snapshot.saturated,
+                         np.nan,
+                         snapshot.data)
+    held = {name: number(properties[name]) for name in (*SHAPE, 'spherical')
+            if name in snapshot.fixed}
+    spherical = held.pop('spherical', None)
+    estimator = FastCapsuleEstimator(instrument,
+                                     spherical=spherical,
+                                     shape=held,
+                                     check=check)
+    center = (number(properties['x_p']) - corner[0],
+              number(properties['y_p']) - corner[1])
+    fit = estimator.estimate(image, center)
+    best, mirror = fit.to_dict(), dict(fit.attrs['mirror'])
+    check()
+    names = (*POSE, *SHAPE, 'spherical')
+    tracker = CapsuleTracker(instrument=instrument,
+                             shape={name: best[name] for name in SHAPE},
+                             spherical=best['spherical'])
+    radius = max(snapshot.data.shape) // 2
+    redchi = tracker.score(image, best, radius)
+    if not redchi < REDCHI_LIMIT:
+        free = [name for name in names
+                if name not in held and (name != 'spherical'
+                                         or spherical is None)]
+        polished, better = _polish(tracker,
+                                   region(image, best, radius),
+                                   best,
+                                   free,
+                                   check)
+        if better < redchi:
+            best.update(polished)
+            redchi = better
+    for values in (best, mirror):
+        values['x_p'] += corner[0]
+        values['y_p'] += corner[1]
+    estimate = pd.Series({name: best[name] for name in names})
+    estimate.attrs['redchi'] = redchi
+    estimate.attrs['dchi2'] = best['dchi2']
+    estimate.attrs['mirror'] = mirror
+    messages = problems(redchi, best['dchi2'])
     if messages:
         estimate.attrs['warning'] = '.  '.join(messages)
     return estimate
