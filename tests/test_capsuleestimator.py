@@ -99,6 +99,70 @@ class TestCapsuleEstimator(unittest.TestCase):
         best = result.best.params['theta']
         self.assertAlmostEqual(mirror, -best, delta=0.3)
 
+    def test_a_fit_that_stopped_short_is_polished(self):
+        hologram = Hologram(self.image)
+        best = self.estimator.result.best
+        # a state in the valley of the shape
+        params = {**best.params, 'z_p': best.params['z_p'] + 2.}
+        model = self.estimator._model(hologram, params)
+        free = [name for name in (*POSE, 'a_p', 'l_p', 'n_p')
+                if name != 'z_p']
+        short = self.estimator._pose(model, hologram, free)
+        short.params.update({name: float(model.properties[name])
+                             for name in params})
+        self.assertGreater(short.chi2, best.chi2 + 5.)
+        found = self.estimator._polish(hologram, short)
+        self.assertLess(found.chi2, best.chi2 + 1.)
+        self.assertAlmostEqual(found.params['z_p'],
+                               best.params['z_p'],
+                               delta=0.2)
+
+    def test_the_nudges_keep_the_polarizability(self):
+        params = {**TRUTH, 'spherical': 1.}
+        model = AberratedTMatrixLorenzMie(instrument=self.instrument)
+        estimator = CapsuleEstimator(model=model, vary=('spherical',))
+        places = estimator._nudges(params)
+        self.assertEqual(len(places), 4)
+
+        def excess(p):
+            return (p['n_p'] - 1.33) * capsule_volume(p['a_p'], p['l_p'])
+
+        for place in places:
+            self.assertAlmostEqual(excess(place), excess(params))
+        self.assertEqual([p['spherical'] for p in places],
+                         [1., 1., 1.3, 0.7])
+        self.assertEqual(len(self.estimator._nudges(TRUTH)), 2)
+
+    def test_a_large_region_has_as_many_seed_pixels_as_a_small_one(self):
+        used = []
+        make = CapsuleEstimator._calculator
+
+        def calculator(estimator, coordinates, *args, **kwargs):
+            used.append(coordinates.shape[1])
+            raise RuntimeError
+
+        with mock.patch.object(CapsuleEstimator, '_calculator', calculator):
+            for size in (80, 180):
+                with self.assertRaises(RuntimeError):
+                    self.estimator._seeds(Hologram(np.ones((size, size))),
+                                          {},
+                                          'prior')
+        self.assertIs(CapsuleEstimator._calculator, make)
+        self.assertEqual(used[0], 400)
+        self.assertLess(used[1], 450)
+
+    def test_the_steps_are_reported(self):
+        steps = []
+        estimator = CapsuleEstimator(
+            model=TMatrixLorenzMie(instrument=self.instrument),
+            lengths=(2.,),
+            progress=steps.append)
+        estimator.estimate(Hologram(self.image))
+        self.assertEqual(steps[:3], ['looking for the height',
+                                     'trying orientations',
+                                     'fit 1'])
+        self.assertIn('testing the opposite tilt', steps)
+
     def test_a_small_tilt_has_evidence_too(self):
         # a fit from the mirror state returns to the tilt of the cell
         truth = {**TRUTH, 'z_p': -100., 'theta': 0.2}
@@ -161,7 +225,8 @@ class TestCapsuleEstimator(unittest.TestCase):
             count = 0
 
             def _refine(self, *args, **kwargs):
-                self.count += 1
+                # the last stage alone polishes the fit that was found
+                self.count += kwargs.get('first_stage', 0) < 3
                 return super()._refine(*args, **kwargs)
 
         instrument = Instrument(wavelength=0.532,
@@ -359,6 +424,31 @@ class TestCapsuleTracker(unittest.TestCase):
         pose = {k: TRUTH[k] for k in ('x_p', 'y_p', 'z_p', 'theta', 'phi')}
         model = tracker._model(Hologram(np.ones((9, 9))), pose)
         self.assertEqual(model.spherical, 1.5)
+
+    def test_joint_shape_takes_regions_and_leaves_pixels_out(self):
+        poses = [{'theta': 0.3}, {'theta': 0.9}]
+        images = self.frames(poses)
+        images[0][5:9, 5:9] = np.nan
+        corners = [(0., 0.), (100., 50.)]
+        holograms = [Hologram(image, corner=corner)
+                     for image, corner in zip(images, corners, strict=True)]
+        starts = [{**TRUTH, **pose, 'x_p': TRUTH['x_p'] + corner[0],
+                   'y_p': TRUTH['y_p'] + corner[1]}
+                  for pose, corner in zip(poses, corners, strict=True)]
+        tracker = self.tracker()
+        tracker.shape = {**tracker.shape, 'l_p': 1.7}
+        shape, frames, redchi = tracker.joint_shape(holograms,
+                                                    starts,
+                                                    iterations=2,
+                                                    free=('l_p',))
+        self.assertAlmostEqual(shape['l_p'], TRUTH['l_p'], delta=0.05)
+        self.assertEqual(shape['n_p'], TRUTH['n_p'])
+        self.assertAlmostEqual(frames[1].pose['x_p'],
+                               TRUTH['x_p'] + 100.,
+                               delta=0.1)
+        self.assertLess(redchi, 1.1)
+        with self.assertRaises(ValueError):
+            tracker.joint_shape(holograms, starts, free=())
 
     def test_joint_shape_starts_from_a_shape_nearby(self):
         poses = [{'theta': 0.3}, {'theta': 0.9}]

@@ -24,8 +24,9 @@ try:
     from pylorenzmie.ecolitool.EColiTool import EColiTable, EColiTool
     from pylorenzmie.ecolitool.EColiWidget import EColiWidget
     from pylorenzmie.ecolitool.tasks import problems, run_capsule_estimate
-    from pylorenzmie.ecolitool.tracking import (TrackRequest, in_order,
-                                                run_capsule_track)
+    from pylorenzmie.ecolitool.tracking import (TrackRequest, choose,
+                                                in_order, run_capsule_track,
+                                                run_refine_shape)
     from pylorenzmie.lmtool.background import Background
     from pylorenzmie.lmtool.tasks import Cancelled
     from pylorenzmie.theory import Instrument
@@ -228,6 +229,44 @@ class TestFlipTilt(EColiToolTestCase):
             tool.undoEstimate()
             self.assertEqual(tool.session.get('spherical'), 0.)
 
+    def aberrations(self, values, answer, redchi=1.2):
+        '''The window after cells gave these aberrations, and its question.'''
+        tool = self.tool()
+        ask = 'pylorenzmie.ecolitool.EColiTool.QMessageBox.question'
+        with mock.patch(ask, return_value=answer) as question:
+            for i, value in enumerate(values):
+                tool.session.update({'x_p': 40. * i, 'y_p': 30.})
+                result = pd.Series({'spherical': value})
+                result.attrs['redchi'] = redchi
+                tool._noteAberration(result)
+        return tool, question
+
+    def test_the_aberration_is_free_until_cells_agree(self):
+        yes = QMessageBox.StandardButton.Yes
+        tool, question = self.aberrations([1.8, 2.0], yes)
+        question.assert_not_called()
+        self.assertFalse(tool.session.isFixed('spherical'))
+        tool, question = self.aberrations([1.8, 2.0, 2.1], yes)
+        question.assert_called_once()
+        self.assertTrue(tool.session.isFixed('spherical'))
+        self.assertAlmostEqual(tool.session.get('spherical'), 2.0)
+
+    def test_the_aberration_stays_free_if_cells_disagree(self):
+        yes = QMessageBox.StandardButton.Yes
+        tool, question = self.aberrations([0., 1., 2., 3.], yes)
+        question.assert_not_called()
+        tool, question = self.aberrations([2., 2., 2.], yes, redchi=5.)
+        question.assert_not_called()
+        no = QMessageBox.StandardButton.No
+        tool, question = self.aberrations([2., 2., 2., 2.], no)
+        question.assert_called_once()
+        self.assertFalse(tool.session.isFixed('spherical'))
+
+    def test_the_example_has_no_values_from_earlier_fits(self):
+        from pylorenzmie.ecolitool.launch import example
+        self.assertEqual(set(example()['parameters']),
+                         {'wavelength', 'magnification', 'n_m'})
+
     def test_flip_leaves_another_cell_where_it_is(self):
         tool = self.loaded()
         other = {'x_p': 31., 'y_p': 30., 'z_p': 181., 'theta': -0.5,
@@ -426,6 +465,64 @@ class TestTrack(EColiToolTestCase):
         question.assert_not_called()
         self.assertIsNone(tool._track)
         self.assertFalse(tool.actionSaveTrack.isEnabled())
+
+    def refined(self, answer):
+        '''A window that has refined a wrong shape, and answered.'''
+        tool = self.known()
+        self.assertFalse(tool.actionRefineShape.isEnabled())
+        tool.session.set('l_p', 1.6)
+        tool.particles.setEstimate(tool.particles.current,
+                                   tool.session.properties)
+        tool.trackCell(self.files)
+        self.wait(tool)
+        self.assertTrue(tool.actionRefineShape.isEnabled())
+        ask = 'pylorenzmie.ecolitool.EColiTool.QMessageBox.question'
+        with mock.patch(ask, return_value=answer) as question:
+            tool.refineShape()
+            self.wait(tool)
+            question.assert_called_once()
+        self.addCleanup(setattr, tool, '_trackSaved', True)
+        return tool, question.call_args.args[2]
+
+    def test_a_shape_is_refined_if_the_user_agrees(self):
+        tool, text = self.refined(QMessageBox.StandardButton.Yes)
+        self.assertIn('3 images', text)
+        self.assertAlmostEqual(tool.session.get('l_p'),
+                               TRUTH['l_p'],
+                               delta=0.1)
+        entry = tool.particles.entry(tool.particles.current)
+        self.assertEqual(entry['properties']['l_p'], tool.session.get('l_p'))
+        held = tool._track.attrs['metadata']
+        self.assertAlmostEqual(held['l_p'], tool.session.get('l_p'), places=6)
+
+    def test_a_shape_that_is_refused_changes_nothing(self):
+        tool, _ = self.refined(QMessageBox.StandardButton.No)
+        self.assertAlmostEqual(tool.session.get('l_p'), 1.6)
+        self.assertAlmostEqual(tool._track.attrs['metadata']['l_p'], 1.6)
+
+    def test_a_shape_that_is_fixed_is_not_refined(self):
+        tool = self.known()
+        request = self.request(self.files, first=1, fixed=('a_p', 'n_p'))
+        track = run_capsule_track(request, threading.Event())
+        cancel = threading.Event()
+        refined = run_refine_shape((request, track), cancel)
+        for name in ('a_p', 'n_p'):
+            self.assertEqual(refined.request.properties[name], TRUTH[name])
+        cancel.set()
+        with self.assertRaises(Cancelled):
+            run_refine_shape((request, track), cancel)
+        with self.assertRaises(ValueError):
+            run_refine_shape((request, track.iloc[:1]), threading.Event())
+        tool.refineShape()              # there is no track
+        self.assertFalse(tool.tasks.busy)
+
+    def test_the_images_of_a_shape_differ_in_orientation(self):
+        track = pd.DataFrame({'theta': [0., 0.01, 0.02, 0.8, 0.],
+                              'phi': [0., 0., 0., 0., 1.5],
+                              'redchi': [1., 1.1, 1.2, 1.1, 9.]},
+                             index=[3, 4, 5, 6, 7])
+        self.assertEqual(choose(track, 2), [3, 6])
+        self.assertEqual(choose(track), [3, 4, 5, 6])
 
     def test_a_cell_without_an_estimate_is_not_tracked(self):
         tool = self.known()

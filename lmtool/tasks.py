@@ -54,6 +54,7 @@ class Task(StrEnum):
     ESTIMATE = 'estimate'
     OPTIMIZE = 'optimize'
     TRACK = 'track'
+    REFINE = 'refine'
 
 
 class Cancelled(Exception):
@@ -139,7 +140,8 @@ class LocalizeRequest:
         Default: False.
     instrument : dict, optional
         ``wavelength``, ``magnification`` and ``n_m`` of the microscope,
-        which CATCH needs.  Default: those of ``Instrument()``.
+        which CATCH and the localizer of cells need.
+        Default: those of ``Instrument()``.
     saturated : numpy.ndarray of bool, optional
         Saturated pixels of the image, which CATCH leaves out.
         Default: none.
@@ -277,9 +279,12 @@ def run_localize(request: LocalizeRequest,
     check()
     if request.catch:
         return _catch_localize(request, cancel)
-    return request.localizer().localize(request.image,
-                                        maxfeatures=request.maxfeatures,
-                                        check=check)
+    localizer = request.localizer()
+    if request.instrument is not None:
+        localizer.magnification = request.instrument['magnification']
+    return localizer.localize(request.image,
+                              maxfeatures=request.maxfeatures,
+                              check=check)
 
 
 def _analyzer(properties: Mapping[str, Property] | None) -> CATCHAnalyzer:

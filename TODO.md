@@ -252,6 +252,11 @@ Open work only.  What has been decided, tried or measured is in
       - The regions of `CellLocalizer` (81 to 107 pixels here) reach the marks
         that the background subtraction leaves beside the cells, and make an
         estimate slow: one took more than 110 s at 80 pixels.
+      - Speed where the spherical aberration is far from 0, where the search
+        starts: the fits crawl along a valley in which it trades against the
+        height, for 2 to 4 minutes (cells 0, 21, 28 and 210 of
+        `tools/benchmark_cells.py`).  Freeing it in the first stage, scaling
+        by the Jacobian, and fitting it to the effective sphere did not help.
 - [ ] **The sign of the aberrations below the focal plane.**  For `z_p < 0`,
       `Distorted` and `Aberrated` agree only if the coefficient changes sign
       (all five aberrations, spheres and rods).  A phase in the pupil of a lens

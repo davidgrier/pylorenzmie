@@ -419,7 +419,8 @@ device solver from `auto_threshold` (20,000) pixels and scipy's below.
 **`CapsuleEstimator`** — fits the hologram of a rod-like cell in stages: the
 effective sphere, a seed grid of orientations on a subsample of the pixels
 (`subsample`), then the pose, the length, and the radius and index on a
-fraction of the pixels (`early_fraction`), and a polish on all of them.  It
+fraction of the pixels (`early_fraction`), and a polish on all of them,
+repeated from places on either side of the best fit, which can stall.  It
 challenges the result with the mirror state (tilt of the opposite sign):
 `dchi2` below about 20 (60 for noise that neighboring pixels share, as in
 `ecolitool`) means that the sign of the tilt is not determined.
@@ -454,13 +455,17 @@ function that the Estimate action runs.
 with a `TMatrixLorenzMie` and a panel for the shape and orientation of the
 cell.  `EColiTool(LMTool)` adds the Flip Tilt action (swaps the pose for the
 mirror state that Estimate found) and the outline of the shadow of the cell;
-its `localizerClass`, `CellLocalizer`, sizes a region by the reach of the
-fringes above the background (for cells, not for spheres);
+its `localizerClass`, `CellLocalizer`, refines each place to a center of
+symmetry and sizes a region by the reach of the fringes above the background
+(for cells, not for spheres; its lengths are in μm, so it needs
+`magnification`);
 `tasks.run_capsule_estimate` runs `CapsuleEstimator` in the worker thread and
 warns of a poor fit, a height that is not positive, or an undetermined sign
 (`problems`).  Track Cell runs `tracking.run_capsule_track`, which follows the
-cell through files, forward and backward from the image that is shown.
-A preview: tested on synthetic holograms only.  Like `lmtool`
+cell through files, forward and backward from the image that is shown, and
+Refine Shape runs `tracking.run_refine_shape`, a joint fit of the shape to some
+of them.
+A preview: tested on synthetic holograms and a few recorded ones.  Like `lmtool`
 it is a package without `__init__.py`, and its tests need Qt and Numba.  The
 synthetic example images in `docs/tutorials/ecoli_*.png` come from
 `tools/make_ecoli_examples.py`, and a test checks that they agree.

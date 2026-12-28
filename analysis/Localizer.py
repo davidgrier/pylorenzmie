@@ -74,9 +74,13 @@ class Localizer(LMObject):
         hide most of the particles.  ``(-numpy.inf, numpy.inf)`` leaves the
         image as it is.  The limits apply to detection only: the image is
         not changed.
+    magnification : float
+        Size of a pixel, in μm, for a localizer whose lengths are in μm.
+        This one does not use it.
     '''
 
     limits: tuple[float, float] = (0., 3.)
+    magnification: float = 0.048
     saturated: NDArray[np.bool_] | None = None
 
     def __init__(self,

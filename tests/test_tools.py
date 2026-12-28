@@ -208,6 +208,32 @@ class TestBenchmarkFits(unittest.TestCase):
 
 
 
+@unittest.skipUnless(importlib.util.find_spec('numba'), 'needs Numba')
+class TestBenchmarkCells(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tool = load('benchmark_cells')
+
+    def test_a_cell_is_the_same_at_every_call(self):
+        one, two = (self.tool.make_cell(3) for _ in range(2))
+        self.assertTrue(np.array_equal(one.image, two.image))
+        self.assertEqual(one.truth, two.truth)
+
+    def test_the_judge(self):
+        truth = self.tool.make_cell(3).truth
+        judge = self.tool.judge
+        self.assertTrue(all(judge(truth, truth, 0.1).values()))
+        mirror = judge({**truth, 'theta': -truth['theta']}, truth, 0.1)
+        self.assertTrue(mirror['right'])
+        self.assertFalse(mirror['sign'])
+        large = judge({**truth, 'a_p': 1.2 * truth['a_p']}, truth, 0.1)
+        self.assertTrue(large['pose'])
+        self.assertFalse(large['right'])
+        high = judge({**truth, 'z_p': truth['z_p'] + 20.}, truth, 0.1)
+        self.assertFalse(high['pose'])
+
+
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()
 

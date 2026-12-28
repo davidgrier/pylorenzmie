@@ -1,6 +1,8 @@
 '''The main window of ecolitool.'''
 
 from copy import deepcopy
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -12,11 +14,13 @@ from qtpy.QtGui import QAction
 from qtpy.QtWidgets import QFileDialog, QMessageBox
 import pyqtgraph as pg
 
+from pylorenzmie.analysis.CapsuleEstimator import SHAPE, number
 from pylorenzmie.analysis.CellLocalizer import CellLocalizer
 from pylorenzmie.ecolitool.EColiWidget import EColiWidget
-from pylorenzmie.ecolitool.tasks import run_capsule_estimate
-from pylorenzmie.ecolitool.tracking import (TrackRequest, in_order,
-                                            run_capsule_track)
+from pylorenzmie.ecolitool.tasks import REDCHI_LIMIT, run_capsule_estimate
+from pylorenzmie.ecolitool.tracking import (Refinement, TrackRequest,
+                                            in_order, run_capsule_track,
+                                            run_refine_shape)
 from pylorenzmie.lmtool.LMTool import LMTool, logger
 from pylorenzmie.lmtool.ParticleTable import ParticleTable
 from pylorenzmie.lmtool.results import save_results
@@ -24,6 +28,11 @@ from pylorenzmie.lmtool.tasks import Task
 
 #: The parameters of the position and the orientation of a cell.
 POSE = ('x_p', 'y_p', 'z_p', 'theta', 'phi')
+
+#: How the parameters of the shape are shown: name, label, decimals, unit.
+_SHAPE_TEXT = (('a_p', 'radius', 3, ' μm'),
+               ('l_p', 'length', 2, ' μm'),
+               ('n_p', 'index', 4, ''))
 
 #: Number of points of each cap of the outline of a cell.
 _CAP = 25
@@ -91,7 +100,8 @@ class EColiTool(LMTool):
     cell is determined: a cell tilted toward the camera and one tilted away
     make nearly the same hologram.  Flip Tilt swaps the pose for the one of
     the other sign, so that a fit can be compared.  Track Cell follows the
-    cell through a sequence of images.
+    cell through a sequence of images, and Refine Shape fits its shape to
+    several of them at once.
 
     Parameters
     ----------
@@ -111,20 +121,29 @@ class EColiTool(LMTool):
     # the last estimate of the noise, or None
     _measuredNoise: float | None = None
 
+    #: Number of cells whose spherical aberrations must agree, and how well
+    #: (the largest distance from their median, in wavelengths), before the
+    #: window offers to hold it fixed.
+    AGREEING_CELLS = 3
+    AGREEMENT = 0.4
+
     # the pose that Flip Tilt gives back, or None; set by an estimate
     _mirror: dict[str, float] | None = None
 
     actionFlipTilt: QAction
     actionTrack: QAction
     actionSaveTrack: QAction
+    actionRefineShape: QAction
 
     #: Emitted by the thread of a tracking with the number of images done.
     tracked = Signal(int)
+    #: Emitted by the thread of an estimate with what it is doing.
+    estimating = Signal(str)
 
     # the path of the cell that was tracked last, or None
     _track: pd.DataFrame | None = None
     _trackSaved = True
-    _trackLength = 0        # number of images of the sequence
+    _trackRequest: TrackRequest | None = None   # what gave the track
 
     def __init__(self,
                  controls: type[EColiWidget] = EColiWidget,
@@ -132,7 +151,11 @@ class EColiTool(LMTool):
                  **kwargs: Any) -> None:
         super().__init__(controls, *args, **kwargs)
         self._handlers[Task.TRACK] = self._onTracked
+        self._handlers[Task.REFINE] = self._onRefined
         self.setWindowTitle('ecolitool')
+        # the spherical aberration that each cell gave, with these optics
+        self._aberrations: dict[tuple, float] = {}
+        self._aberrationOptics: tuple[float, ...] = ()
 
     def _setupParticles(self) -> None:
         super()._setupParticles()
@@ -164,7 +187,15 @@ class EColiTool(LMTool):
         self.menuParticles.addSeparator()
         self.menuParticles.addAction(self.actionTrack)
         self.menuParticles.addAction(self.actionSaveTrack)
+        self.actionRefineShape = QAction('Refine Shape', self)
+        self.actionRefineShape.setEnabled(False)
+        self.actionRefineShape.setToolTip(
+            'Fit the shape of the cell to several images of its track')
+        self.actionRefineShape.setStatusTip(self.actionRefineShape.toolTip())
+        self.actionRefineShape.triggered.connect(self.refineShape)
+        self.menuParticles.addAction(self.actionRefineShape)
         self.tracked.connect(self._showProgress)
+        self.estimating.connect(self._showStep)
         self.path = pg.PlotCurveItem(pen=pg.mkPen('c', width=2))
         cast(Any, self.path).setParentItem(self.imageWidget.image)
         # the shadow of the cell on the image, where the model has it
@@ -213,7 +244,12 @@ class EColiTool(LMTool):
 
     def estimateTask(self) -> Any:
         '''The staged fit of a cell.'''
-        return run_capsule_estimate
+        return partial(run_capsule_estimate, progress=self.estimating.emit)
+
+    @Slot(str)
+    def _showStep(self, step: str) -> None:
+        if self.tasks.name == Task.ESTIMATE:
+            self._say(f'Estimating: {step} ... (Esc cancels)')
 
     def _onEstimated(self, result: pd.Series) -> None:
         super()._onEstimated(result)
@@ -228,6 +264,49 @@ class EColiTool(LMTool):
             self._say(f'Estimate: reduced χ² = '
                       f'{result.attrs["redchi"]:.2f}, tilt evidence '
                       f'Δχ² = {result.attrs["dchi2"]:.0f}',
+                      8000)
+        self._noteAberration(result)
+
+    def _noteAberration(self, result: pd.Series) -> None:
+        '''Remember the aberration that a cell gave, and offer to hold it
+        fixed when several cells agree on one.
+
+        It belongs to the microscope.  A cell alone may trade some of it for
+        its size and its height, and an estimate that need not find it is
+        faster.  A fit that is poor does not count.
+        '''
+        if ('spherical' not in result or 'spherical' in self.session.fixed
+                or not result.attrs.get('redchi', np.inf) < REDCHI_LIMIT):
+            return
+        optics = tuple(self.session.get(name) for name in self.OPTICS)
+        if optics != self._aberrationOptics:
+            self._aberrationOptics = optics
+            self._aberrations.clear()
+        place = (self._datafile,
+                 round(self.session.get('x_p') / self.PARTICLE_TOLERANCE),
+                 round(self.session.get('y_p') / self.PARTICLE_TOLERANCE))
+        self._aberrations[place] = float(result.to_dict()['spherical'])
+        values = np.array(list(self._aberrations.values()))
+        typical = float(np.median(values))
+        agree = np.abs(values - typical) <= self.AGREEMENT
+        if (np.sum(agree) < self.AGREEING_CELLS
+                or np.sum(agree) <= 0.6 * len(values)):
+            return
+        button = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self,
+            'ecolitool',
+            f'{np.sum(agree)} of {len(values)} cells agree on a spherical '
+            f'aberration of about {typical:.2f} wavelengths.\n\nHold it '
+            'fixed at that value for the other cells?',
+            button.Yes | button.No,
+            button.Yes)
+        self._aberrations.clear()       # ask again only for new cells
+        if answer == button.Yes:
+            self.session.set('spherical', typical)
+            self.session.setFixed('spherical', True)
+            self._say(f'The spherical aberration is fixed at {typical:.2f}: '
+                      'clear its box to fit it again',
                       8000)
 
     def _isHere(self, pose: dict[str, float]) -> bool:
@@ -270,12 +349,18 @@ class EColiTool(LMTool):
         super()._setUIBusy(busy)
         self.actionTrack.setEnabled(not busy)
         self.actionFlipTilt.setEnabled(not busy)
+        self.actionRefineShape.setEnabled(not busy and self._canRefine())
+
+    def _canRefine(self) -> bool:
+        '''Whether there is a track of two images or more.'''
+        return self._track is not None and len(self._track) > 1
 
     def _setTrack(self, track: pd.DataFrame | None) -> None:
         '''Keep a track, or forget the last one, and draw its path.'''
         self._track = track
         self._trackSaved = track is None
         self.actionSaveTrack.setEnabled(track is not None)
+        self.actionRefineShape.setEnabled(self._canRefine())
         if track is None:
             self.path.setData([], [])
         else:
@@ -340,27 +425,99 @@ class EColiTool(LMTool):
         if not self._confirmTrack():
             return
         self._setTrack(None)
-        self._trackLength = len(files)
         request = TrackRequest(tuple(files),
                                places.index(shown),
                                dict(self.session.properties),
                                deepcopy(self.background),
                                int(self.imageWidget.radius),
-                               self.tracked.emit)
+                               self.tracked.emit,
+                               tuple(self.session.fixed))
+        self._trackRequest = request
         self.tasks.start(Task.TRACK, run_capsule_track, request)
 
     @Slot(int)
     def _showProgress(self, done: int) -> None:
+        request = self._trackRequest
+        if request is None:
+            return
+        progress = f'Tracking: {done} of {len(request.files)} images ... '
         if self.tasks.name == Task.TRACK:
-            self._say(f'Tracking: {done} of {self._trackLength} images ... '
-                      '(Esc stops, and keeps them)')
+            self._say(progress + '(Esc stops, and keeps them)')
+        elif self.tasks.name == Task.REFINE:
+            self._say(progress + '(Esc cancels)')
 
     def _onTracked(self, track: pd.DataFrame) -> None:
         self._setTrack(track)
+        total = len(cast(TrackRequest, self._trackRequest).files)
         self._say(f'Followed the cell through {len(track)} of '
-                  f'{self._trackLength} images: Save Track keeps the path',
+                  f'{total} images: Save Track keeps the path',
                   15000)
         self._warn(track.attrs.get('warning'))
+
+    @Slot()
+    def refineShape(self) -> None:
+        '''Fit one shape to several images of the track, in the background.
+
+        The images are those in which the orientations of the cell differ
+        most.  The cell is then tracked again with the new shape, and the
+        user is asked whether to use it.  A parameter of the shape that is
+        fixed keeps its value.
+        '''
+        self._applyOptics()       # first, if they have just been changed
+        if self._busy():
+            return
+        if not self._canRefine() or self._trackRequest is None:
+            self._say('Track the cell before refining its shape', 8000)
+            return
+        fixed = tuple(self.session.fixed)
+        if all(name in fixed for name in SHAPE):
+            self._say('The radius, length and index are all fixed', 8000)
+            return
+        request = replace(self._trackRequest, fixed=fixed)
+        self.tasks.start(Task.REFINE,
+                         run_refine_shape,
+                         (request, cast(pd.DataFrame, self._track)))
+
+    def _onRefined(self, refined: Refinement) -> None:
+        '''Show the old shape and the new one, and use the one chosen.'''
+        old = cast(TrackRequest, self._trackRequest).properties
+        new = refined.request.properties
+        lines = [f'{label}: {old[name]:.{places}f} → {new[name]:.{places}f}'
+                 f'{unit}' for name, label, places, unit in _SHAPE_TEXT]
+        lost = len(cast(pd.DataFrame, self._track)) - len(refined.track)
+        button = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self,
+            'ecolitool',
+            f'One shape fitted to {len(refined.images)} images:\n\n'
+            + '\n'.join(lines)
+            + f'\n\nMean reduced χ² of the track: {refined.before:.2f} → '
+            f'{refined.after:.2f}'
+            + (f'\nThe new track is {lost} image(s) shorter.'
+               if lost > 0 else '')
+            + '\n\nUse the new shape and the new track?',
+            button.Yes | button.No,
+            button.Yes if refined.after <= refined.before else button.No,
+        )
+        if answer != button.Yes:
+            self._say('Kept the shape and the track as they were', 5000)
+            return
+        self._trackRequest = refined.request
+        self._setTrack(refined.track)
+        self._usePose({name: number(new[name]) for name in (*POSE, *SHAPE)})
+        self._say('Using the new shape and the new track', 8000)
+        self._warn(refined.track.attrs.get('warning'))
+
+    def _usePose(self, values: dict[str, float]) -> None:
+        '''Give the cell that was tracked its new shape and pose.'''
+        x_p, y_p = values['x_p'], values['y_p']
+        row = self.particles.rowAt(x_p, y_p, self.PARTICLE_TOLERANCE)
+        if row is None:
+            row = self.particles.add(x_p, y_p, self.imageWidget.radius)
+        self.particles.setCurrent(row)
+        self.session.update(values)
+        self.particles.setEstimate(row, self.session.properties)
+        self._mirror = None         # it is of the old shape
 
     @Slot()
     def saveTrack(self, filename: str | None = None) -> None:

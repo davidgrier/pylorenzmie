@@ -14,6 +14,12 @@ maintainer, not imported.
   in `docs/tutorials/ecoli_*.png` that `ecolitool` opens, with the truth of
   each cell in the script and in `docs/ecolitool.rst`.
 
+- `benchmark_cells.py` scores the analysis of rod-like cells on simulated
+  cells and microscopes: how many are found, how many fits are right, and how
+  many are wrong with a good chi-squared.  Run it before and after a change
+  to `CellLocalizer` or `CapsuleEstimator`, which must not be judged by the
+  few recorded frames alone.  It makes no file, and takes about five minutes.
+
 - `benchmark_fits.py` times the fit of a sphere on the processor and on each
   GPU backend that works (CuPy, Torch), with the solver of scipy and with the
   solver that runs on the GPU, and prints how well the fits agree.  It makes

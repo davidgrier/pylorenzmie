@@ -97,6 +97,17 @@ SHAPE = ['a_p', 'l_p', 'n_p']
 _SPHERE = ['x_p', 'y_p', 'z_p', 'a_p', 'n_p']
 #: Starting heights of the effective sphere, relative to the estimate.
 _HEIGHTS = (1., 0.7, 0.5, 1.4, -1., -0.7, -0.5, -1.4)
+
+#: How far from a fit the last stage starts again: the factor of the radius,
+#: and the change of an aberration, in wavelengths.
+_NUDGE = 1.1
+_NUDGE_ABERRATION = 0.3
+
+#: Fall of chi-squared for which another round of them is worth its time.
+_GAIN = 10.
+
+#: Number of pixels that the seed grid uses, about, in a large region.
+_SEED_PIXELS = 400
 #: Index above which an effective sphere is not that of a cell.
 _MAX_INDEX = 1.6
 _THETAS = np.radians(np.arange(-90., 91., 15.))
@@ -296,7 +307,9 @@ class CapsuleEstimator(BaseEstimator):
         Index of the seeds of the first strategy, the one of a bacterium.
         The fit varies it. Default: 1.39.
     subsample : int, optional
-        The seed grid uses every ``subsample``-th pixel in each direction.
+        The seed grid uses every ``subsample``-th pixel in each direction,
+        or fewer in a region that is larger than 80 x 80 pixels: the grid
+        has 1,600 holograms, and only chooses where the fits start.
         Default: 4.
     early_fraction : float, optional
         Fraction of the pixels of the early stages of the refinement.
@@ -314,6 +327,9 @@ class CapsuleEstimator(BaseEstimator):
         Called with no arguments before every hologram that the estimate
         computes.  A caller that wants to stop the estimate (a program that
         runs it in a thread) raises an exception from it.  Default: none.
+    progress : callable, optional
+        Called with a short description of each step of the estimate as it
+        begins.  Default: none.
 
     Attributes
     ----------
@@ -340,9 +356,16 @@ class CapsuleEstimator(BaseEstimator):
     sigmas: float = 3.
     vary: tuple[str, ...] = ()
     check: Callable[[], None] | None = None
+    progress: Callable[[str], None] | None = None
 
     def __post_init__(self) -> None:
         self.result: CapsuleResult | None = None
+        self._fits = 0          # refinements of this estimate
+        self._lowest = np.inf   # reduced chi-squared of the best of them
+
+    def _report(self, step: str) -> None:
+        if self.progress is not None:
+            self.progress(step)
 
     @BaseEstimator.properties.getter
     def properties(self) -> Properties:
@@ -382,12 +405,15 @@ class CapsuleEstimator(BaseEstimator):
         unknown = set(self.vary) - set(self._aberrations())
         if unknown:
             raise ValueError(f'the model has no aberrations {sorted(unknown)}')
+        self._fits, self._lowest = 0, np.inf
+        self._report('looking for the height')
         sphere = self._effective_sphere(hologram)
         usable = int(np.sum(~self._excluded(hologram)))
         threshold = 1. + self.sigmas * np.sqrt(2. / usable)
         best: Candidate | None = None
         settled = False
         for mode in ('prior', 'volume'):
+            self._report('trying orientations')
             seeds = self._seeds(hologram, sphere, mode)
             order = sorted(seeds, key=lambda sign: seeds[sign]['chi2'])
             if best is not None and best.redchi <= threshold:
@@ -412,6 +438,8 @@ class CapsuleEstimator(BaseEstimator):
             best = self._restarts(hologram, best, threshold, instrument.n_m)
         if best is None:
             raise RuntimeError('no spherocylinder fits the hologram')
+        best = self._polish(hologram, best)
+        self._report('testing the opposite tilt')
         best, mirror = self._challenge(hologram, best)
         self.result = CapsuleResult(best=best,
                                     mirror=mirror,
@@ -593,7 +621,9 @@ class CapsuleEstimator(BaseEstimator):
         instrument = self.model.instrument
         shape = hologram.data.shape
         pixels = np.arange(hologram.data.size).reshape(shape)
-        step = self.subsample
+        # as many pixels for a large region as for one of 80 x 80
+        step = max(self.subsample,
+                   round(np.sqrt(hologram.data.size / _SEED_PIXELS)))
         pixels = pixels[::step, ::step].ravel()
         pixels = pixels[~self._excluded(hologram).ravel()[pixels]]
         coordinates = np.ascontiguousarray(hologram.flat_coordinates[:,
@@ -670,6 +700,10 @@ class CapsuleEstimator(BaseEstimator):
         for name in self.vary:
             params[name] = seed.get(name, aberrations[name])
         model = self._computable(hologram, params)
+        self._fits += 1
+        self._report(f'fit {self._fits}'
+                     + (f', best reduced χ² so far {self._lowest:.2f}'
+                        if np.isfinite(self._lowest) else ''))
         candidate = Candidate(sign=sign,
                               params=params,
                               accuracy=model.accuracy)
@@ -699,6 +733,7 @@ class CapsuleEstimator(BaseEstimator):
                               candidate.redchi)
         if npix:
             candidate.chi2 = candidate.redchi * (npix - len(candidate.errors))
+            self._lowest = min(self._lowest, candidate.redchi)
         else:
             candidate.chi2 = np.inf
         theta, phi = canonical(candidate.params['theta'],
@@ -755,6 +790,48 @@ class CapsuleEstimator(BaseEstimator):
             if self._agree(candidate, start):
                 break                   # another round would repeat this one
         return candidate
+
+    def _polish(self, hologram: Hologram, best: Candidate) -> Candidate:
+        '''Repeat the last stage until it no longer improves the fit.
+
+        A fit can stop short in the valley of the shape, and still be close
+        enough to the noise level to be accepted.  The stage therefore starts
+        from the fit and from places on either side of it, along the valley.
+        '''
+        for _ in range(3):
+            before = best.chi2
+            for start in (best.params, *self._nudges(best.params)):
+                try:
+                    fit = self._refine(hologram,
+                                       start,
+                                       start,
+                                       best.sign,
+                                       first_stage=3)
+                except ModelDomainError:
+                    continue
+                if fit.chi2 < best.chi2:
+                    fit.stages = best.stages + fit.stages
+                    best = fit
+            if not before - best.chi2 > _GAIN:
+                break
+        return best
+
+    def _nudges(self, params: dict) -> list[dict]:
+        '''Places on either side of a fit: another radius at the same excess
+        polarizability, and other aberrations if they vary.'''
+        n_m = self.model.instrument.n_m
+        volume = capsule_volume(params['a_p'], params['l_p'])
+        places = []
+        for factor in (_NUDGE, 1. / _NUDGE):
+            a_p = factor * params['a_p']
+            scaled = volume / capsule_volume(a_p, params['l_p'])
+            places.append({**params,
+                           'a_p': a_p,
+                           'n_p': n_m + (params['n_p'] - n_m) * scaled})
+        for name in self.vary:
+            places.extend({**params, name: params[name] + step}
+                          for step in (_NUDGE_ABERRATION, -_NUDGE_ABERRATION))
+        return places
 
     def _challenge(self,
                    hologram: Hologram,

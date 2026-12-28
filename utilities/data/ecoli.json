@@ -3,8 +3,6 @@
     "parameters": {
         "wavelength": 0.64,
         "magnification": 0.173,
-        "n_m": 1.3315,
-        "z_p": -140.0,
-        "spherical": 2.0
+        "n_m": 1.3315
     }
 }

@@ -8,6 +8,11 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Added
 
+* `ecolitool` fits the shape of a cell to several images of its track (Refine
+  Shape).  `CapsuleTracker.joint_shape` takes `Hologram` objects, leaves out
+  pixels that are not finite, and can hold a parameter fixed (`free`).
+* `CapsuleEstimator` reports what it is doing (`progress`), and `ecolitool`
+  shows it.
 * `ecolitool` follows a cell through a sequence of images (Track Cell), draws
   its path and saves it (Save Track).  `CapsuleTracker.follow` does so in a
   script: its region moves with the cell.
@@ -28,6 +33,14 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* `CellLocalizer` finds cells whatever the size of the pixels
+  (`magnification`), centers its boxes on them, lists each cell once, and
+  ranks them by the strength of their patterns.  Its `background` is in um.
+* `ecolitool` fits the spherical aberration unless it is fixed.  It was held
+  at 0, which gave wrong sizes and heights with good chi-squared values.  It
+  offers to fix the value when three cells agree.
+* The example of `ecolitool` no longer starts from the results of earlier
+  fits.
 * `TMatrixLorenzMie` computes a hologram about 7 times faster for 131 x 131
   pixels, by interpolating the slow part of the field (`interpolate = False`
   computes it at every pixel).
@@ -89,6 +102,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* `CapsuleEstimator` could accept a fit that had stopped short of the minimum.
+  It now repeats the last stage from places near the fit, until it no longer
+  improves.
+* The estimate of a cell in a large region is up to 10 s faster.
 * The evidence of `CapsuleEstimator` for the sign of the tilt (`dchi2`) was
   near zero for most cells, whatever their tilt, and `ecolitool` warned that
   the sign was not determined: the fit of the opposite tilt returned to the

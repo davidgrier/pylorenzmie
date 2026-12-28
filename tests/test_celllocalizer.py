@@ -14,16 +14,17 @@ SIZE = 401
 class TestCellLocalizer(unittest.TestCase):
 
     @staticmethod
-    def image(z_p, level=1.):
+    def image(z_p, level=1., magnification=0.173, center=(200., 200.)):
         '''A noisy hologram of a cell on a background of that level.'''
         from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
         instrument = Instrument(wavelength=0.64,
-                                magnification=0.173,
+                                magnification=magnification,
                                 n_m=1.3315)
         shape = (SIZE, SIZE)
         model = TMatrixLorenzMie(coordinates=TMatrixLorenzMie.meshgrid(shape),
                                  instrument=instrument)
-        model.particle.properties = {'x_p': 200., 'y_p': 200., 'z_p': z_p,
+        model.particle.properties = {'x_p': center[0], 'y_p': center[1],
+                                     'z_p': z_p,
                                      'a_p': 0.45, 'l_p': 1.8, 'n_p': 1.39,
                                      'theta': 0.3, 'phi': 0.5}
         noise = np.random.default_rng(1).normal(size=shape)
@@ -42,6 +43,37 @@ class TestCellLocalizer(unittest.TestCase):
                 self.assertAlmostEqual(self.radius(self.image(z_p)),
                                        reach,
                                        delta=8.)
+
+    def test_the_center_is_found_at_any_size_of_the_pixels(self):
+        center = (190.5, 207.)
+        for magnification in (0.065, 0.1, 0.173):
+            for height in (-20., 15.):                  # [μm]
+                with self.subTest(magnification=magnification, z=height):
+                    image = self.image(height / magnification,
+                                       magnification=magnification,
+                                       center=center)
+                    localizer = CellLocalizer()
+                    localizer.magnification = magnification
+                    found = localizer.localize(image, maxfeatures=3)
+                    np.testing.assert_allclose(
+                        found[['x_p', 'y_p']].iloc[0].to_numpy(dtype=float),
+                        center,
+                        atol=0.3 / magnification)
+                    # one cell is one candidate
+                    apart = np.hypot(found.x_p[1:] - center[0],
+                                     found.y_p[1:] - center[1])
+                    self.assertTrue(np.all(apart * magnification > 1.))
+                    self.assertTrue(found.mass.is_monotonic_decreasing)
+
+    def test_an_image_without_a_cell(self):
+        found = CellLocalizer().localize(np.ones((101, 101)))
+        self.assertEqual(len(found), 0)
+        self.assertEqual(list(found.columns), ['x_p', 'y_p', 'bbox', 'mass'])
+
+    def test_a_list_of_images(self):
+        image = self.image(60.)
+        found = CellLocalizer().localize([image, image], maxfeatures=1)
+        self.assertEqual([len(one) for one in found], [1, 1])
 
     def test_the_level_of_the_background_does_not_matter(self):
         for level in (0.97, 1., 1.03):

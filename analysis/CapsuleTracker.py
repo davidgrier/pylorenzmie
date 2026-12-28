@@ -48,7 +48,7 @@ References
 '''
 
 from dataclasses import dataclass
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 import logging
 from typing import Any
 
@@ -109,8 +109,23 @@ def _inside(image: Image, pose: dict) -> bool:
     return 0. <= pose['x_p'] <= nx - 1. and 0. <= pose['y_p'] <= ny - 1.
 
 
-def _region(image: Image, pose: dict, radius: int) -> Hologram:
-    '''The part of an image that is around a cell.'''
+def region(image: Image, pose: dict, radius: int) -> Hologram:
+    '''The part of an image that is around a cell.
+
+    Parameters
+    ----------
+    image : numpy.ndarray
+        A normalized image.
+    pose : dict
+        ``x_p`` and ``y_p`` of the cell, in pixels.
+    radius : int
+        Half the side of the region, in pixels.
+
+    Returns
+    -------
+    hologram : Hologram
+        The pixels, with their coordinates in the image.
+    '''
     x, y = round(pose['x_p']), round(pose['y_p'])
     x0, y0 = max(x - radius, 0), max(y - radius, 0)
     return Hologram(image[y0:y + radius + 1, x0:x + radius + 1],
@@ -134,6 +149,9 @@ class CapsuleTracker:
         Spherical aberration of the microscope, in wavelengths (see
         :func:`~pylorenzmie.theory.Aberrated.Aberrated`), which is held
         fixed.  Default: 0.
+    check : callable, optional
+        Called often by :meth:`joint_shape`: it can raise an exception to
+        stop the fit.  Default: none.
 
     Attributes
     ----------
@@ -145,6 +163,7 @@ class CapsuleTracker:
     shape: dict
     fraction: float = 1.
     spherical: float = 0.
+    check: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
         self.nmax: int | None = None
@@ -290,12 +309,12 @@ class CapsuleTracker:
             if not _inside(image, guess):
                 return
             if model is None:
-                model = self._model(_region(image, guess, radius), guess)
+                model = self._model(region(image, guess, radius), guess)
             else:
                 guess = self._locate(model, image, guess, radius, reach)
             if not _inside(image, guess):
                 return
-            hologram = _region(image, guess, radius)
+            hologram = region(image, guess, radius)
             frame = self._fit(model,
                               hologram,
                               guess,
@@ -339,9 +358,10 @@ class CapsuleTracker:
                 'y_p': guess['y_p'] + float(row) - reach}
 
     def joint_shape(self,
-                    images: Sequence[Image],
+                    images: Sequence[Image | Hologram],
                     poses: Sequence[dict],
-                    iterations: int = 3
+                    iterations: int = 3,
+                    free: Sequence[str] = SHAPE
                     ) -> tuple[dict, list[TrackedFrame], float]:
         '''Fit the shape to all of the frames at once.
 
@@ -350,13 +370,19 @@ class CapsuleTracker:
 
         Parameters
         ----------
-        images : sequence of numpy.ndarray
+        images : sequence of numpy.ndarray or Hologram
             Normalized holograms of the cell, cropped about it.  Five frames
             with a range of orientations fix the shape much better than one.
+            A :class:`~pylorenzmie.analysis.Hologram.Hologram` has the
+            coordinates of its region.  Pixels that are not finite are left
+            out.
         poses : sequence of dict
             Starting pose of each frame.
         iterations : int
             Number of passes. Default: 3.
+        free : sequence of str, optional
+            Parameters of the shape that are fitted; the others keep their
+            values.  Default: all three.
 
         Returns
         -------
@@ -367,39 +393,50 @@ class CapsuleTracker:
         redchi : float
             Reduced chi-squared of all of the frames together.
         '''
-        holograms = [Hologram(image) for image in images]
+        holograms = [image if isinstance(image, Hologram) else Hologram(image)
+                     for image in images]
+        free = [name for name in SHAPE if name in free]
+        if not free:
+            raise ValueError('there is no parameter of the shape to fit')
+        which = [SHAPE.index(name) for name in free]
+        check = self.check or (lambda: None)
         frames = [TrackedFrame(pose={k: p[k] for k in POSE}, redchi=np.nan)
                   for p in poses]
         data = [h.flat_data for h in holograms]
+        good = [~h.excluded.ravel() for h in holograms]
         shape = dict(self.shape)
         sigma = self.instrument.noise
         model = self._model(holograms[0], frames[0].pose)
         redchi = np.nan
         for _ in range(iterations):
             for i, hologram in enumerate(holograms):
+                check()
                 pose = frames[i].pose
                 frames[i] = self._fit(model, hologram, pose, shape, 1.)
 
             def residuals(values: np.ndarray) -> np.ndarray:
-                trial = dict(zip(SHAPE, values, strict=True))
-                model.properties = trial
+                model.properties = {**shape,
+                                    **dict(zip(free, values, strict=True))}
                 out = []
-                for frame, d in zip(frames, data, strict=True):
-                    model.properties = frame.pose
-                    out.append((model.hologram() - d) / sigma)
+                for i, hologram in enumerate(holograms):
+                    check()
+                    model.coordinates = hologram.flat_coordinates
+                    model.properties = frames[i].pose
+                    difference = model.hologram() - data[i]
+                    out.append(difference[good[i]] / sigma)
                 return np.concatenate(out)
 
-            start = np.array([shape[k] for k in SHAPE])
+            start = np.array([shape[k] for k in free])
             try:
                 fit = least_squares(residuals,
                                     start,
                                     method='lm',
-                                    x_scale=_SCALE,
-                                    diff_step=_STEPS / start)
+                                    x_scale=_SCALE[which],
+                                    diff_step=_STEPS[which] / start)
             except ModelDomainError:
                 break
-            shape = dict(zip(SHAPE, map(float, fit.x), strict=True))
-            dof = fit.fun.size - len(SHAPE) - len(POSE) * len(frames)
+            shape.update(zip(free, map(float, fit.x), strict=True))
+            dof = fit.fun.size - len(free) - len(POSE) * len(frames)
             redchi = float(np.sum(fit.fun**2) / dof)
             logger.debug('joint shape: %s redchi %.4f', shape, redchi)
         self.shape = shape

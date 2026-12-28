@@ -1,5 +1,6 @@
 '''The estimate of ecolitool, which runs in a thread.'''
 
+from collections.abc import Callable
 import threading
 
 import pandas as pd
@@ -50,12 +51,14 @@ def problems(redchi: float, dchi2: float) -> list[str]:
 
 
 def run_capsule_estimate(snapshot: Snapshot,
-                         cancel: threading.Event) -> pd.Series:
+                         cancel: threading.Event,
+                         progress: Callable[[str], None] | None = None
+                         ) -> pd.Series:
     '''Fit the cell of a snapshot with a spherocylinder, in stages.
 
     The estimate is the whole staged fit of
     :class:`~pylorenzmie.analysis.CapsuleEstimator.CapsuleEstimator`: the
-    position, the shape and the orientation, which takes 10 to 30 s, and the
+    position, the shape and the orientation, which takes 10 to 60 s, and the
     spherical aberration unless the snapshot holds it fixed.
 
     Parameters
@@ -64,6 +67,9 @@ def run_capsule_estimate(snapshot: Snapshot,
         The state of the session and the hologram of the region.
     cancel : threading.Event
         Set to stop the estimate.
+    progress : callable, optional
+        Called in the thread of the task with a description of each step.
+        Default: none.
 
     Returns
     -------
@@ -99,7 +105,10 @@ def run_capsule_estimate(snapshot: Snapshot,
         instrument=instrument,
         spherical=number(properties['spherical']))
     vary = () if 'spherical' in snapshot.fixed else ('spherical',)
-    estimator = CapsuleEstimator(model=model, vary=vary, check=check)
+    estimator = CapsuleEstimator(model=model,
+                                 vary=vary,
+                                 check=check,
+                                 progress=progress)
     estimator.center = (number(properties['x_p']),
                         number(properties['y_p']))
     estimator.exclude = hologram.excluded

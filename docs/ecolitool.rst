@@ -45,23 +45,25 @@ Getting started
    is used, which is only as good as the image is empty.  ``ecolitool`` alone
    opens an example, a recorded hologram of swimming *E. coli* in water, with
    its wavelength, magnification and background.  Its sharp cells are below
-   the focal plane.  Estimate takes about a minute on one.
+   the focal plane.  Estimate takes from half a minute to a few minutes on one.
 2. Set the **wavelength**, the **magnification** (μm per pixel) and the
    index of the **medium** in the Instrument box to match the experiment.
 3. Press **Find Particles**, choose the candidate that is on a cell with
    **Particles → Next Particle**, or put the region on the cell by hand.  The
    region of a candidate reaches as far as its fringes stand out from the
-   background.
+   background.  The magnification must be right: cells are looked for by
+   their size.
 4. Press **Estimate**, and read the status bar: it warns when the fit is poor
    (reduced chi-squared above 2), or when the sign of the tilt is not
    determined.  Then **Optimize**.  ``z_p`` is negative for a cell below the
    focal plane, on the side away from the light source: its hologram has a
    dark center where that of a cell above the plane has a bright one.  Estimate
    first measures the **noise** in the region, unless you have set it.
-5. Find the **spherical** aberration once for a microscope: clear its box,
-   which lets Estimate and Optimize vary it, estimate several cells, and then
-   fix it at the typical value.  Left out, a cell comes out too large, too
-   dilute and too far from the focal plane.  The region must reach far
+5. Estimate several cells.  Estimate also finds the **spherical** aberration,
+   which belongs to the microscope: when three cells agree on it, the
+   program offers to fix it, which makes the other estimates faster and
+   surer.  If you know it, set it and check its box.  With a wrong value a
+   fit can look good though the size and the height of the cell are wrong.  The region must reach far
    enough, about 60 pixels at 0.17 μm per pixel for a cell at 150 pixels:
    the aberration acts on the steepest rays, which make the outer rings.
 6. **File → Save Results** writes the fit of each checked cell, one row
@@ -117,9 +119,9 @@ default optics (wavelength 0.447 μm, 0.048 μm per pixel, index of the medium
      - -0.35
      - 110
 
-Find Particles proposes the candidates of the circle transform, which is made
-for round patterns: for a cell its positions are off by several pixels, and it
-may propose one that is not a cell.  Choose the candidate on the cell with
+Find Particles lists the places about which the image is most symmetric when
+it is turned by 180 degrees, as the hologram of a cell nearly is, the
+strongest first.  It may propose one that is not a cell.  Choose the candidate on the cell with
 **Particles → Next Particle** (or move the region of interest by hand) and
 press **Estimate**.
 
@@ -129,9 +131,9 @@ Estimate
 Estimate fits the cell in stages: the sphere that fits best, a search over
 the orientation and the length on a subsample of the pixels, and then the
 position and orientation, the length, and the radius and index, each freed in
-turn.  It takes about a minute for
-these images (more pixels take longer), runs in the background and stops at
-Esc.  When it
+turn.  It takes from ten seconds to a minute for
+these images (more pixels take longer), says in the status bar what it is
+doing, runs in the background and stops at Esc.  When it
 is done, the status bar gives the reduced chi-squared of the fit and the
 evidence for the sign of the tilt, and the parameters of the cell are in the
 panel.  For the three examples it finds the shape of the cell to 3% or
@@ -182,6 +184,18 @@ HDF5, JSON or CSV, one row for each image: the pose, the reduced chi-squared
 of ``theta`` is not determined in an image where ``dchi2`` is below 60, and may
 then change from one image to the next.  An image with a large ``redchi`` may
 be one where the track has moved to another cell.
+
+One image does not fix the shape of a cell well: a longer and thinner cell with
+another tilt makes nearly the same hologram.  **Particles → Refine Shape** fits
+one shape to as many as six images of the track, those in which the
+orientations of the cell differ most, and tracks the cell again with it.  It
+shows the old shape and the new one, and asks which to use.  A parameter that
+is fixed keeps its value.  It helps least for a cell that hardly turns, and it
+cannot correct an error that all of the images share, such as that of a wrong
+spherical aberration.
+
+A single image needs none of this: Estimate, Optimize and Save Results work
+without a track.
 
 Limits
 ------

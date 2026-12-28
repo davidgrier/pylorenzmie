@@ -1,8 +1,8 @@
-'''The tracking of a cell through a sequence of images, which runs in a
-thread.'''
+'''The tracking of a cell through a sequence of images, and the fit of its
+shape to several of them, which run in a thread.'''
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import re
 import threading
@@ -12,16 +12,22 @@ from numpy.typing import NDArray
 import pandas as pd
 
 from pylorenzmie.analysis.CapsuleEstimator import POSE, SHAPE, number
-from pylorenzmie.analysis.CapsuleTracker import CapsuleTracker, TrackedFrame
+from pylorenzmie.analysis.CapsuleTracker import (CapsuleTracker,
+                                                 TrackedFrame,
+                                                 region)
 from pylorenzmie.ecolitool.tasks import REDCHI_LIMIT
 from pylorenzmie.lib.lmtypes import Property
 from pylorenzmie.lmtool.background import Background
 from pylorenzmie.lmtool.tasks import Cancelled
 from pylorenzmie.theory import Instrument
+from pylorenzmie.theory.Spherocylinder import director
 from pylorenzmie.utilities import imread
 
 #: The optics that a track holds fixed, and that are saved with it.
 OPTICS = ('wavelength', 'magnification', 'n_m', 'noise', 'polarization')
+
+#: Number of images that a shape is fitted to, at most.
+MAX_IMAGES = 6
 
 
 def in_order(files: Sequence[str]) -> list[str]:
@@ -63,6 +69,8 @@ class TrackRequest:
     progress : callable, optional
         Called in the thread of the task with the number of images that are
         done.  Default: none.
+    fixed : tuple[str, ...], optional
+        Parameters that a fit of the shape leaves alone.  Default: none.
     '''
 
     files: tuple[str, ...]
@@ -71,6 +79,39 @@ class TrackRequest:
     background: Background
     radius: int
     progress: Callable[[int], None] | None = None
+    fixed: tuple[str, ...] = ()
+
+    def read(self, index: int) -> NDArray[np.floating] | None:
+        '''The normalized image, with NaN where it is saturated.
+
+        Parameters
+        ----------
+        index : int
+            Index of the image in the sequence.
+
+        Returns
+        -------
+        image : numpy.ndarray or None
+            None if the file cannot be read.
+        '''
+        raw = imread(self.files[index])
+        if raw is None:
+            return None
+        image, _ = self.background.normalize(raw)
+        saturated = self.background.saturated(raw)
+        if saturated is not None:
+            image = np.where(saturated, np.nan, image)
+        return image
+
+    def tracker(self) -> CapsuleTracker:
+        '''A tracker with the shape and the optics of the request.'''
+        values = {name: number(self.properties[name])
+                  for name in (*SHAPE, *OPTICS, 'spherical')}
+        instrument = Instrument()
+        instrument.properties = {name: values[name] for name in OPTICS}
+        return CapsuleTracker(instrument=instrument,
+                              shape={name: values[name] for name in SHAPE},
+                              spherical=values['spherical'])
 
 
 def run_capsule_track(request: TrackRequest,
@@ -104,25 +145,17 @@ def run_capsule_track(request: TrackRequest,
     '''
     values = {name: number(value)
               for name, value in request.properties.items()}
-    instrument = Instrument()
-    instrument.properties = {name: values[name] for name in OPTICS}
-    tracker = CapsuleTracker(instrument=instrument,
-                             shape={name: values[name] for name in SHAPE},
-                             spherical=values['spherical'])
+    tracker = request.tracker()
     unread: list[str] = []
 
     def images(indexes: Sequence[int]) -> Iterator[NDArray[np.floating]]:
         for index in indexes:
             if cancel.is_set():
                 return
-            raw = imread(request.files[index])
-            if raw is None:
+            image = request.read(index)
+            if image is None:
                 unread.append(request.files[index])
                 return
-            image, _ = request.background.normalize(raw)
-            saturated = request.background.saturated(raw)
-            if saturated is not None:
-                image = np.where(saturated, np.nan, image)
             yield image
 
     found: dict[int, TrackedFrame] = {}
@@ -166,3 +199,123 @@ def run_capsule_track(request: TrackRequest,
     if messages:
         track.attrs['warning'] = '.  '.join(messages)
     return track
+
+
+def choose(track: pd.DataFrame, count: int = MAX_IMAGES) -> list[int]:
+    '''Choose images in which the orientations of the cell differ.
+
+    The first is the one that is fitted best, and each of the others is the
+    one whose axis is farthest from those that have been chosen.  Images
+    that are fitted much worse than most are left out.
+
+    Parameters
+    ----------
+    track : pandas.DataFrame
+        The track of the cell (:func:`run_capsule_track`).
+    count : int, optional
+        Number of images, at most.  Default: :data:`MAX_IMAGES`.
+
+    Returns
+    -------
+    images : list[int]
+        Values of the index of the track, in ascending order.
+    '''
+    redchi = track['redchi'].to_numpy(dtype=float)
+    usable = np.flatnonzero(redchi <= 1.5 * np.nanmedian(redchi))
+    axes = np.array([director(theta, phi) for theta, phi in
+                     track[['theta', 'phi']].to_numpy(dtype=float)[usable]])
+    if len(usable) == 0:
+        return []
+    chosen = [int(np.argmin(redchi[usable]))]
+    while len(chosen) < min(count, len(usable)):
+        # an axis has no sense: the cosine of the angle is a magnitude
+        nearest = np.max(np.abs(axes @ axes[chosen].T), axis=1)
+        nearest[chosen] = np.inf
+        chosen.append(int(np.argmin(nearest)))
+    return sorted(int(track.index[usable[place]]) for place in chosen)
+
+
+@dataclass(frozen=True)
+class Refinement:
+    '''A shape that fits several images, and the track that it gives.
+
+    Parameters
+    ----------
+    request : TrackRequest
+        The request with the new shape, and the new pose of the cell in its
+        first image.
+    track : pandas.DataFrame
+        The track of the cell with that shape.
+    images : list[int]
+        The images that the shape was fitted to.
+    before, after : float
+        Mean reduced chi-squared of the images that both tracks have, with
+        the old shape and with the new one.
+    '''
+
+    request: TrackRequest
+    track: pd.DataFrame
+    images: list[int]
+    before: float
+    after: float
+
+
+def run_refine_shape(work: tuple[TrackRequest, pd.DataFrame],
+                     cancel: threading.Event) -> Refinement:
+    '''Fit one shape to several images of a track, and track the cell again.
+
+    Parameters
+    ----------
+    work : tuple[TrackRequest, pandas.DataFrame]
+        A request, and the track that it gave.
+    cancel : threading.Event
+        Set to stop.
+
+    Returns
+    -------
+    refinement : Refinement
+        The new shape and the new track.
+
+    Raises
+    ------
+    Cancelled
+        If ``cancel`` is set before it is done.
+    ValueError
+        If fewer than two images can be used.
+    '''
+    def check() -> None:
+        if cancel.is_set():
+            raise Cancelled
+
+    request, track = work
+    holograms, poses, images = [], [], []
+    for index in choose(track):
+        check()
+        image = request.read(index)
+        if image is None:
+            continue
+        pose = {name: number(track.loc[index, name]) for name in POSE}
+        holograms.append(region(image, pose, request.radius))
+        poses.append(pose)
+        images.append(index)
+    if len(images) < 2:
+        raise ValueError('it needs two images that are fitted well')
+    tracker = request.tracker()
+    tracker.check = check
+    shape, _, _ = tracker.joint_shape(
+        holograms,
+        poses,
+        free=[name for name in SHAPE if name not in request.fixed])
+    first = {name: number(track.loc[request.first, name]) for name in POSE}
+    request = replace(request,
+                      properties={**request.properties, **first, **shape})
+    new = run_capsule_track(request, cancel)
+    check()
+    both = track.index.intersection(new.index)
+    pose = {name: number(new.loc[request.first, name]) for name in POSE}
+    return Refinement(
+        replace(request, properties={**request.properties, **pose}),
+        new,
+        images,
+        float(np.mean(track.loc[both, 'redchi'].to_numpy(dtype=float))),
+        float(np.mean(new.loc[both, 'redchi'].to_numpy(dtype=float))))

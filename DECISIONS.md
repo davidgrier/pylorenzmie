@@ -90,6 +90,27 @@ history: `git show 2d2d0a2:TODO.md`.
   by 0.03 to 0.3 rad.  Held, it is above 60 for all but one of those tilted by
   0.1 or more, and the three whose sign is wrong have less than 10.  Setting
   the shape free too changes it by 2%.
+- **`ecolitool` starts from nothing that a fit found** (2026-12-28).  On 32
+  simulated cells and microscopes (`tools/benchmark_cells.py`), a fit from
+  fixed starting values was right for 9, and an estimate that took the
+  spherical aberration for 0 was right for 8, and wrong with a good
+  chi-squared for 10.  Estimating the aberration too was right for 31.
+- **`CellLocalizer` refines each place to a center of symmetry.**  The circle
+  transform alone found 19 of those 32 cells, 3 of 13 with pixels of 0.065
+  um.  With an image of coarse pixels and the center of symmetry it ranks
+  the cell first in all of them and in 80 others, within 0.6 um.  In
+  six recorded frames it is within 1.2 pixels of the fitted position of four
+  cells, where the circle transform was up to 16 off.
+- **Its seed grid uses about 400 pixels** for a region of any size
+  (2026-12-28).  With every fourth pixel in each direction, the regions of
+  `CellLocalizer` (163 to 187 pixels wide) took 5 times as many, and the grid
+  took 11 to 14 s of 22 to 31.  Four recorded cells end at the same fits.
+- **It polishes the best fit from places on either side of it**, 10% in the
+  radius and 0.3 in a free aberration, until chi-squared falls by less than
+  10.  A fit that had stalled with a radius 11% too small had a reduced
+  chi-squared of 0.97; the nudge took it to the truth, and 100 lower.  The
+  acceptance level is 0.08 above 1 for 51 x 51 pixels, which is 200 in
+  chi-squared: a height that was wrong by 2 pixels passed.
 - **It starts the effective sphere at eight heights**, four on each side of
   the focal plane.  Four starts gave a wrong height for 2 of 60 simulated
   cells, and eight for none; it takes 1 to 2 s more.

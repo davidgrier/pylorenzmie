@@ -70,6 +70,5 @@ PARAMETERS = (
         range=(-10.0, 10.0),
         value=0.0,
         decimals=2,
-        step=0.05,
-        fixed=True),
+        step=0.05),
 )
