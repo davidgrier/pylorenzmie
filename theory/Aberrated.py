@@ -297,9 +297,11 @@ def Aberrated(base_class: type) -> type:
             r_p = particle.r_p + particle.r_0
             return field * self._aberration(r_p)
 
-        # lets a back end that applies the phase in its kernel (Metal, and
-        # Numba for a hologram) keep its fast path for aberrated models
-        scattered_field._kernel_aberration = True  # pyright: ignore[reportFunctionMemberAccess]
+        # The kernels for holograms apply this phase themselves: a calculator
+        # keeps its fast path for a model that changes nothing else
+        for step in (_aberration, scattered_field):
+            step._kernel_aberration = True  # pyright: ignore[reportFunctionMemberAccess]
+        del step
 
     return AberratedLorenzMie
 

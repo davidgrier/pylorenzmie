@@ -63,7 +63,7 @@ class Sphere(Particle):
     ----------
     a_p : float
         Radius of the sphere, in μm. Default: 1.  The coefficients are
-        computed for ``abs(a_p) <= MAX_RADIUS`` (50 μm) only, and for
+        computed for ``0 < a_p <= MAX_RADIUS`` (50 μm) only, and for
         no more than ``MAX_ORDERS`` (5000) partial waves.
     n_p : float
         Refractive index of the sphere. Default: 1.5.
@@ -158,12 +158,13 @@ class Sphere(Particle):
         Raises
         ------
         ModelDomainError
-            If ``abs(a_p)`` is larger than ``MAX_RADIUS``, or is not a
-            number.  It is a :class:`ValueError`.
+            If ``a_p`` is not positive, is larger than ``MAX_RADIUS``, or
+            is not a number.  It is a :class:`ValueError`.
         '''
-        if not abs(a_p) <= MAX_RADIUS:
-            raise ModelDomainError(f'the radius of a sphere is at most '
-                             f'{MAX_RADIUS:g} um, not a_p = {a_p:g} um')
+        if not 0. < a_p <= MAX_RADIUS:
+            raise ModelDomainError(f'the radius of a sphere is positive and '
+                                   f'at most {MAX_RADIUS:g} um, not a_p = '
+                                   f'{a_p:g} um')
 
     @staticmethod
     def check_orders(nmax: int, a_p: float, n_p: float) -> None:

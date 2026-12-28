@@ -162,6 +162,16 @@ class EColiTool(LMTool):
                       f'Δχ² = {result.attrs["dchi2"]:.0f}',
                       8000)
 
+    def _isHere(self, pose: dict[str, float]) -> bool:
+        '''Whether a pose is of the cell that the region is on.'''
+        distance = np.hypot(pose['x_p'] - self.session.get('x_p'),
+                            pose['y_p'] - self.session.get('y_p'))
+        return bool(distance <= self.PARTICLE_TOLERANCE)
+
+    def restart(self) -> None:
+        self._mirror = None         # it is of a cell of the last image
+        super().restart()
+
     @Slot()
     def flipTilt(self) -> None:
         '''Swap the orientation for the one with the opposite tilt.
@@ -173,7 +183,7 @@ class EColiTool(LMTool):
         which Optimize then refines.
         '''
         current = {name: self.session.get(name) for name in POSE}
-        if self._mirror is not None:
+        if self._mirror is not None and self._isHere(self._mirror):
             other = {name: self._mirror[name] for name in POSE}
         else:
             other = dict(current, theta=-current['theta'])

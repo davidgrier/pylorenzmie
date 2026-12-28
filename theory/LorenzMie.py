@@ -184,6 +184,14 @@ class LorenzMie(LMObject):
         '''True if the kernel of the calculator applies the aberrations.'''
         return False
 
+    def _aberration_coefficients(self) -> np.ndarray | None:
+        '''Coefficients of the aberrations, for a kernel that computes their
+        phase; None without aberrations.
+
+        :func:`~pylorenzmie.theory.Aberrated.Aberrated` overrides this.
+        '''
+        return None
+
     def _as_field(self, array: np.ndarray) -> Any:
         '''A complex array as the calculator computes with it: here, as it
         is.  A calculator on a GPU returns an array of the device.'''
@@ -282,7 +290,54 @@ class LorenzMie(LMObject):
         hologram : numpy.ndarray, shape (npts,)
             Computed hologram intensity at each coordinate.
         '''
-        field = self.field(bohren=bohren)
+        return self._intensity(bohren)
+
+    def _intensity(self, bohren: bool) -> Any:
+        '''The hologram, as an array of the device of the calculator.
+
+        Every calculator comes this way.  One that has a kernel for the
+        hologram of a single particle provides :meth:`_kernel_intensity`.
+        '''
+        if len(self.particle) == 1 and self._kernel_has_the_field():
+            intensity = self._kernel_intensity(self.particle[0], bohren)
+            if intensity is not None:
+                return intensity
+        return self._interfere(self._device_field(bohren))
+
+    def _kernel_intensity(self, particle: Particle, bohren: bool) -> Any:
+        '''Hologram of one particle from a kernel that forms no field.
+
+        None if the calculator has no such kernel, or not for this
+        particle: the hologram is then computed from :meth:`field`.
+        '''
+        return None
+
+    def _kernel_has_the_field(self) -> bool:
+        '''Whether the field is the one that a kernel for holograms computes.
+
+        A subclass that overrides a step of the field must have its hologram
+        computed from that field.  The exception is the class that
+        :func:`~pylorenzmie.theory.Aberrated` makes, whose phase the kernels
+        apply.  Every class down to the one with the kernel is looked at,
+        because an aberrated model can have such a subclass, or be made from
+        one.
+        '''
+        steps = {'field', 'scattered_field', 'lorenzmie', '_displacements',
+                 '_aberration'}
+        for cls in type(self).__mro__:
+            if '_kernel_intensity' in vars(cls):
+                break
+            for step in steps & vars(cls).keys():
+                if not getattr(vars(cls)[step], '_kernel_aberration', False):
+                    return False
+        return True
+
+    def _device_field(self, bohren: bool) -> Any:
+        '''The field, as an array of the device of the calculator.'''
+        return self.field(bohren=bohren)
+
+    def _interfere(self, field: Any) -> Any:
+        '''Intensity of a field, which this changes, and the incident wave.'''
         polarization = self.instrument.polarization
         field[0, :] += np.cos(polarization)
         if polarization:
@@ -309,10 +364,15 @@ class LorenzMie(LMObject):
         '''
         k = self.instrument.wavenumber()
         r_p = particle.r_p + particle.r_0
-        kdr = k * (self.coordinates - r_p[:, None])
+        kdr = k * self._displacements(particle)
         ab = particle.ab(self.instrument.n_m, self.instrument.wavelength)
         return (self.lorenzmie(ab, kdr, **kwargs) *
                 np.exp(-1.j * k * r_p[2]))
+
+    def _displacements(self, particle: Particle) -> Coordinates:
+        '''Displacement of every point from the particle, in pixels.'''
+        r_p = particle.r_p + particle.r_0
+        return self.coordinates - r_p[:, None]
 
     def _require_x_polarization(self) -> None:
         '''Raise an error for a calculator that knows no other direction.'''
@@ -328,6 +388,10 @@ class LorenzMie(LMObject):
             raise ValueError('the spherical components of the fields of '
                              'several particles cannot be added: each has '
                              'its own origin')
+
+    def _zeros(self) -> Any:
+        '''A field of zeros, as an array of the device of the calculator.'''
+        return np.zeros(self.coordinates.shape, dtype=complex)
 
     def field(self, **kwargs: Any) -> Field:
         '''Electric field scattered by the particle(s).
@@ -356,7 +420,7 @@ class LorenzMie(LMObject):
             so they cannot be added.
         '''
         self._check_components(kwargs.get('cartesian', True))
-        field = np.zeros(self.coordinates.shape, dtype=complex)
+        field = self._zeros()
         for particle in self.particle:
             field += self.scattered_field(particle, **kwargs)
         return field

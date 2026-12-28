@@ -289,19 +289,20 @@ def Distorted(base_class: type) -> type:
                 x, y = func(*args)
             return np.vstack([x, y])
 
+        def _displacements(self, particle: Particle) -> Coordinates:
+            '''Displacements of the warped points from the particle.'''
+            z_p = (particle.r_p + particle.r_0)[2]
+            rho = self.warp(particle)
+            return np.vstack([rho, np.full(rho.shape[1], -z_p)])
+
         def scattered_field(self,
                             particle: Particle,
                             **kwargs: Any) -> Field:
-            '''Scattered field evaluated at the warped coordinates.'''
-            inst = self.instrument
-            k = inst.wavenumber()
-            r_p = particle.r_p + particle.r_0
-            rho = self.warp(particle)
-            kdr = k * np.vstack([rho, np.full(rho.shape[1], -r_p[2])])
-            ab = particle.ab(inst.n_m, inst.wavelength)
-            field = self.lorenzmie(ab, kdr, **kwargs)
-            return field * np.exp(-1.j * (k * r_p[2] -
-                                          2.*np.pi * self.piston))
+            '''Scattered field at the warped coordinates, with the piston.'''
+            field = super().scattered_field(particle, **kwargs)
+            if self.piston:
+                field = field * np.exp(2.j * np.pi * self.piston)
+            return field
 
     return DistortedLorenzMie
 

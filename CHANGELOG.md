@@ -62,6 +62,16 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* A `Sphere` refuses a radius that is not positive with a `ModelDomainError`,
+  as `LayeredSphere` does.  A fit could return a negative radius as a success;
+  now it rejects such a step.
+* Flip Tilt in `ecolitool` no longer moves a cell to the place of another one
+  that was estimated before.
+* `torchLorenzMie` on Apple GPUs and `jaxLorenzMie` compute the hologram of a
+  subclass that overrides `field()` or a step of it from that field, as the
+  other calculators do.  They ignored some of the changes.
+* `Distorted` refuses `TMatrixLorenzMie`, whose field it cannot compute, when
+  the class is made and not at the first hologram.
 * The uncertainty of a parameter that the data do not determine is infinite.
   It was reported as zero, or too small.
 * `RadialMask` with a `fraction` above 0.5 is symmetric about the center of

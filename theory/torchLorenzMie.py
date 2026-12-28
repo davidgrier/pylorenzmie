@@ -385,27 +385,31 @@ class torchLorenzMie(LorenzMie):
             Computed hologram intensity at each coordinate: a float64
             NumPy array, or with ``device=True`` a float32 tensor.
         '''
-        # The fast path calls the kernel directly, so it must not be used
-        # by a subclass that changes scattered_field() in any other way
-        # than Aberrated, whose phase the Metal kernel applies itself
-        scattered_field = type(self).scattered_field
-        if (self._device.type == 'mps' and len(self.particle) == 1 and
-                (scattered_field is torchLorenzMie.scattered_field or
-                 getattr(scattered_field, '_kernel_aberration', False))):
-            return self._hologram_metal(bohren, device)
-        field = self.field(bohren=bohren)
-        intensity = (field.real**2 + field.imag**2).sum(dim=0)
-        polarization = float(self.instrument.polarization)
-        reference = math.cos(polarization) * field[0].real
-        if polarization:
-            reference = reference + math.sin(polarization) * field[1].real
-        hologram = intensity + 2.*reference + 1.
+        hologram = self._intensity(bohren)
         if device:
             return hologram
         # float64 only on the host: Apple GPUs have no double precision
         result = hologram.cpu().double().numpy()
         self._release_host_tables()           # .cpu() has synchronized
         return result
+
+    def _interfere(self, field: torch.Tensor) -> torch.Tensor:
+        '''Intensity of a field and the incident wave.
+
+        The 1 of the incident wave is added last, which loses less to
+        rounding in single precision.
+        '''
+        polarization = float(self.instrument.polarization)
+        reference = math.cos(polarization) * field[0].real
+        if polarization:
+            reference = reference + math.sin(polarization) * field[1].real
+        intensity = (field.real**2 + field.imag**2).sum(dim=0)
+        return intensity + 2.*reference + 1.
+
+    def _zeros(self) -> torch.Tensor:
+        return torch.zeros(self.coordinates.shape,
+                           dtype=torch.complex64,
+                           device=self._device)
 
     def scattered_field(self,
                         particle: 'Particle',
@@ -460,39 +464,33 @@ class torchLorenzMie(LorenzMie):
             device=self._device))
         return field * phase
 
-    def _hologram_metal(self,
-                        bohren: bool,
-                        device: bool = False) -> Union[Image, torch.Tensor]:
-        '''Hologram of a single particle, intensity formed in the kernel.
+    def _kernel_intensity(self,
+                          particle: Particle,
+                          bohren: bool) -> torch.Tensor | None:
+        '''Hologram of one particle, intensity formed in the Metal kernel.
 
         Saves writing out and re-reading the complex field and the
         half-dozen small operations that sum it, which dominate the time
-        for the few thousand pixels of a masked fit.  On the device, the
-        host tables of the queued copies stay alive until the next call
-        synchronizes.
+        for the few thousand pixels of a masked fit.  The host tables of
+        the queued copies stay alive until the next call synchronizes.
+        The Triton kernel has no such mode.
         '''
+        if self._device.type != 'mps':
+            return None
         self._release_host_tables()
-        self._scattered_field_metal(self.particle[0],
+        self._scattered_field_metal(particle,
                                     True,       # Cartesian
                                     bohren,
                                     intensity=True)
-        if device:
-            return self._metal_intensity
-        result = self._metal_intensity.cpu().double().numpy()
-        self._release_host_tables()           # .cpu() has synchronized
-        return result
+        return self._metal_intensity
 
     @property
     def _aberrations_in_kernel(self) -> bool:
-        '''True if the Metal kernel applies the aberration phase.'''
-        return self._device.type == 'mps'
-
-    def _aberration_coefficients(self) -> np.ndarray | None:
-        '''Aberration coefficients for the kernel; None for no aberration.
-
-        :func:`~pylorenzmie.theory.Aberrated` overrides this.
-        '''
-        return None
+        '''True if the Metal kernel applies the aberration phase: that of
+        :func:`~pylorenzmie.theory.Aberrated.Aberrated`, and not one that a
+        subclass puts in its place.'''
+        return (self._device.type == 'mps'
+                and getattr(self._aberration, '_kernel_aberration', False))
 
     def _release_host_tables(self) -> None:
         '''Free the host arrays of queued copies once the GPU is done.'''
@@ -535,8 +533,11 @@ class torchLorenzMie(LorenzMie):
         # supplies it, and the kernel the phase that depends on the pixel
         # the kernel adds the rest of the propagation phase
         offset = 0. if bohren else -2. * k * z
-        phase = cmath.exp(1j * (2.*np.pi*self.piston + offset))
-        coefficients = self._aberration_coefficients()
+        coefficients, piston = None, 0.
+        if self._aberrations_in_kernel:
+            coefficients = self._aberration_coefficients()
+            piston = self.piston
+        phase = cmath.exp(1j * (2.*np.pi*piston + offset))
         if coefficients is not None:
             self._metal_aberration.copy_(
                 torch.from_numpy(coefficients.astype(np.float32)),
@@ -596,16 +597,8 @@ class torchLorenzMie(LorenzMie):
             spherical components of each field refer to its own particle,
             so they cannot be added.
         '''
-        self._check_components(cartesian)
         self._release_host_tables()
-        field = torch.zeros(self.coordinates.shape,
-                            dtype=torch.complex64,
-                            device=self._device)
-        for particle in self.particle:
-            field += self.scattered_field(particle,
-                                          cartesian=cartesian,
-                                          bohren=bohren)
-        return field
+        return super().field(cartesian=cartesian, bohren=bohren)
 
     def lorenzmie(self,
                   ab: torch.Tensor,

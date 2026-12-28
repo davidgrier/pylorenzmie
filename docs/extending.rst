@@ -39,9 +39,13 @@ Optional features:
 * ``_aberration_coefficients()``: a calculator that evaluates the field inside
   a compiled kernel can apply the aberrations of
   :func:`~pylorenzmie.theory.Aberrated.Aberrated` itself; the existing Metal
-  and JAX calculators are examples.  Override ``scattered_field`` only if you
-  must, and then make sure that a shortcut that skips it is not used for the
-  aberrated subclass.
+  and JAX calculators are examples.
+* ``_kernel_intensity(particle, bohren)``: a kernel that forms the hologram of
+  one particle without an array of the field, or None for a particle that it
+  does not compute.  ``hologram()`` belongs to
+  :class:`~pylorenzmie.theory.LorenzMie.LorenzMie`: it uses this kernel only
+  if no subclass changes the field, and otherwise adds the incident wave to
+  ``field()``.
 * Add the calculator to ``pylorenzmie/theory/__init__.py`` so that
   ``PYLORENZMIE_BACKEND`` can select it.  An optional dependency must be
   imported there lazily, and a missing one must raise :exc:`ImportError`.

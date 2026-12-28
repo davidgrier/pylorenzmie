@@ -41,6 +41,7 @@ from numpy.typing import NDArray
 from pylorenzmie.lib.lmtypes import (Coefficients, Coordinates, Field,
                                      Image)
 from pylorenzmie.theory.LorenzMie import LorenzMie
+from pylorenzmie.theory.Particle import Particle
 
 Reals = NDArray[np.float64]
 Complexes = NDArray[np.complex128]
@@ -427,7 +428,7 @@ class numbaLorenzMie(LorenzMie):
     faster than NumPy.)  The first call triggers JIT compilation
     (warm-up); subsequent calls use the cached compiled function.
 
-    :meth:`hologram` has a kernel of its own for a single particle, which
+    ``hologram()`` has a kernel of its own for a single particle, which
     computes the intensity directly, aberrations included.  Several
     particles, and a subclass that changes the field in another way, take the
     intensity of ``field()``.
@@ -589,39 +590,8 @@ class numbaLorenzMie(LorenzMie):
         return (self.parallel and not _FORKED
                 and npts >= self.parallel_threshold)
 
-    def _aberration_coefficients(self) -> Reals | None:
-        '''Aberration coefficients for the kernel; None for no aberration.
-
-        :func:`~pylorenzmie.theory.Aberrated` overrides this.
-        '''
-        return None
-
-    def _kernel_has_the_field(self) -> bool:
-        '''Whether the field is one that the intensity kernel computes.
-
-        A subclass that overrides a step of the field must have its hologram
-        computed from that field.  The exception is the class that
-        :func:`~pylorenzmie.theory.Aberrated` makes, whose phase the kernel
-        applies.  Every class down to this one is looked at, because an
-        aberrated model can have such a subclass, or be made from one.
-        '''
-        steps = {'field', 'scattered_field', 'lorenzmie', '_aberration'}
-        for cls in type(self).__mro__:
-            if cls is numbaLorenzMie:
-                break
-            changed = steps & vars(cls).keys()
-            if getattr(vars(cls).get('scattered_field'),
-                       '_kernel_aberration',
-                       False):
-                changed -= {'scattered_field', '_aberration'}
-            if changed:
-                return False
-        return True
-
-    def hologram(self, bohren: bool = True) -> Image:
-        if len(self.particle) != 1 or not self._kernel_has_the_field():
-            return super().hologram(bohren=bohren)
-        particle = self.particle[0]
+    def _kernel_intensity(self, particle: Particle, bohren: bool) -> Image:
+        '''Hologram of one particle, without an array of the field.'''
         k = float(self.instrument.wavenumber())
         r_p = np.asarray(particle.r_p + particle.r_0, dtype=np.float64)
         ab = particle.ab(self.instrument.n_m, self.instrument.wavelength)

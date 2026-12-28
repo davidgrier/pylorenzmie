@@ -16,6 +16,7 @@ import jax
 import jax.numpy as jnp
 
 from pylorenzmie.theory.LorenzMie import LorenzMie
+from pylorenzmie.theory.Particle import Particle
 from pylorenzmie.theory._mie import start_margin
 from pylorenzmie.theory.Sphere import Sphere
 
@@ -404,7 +405,7 @@ def _is_plain_sphere(particle: Any) -> bool:
 class jaxLorenzMie(LorenzMie):
     '''LorenzMie with JAX JIT compilation and analytical Jacobian.
 
-    Overrides :meth:`hologram` with a JAX implementation compiled via
+    Provides ``hologram()`` with a JAX implementation compiled via
     :func:`jax.jit`.  Adds :meth:`jac` for the full analytical Jacobian
     via forward-mode automatic differentiation (:func:`jax.jacfwd`),
     covering all five particle parameters in five forward passes.
@@ -423,7 +424,7 @@ class jaxLorenzMie(LorenzMie):
     Requires JAX with 64-bit support.  ``jax_enable_x64`` is set at
     import time, which affects the global JAX session.
 
-    The first :meth:`hologram` (or :meth:`jac`) call for a given *nmax*
+    The first ``hologram()`` (or :meth:`jac`) call for a given *nmax*
     triggers JIT compilation (typically < 1 s).  Calls with the same
     particle size reuse the compiled function via XLA's compilation cache.
 
@@ -433,25 +434,21 @@ class jaxLorenzMie(LorenzMie):
     '''
 
     method: str = 'jax numpy'
+    fork_safe: bool = False     # the device holds its memory
+    warpable: bool = False      # the field is formed in a compiled graph
+
     @property
     def jac_params(self) -> frozenset[str]:  # pyright: ignore[reportIncompatibleVariableOverride]
         '''The properties that :meth:`jac` has: those of a plain sphere.
 
         Empty for any other particle, a
         :class:`~pylorenzmie.theory.LayeredSphere.LayeredSphere`
-        included, whose shell the kernel does not know.
+        included, whose shell the kernel does not know, and for a
+        subclass that changes the field.
         '''
-        return _JAC_PARAMS if _is_plain_sphere(self.particle) else frozenset()
-    fork_safe: bool = False     # the device holds its memory
-    warpable: bool = False      # the field is formed in a compiled graph
-
-    def _aberration_coefficients(self) -> np.ndarray | None:
-        '''Aberration coefficients for the JAX kernel, or None.
-
-        :func:`~pylorenzmie.theory.Aberrated` overrides this.  Without
-        aberrations the JAX kernel compiles the plain model.
-        '''
-        return None
+        if _is_plain_sphere(self.particle) and self._kernel_has_the_field():
+            return _JAC_PARAMS
+        return frozenset()
 
     def _jax_arguments(self) -> tuple:
         '''Arguments of the compiled kernels for the current state.'''
@@ -482,16 +479,17 @@ class jaxLorenzMie(LorenzMie):
         Sphere.check_orders(nmax, self.particle.a_p, self.particle.n_p)
         return nmax
 
-    def hologram(self, bohren: bool = True) -> np.ndarray:
+    def _kernel_intensity(self,
+                          particle: Particle,
+                          bohren: bool) -> np.ndarray | None:
         '''JIT-compiled hologram of a single
         :class:`~pylorenzmie.theory.Sphere`.
 
-        Falls back to the NumPy implementation for non-Sphere or
-        multi-particle models, and for ``bohren=False``.
+        None for another particle, and for ``bohren=False``, which leaves
+        them to the NumPy implementation.
         '''
         if not (bohren and _is_plain_sphere(self.particle)):
-            return super().hologram(bohren=bohren)
-
+            return None
         return np.asarray(_jax_hologram_jit(*self._jax_arguments()))
 
     def jac(self) -> dict:

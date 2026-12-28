@@ -20,8 +20,10 @@ from typing import Any
 import cmath
 
 import cupy as cp
+import numpy as np
 
 from pylorenzmie.theory.LorenzMie import LorenzMie
+from pylorenzmie.theory.Particle import Particle
 
 # Steps of the finite differences of a hologram in single precision: those
 # of torchLorenzMie, whose single-precision kernel has the same errors.  With
@@ -137,9 +139,7 @@ class cupyLorenzMie(LorenzMie):
             If True, return the hologram on the GPU.
             Default: False
         '''
-        field = self.field(bohren=bohren, device=True)
-        field[0, :] += 1.
-        hologram = cp.sum(field.real**2 + field.imag**2, axis=0)
+        hologram = self._intensity(bohren)
         return hologram if device else hologram.get()
 
     def field(self,
@@ -168,37 +168,56 @@ class cupyLorenzMie(LorenzMie):
             spherical components of each field refer to its own particle,
             so they cannot be added.
         '''
-        self._check_components(cartesian)
+        field = super().field(cartesian=cartesian, bohren=bohren)
+        return field if device else field.get()
+
+    def _device_field(self, bohren: bool) -> cp.ndarray:
+        return self.field(bohren=bohren, device=True)
+
+    def _zeros(self) -> cp.ndarray:
+        return cp.zeros(self.coordinates.shape, dtype=self.ctype)
+
+    def _as_field(self, array: np.ndarray) -> cp.ndarray:
+        return cp.asarray(array, dtype=self.ctype)
+
+    def scattered_field(self,
+                        particle: Particle,
+                        cartesian: bool = True,
+                        bohren: bool = True) -> cp.ndarray:
+        '''Electric field scattered by a single particle.
+
+        Parameters
+        ----------
+        particle : Particle
+            The scattering particle.
+        cartesian : bool
+            If True (default), project the field onto Cartesian
+            coordinates.
+        bohren : bool
+            If True (default), use +z along the propagation direction.
+
+        Returns
+        -------
+        field : cupy.ndarray, shape (3, npts)
+            Complex scattered field including the propagation phase
+            ``exp(-i k z_p)``, on the GPU.  It is a buffer that the next
+            call overwrites; copy it to keep it.
+        '''
         self._require_x_polarization()
         k = self.dtype(self.instrument.wavenumber())
-        n_m = self.instrument.n_m
-        wavelength = self.instrument.wavelength
-        field = cp.zeros(self.coordinates.shape, dtype=self.ctype)
-        # Wrappers such as Aberrated modulate scattered_field() with a
-        # per-particle phase mask; this field() bypasses scattered_field(),
-        # so apply the same mask to each particle's contribution here.
-        aberration = self._aberration
-        for particle in self.particle:
-            ab = particle.ab(n_m, wavelength)
-            a = cp.asarray(ab[:, 0], dtype=self.ctype)
-            b = cp.asarray(ab[:, 1], dtype=self.ctype)
-            r_p = (particle.r_p + particle.r_0).astype(self.dtype)
-            grid = (self.blockspergrid,)
-            block = (self.threadsperblock,)
-            # the kernel forms the phase of the field except for the part
-            # that is constant: -2 k z_p if bohren is False
-            offset = 0. if bohren else -2. * float(k) * float(r_p[2])
-            ph = cmath.exp(1j * offset)
-            args = (*self.coords, self.coords.shape[1], a, b, ab.shape[0],
-                    *r_p, k, self.dtype(ph.real), self.dtype(ph.imag),
-                    cartesian, bohren, *self.buffer)
-            self.lorenzmie(grid, block, args)
-            if aberration is not None:
-                mask = aberration(r_p)
-                if not isinstance(mask, float):  # 1. if spherical == 0
-                    self.buffer *= cp.asarray(mask, dtype=self.ctype)
-            field += self.buffer
-        return field if device else field.get()
+        ab = particle.ab(self.instrument.n_m, self.instrument.wavelength)
+        a = cp.asarray(ab[:, 0], dtype=self.ctype)
+        b = cp.asarray(ab[:, 1], dtype=self.ctype)
+        r_p = (particle.r_p + particle.r_0).astype(self.dtype)
+        # the kernel forms the phase of the field except for the part
+        # that is constant: -2 k z_p if bohren is False
+        offset = 0. if bohren else -2. * float(k) * float(r_p[2])
+        phase = cmath.exp(1j * offset)
+        args = (*self.coords, self.coords.shape[1], a, b, ab.shape[0],
+                *r_p, k, self.dtype(phase.real), self.dtype(phase.imag),
+                cartesian, bohren, *self.buffer)
+        self.lorenzmie((self.blockspergrid,), (self.threadsperblock,), args)
+        return self.buffer
 
     def culorenzmief(self) -> cp.RawKernel:
         '''Return CUDA kernel for single-precision field computation'''

@@ -166,6 +166,7 @@ class TMatrixLorenzMie(LorenzMie):
 
     method: str = 'numpy capsule'
     parallel: bool = True
+    warpable: bool = False      # the field is not that of Mie coefficients
 
     #: See :class:`~pylorenzmie.theory.LorenzMie.LorenzMie`.  Steps that
     #: the rounding noise of the T-matrix does not dominate; the position

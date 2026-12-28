@@ -308,6 +308,14 @@ Takes `coordinates`, `particle`, and `instrument`; exposes `field()` and
 compatible `Optimizer` instances.  Setting `properties` with a name that the
 model does not have raises a `ValueError` and sets nothing.
 
+`hologram()` and the loop over particles in `field()` are written once, in
+`LorenzMie`.  A calculator provides `scattered_field()` (or `lorenzmie()`), and
+may provide `_kernel_intensity()`, a kernel for the hologram of one particle
+that forms no array of the field.  It is used only if no class in between
+changes the field in another way (`_kernel_has_the_field`); the phase of
+`Aberrated` is marked as one that the kernels apply.  `Distorted` changes only
+`_displacements()` and the piston.  The GPU calculators add `device=True`.
+
 **Accelerated subclasses** all inherit `LorenzMie` and override `_allocate()`
 and `lorenzmie()`:
 - `cupyLorenzMie` — CuPy (CUDA GPU), `method = 'cupy numpy'`; single
@@ -319,9 +327,7 @@ and `lorenzmie()`:
   calling code is already parallel, see its docstring).  `_point` has the
   physics; one kernel writes the field, and another the hologram of a single
   particle, without an array of the field, with the phase of `Aberrated`
-  (`_aberration_phase`; the mask of `Aberrated` is the reference).
-  `hologram()` uses the second only if no class in between changes the field
-  in another way (`_kernel_has_the_field`)
+  (`_aberration_phase`; the mask of `Aberrated` is the reference)
 - `torchLorenzMie` — GPU via PyTorch, `method = 'torch numpy'`: a Triton
   kernel on CUDA, a Metal kernel on Apple GPUs (MPS); single precision
   (hologram error below 1e-6 for a 0.5 um sphere and about 1e-4 for radii

@@ -162,6 +162,7 @@ class TestFlipTilt(EColiToolTestCase):
         tool = self.loaded()
         other = {'x_p': 31., 'y_p': 30., 'z_p': 181., 'theta': -0.5,
                  'phi': 0.4}
+        tool.session.update({'x_p': 30., 'y_p': 30.})
         tool.estimateTask = lambda: self.estimate(other)
         tool.estimate()
         self.wait(tool)
@@ -172,6 +173,26 @@ class TestFlipTilt(EColiToolTestCase):
         tool.flipTilt()
         for name, value in first.items():
             self.assertEqual(tool.session.get(name), value, name)
+
+    def test_flip_leaves_another_cell_where_it_is(self):
+        tool = self.loaded()
+        other = {'x_p': 31., 'y_p': 30., 'z_p': 181., 'theta': -0.5,
+                 'phi': 0.4}
+        tool.session.update({'x_p': 30., 'y_p': 30.})
+        tool.estimateTask = lambda: self.estimate(other)
+        tool.estimate()
+        self.wait(tool)
+        tool.session.update({'x_p': 60., 'y_p': 65., 'theta': 0.7})
+        tool.flipTilt()
+        self.assertAlmostEqual(tool.session.get('x_p'), 60.)
+        self.assertAlmostEqual(tool.session.get('y_p'), 65.)
+        self.assertAlmostEqual(tool.session.get('theta'), -0.7)
+
+    def test_a_new_search_forgets_the_mirror(self):
+        tool = self.loaded()
+        tool._mirror = {'x_p': 31.}
+        tool.restart()
+        self.assertIsNone(tool._mirror)
 
     def test_flip_without_an_estimate_negates_the_tilt(self):
         tool = self.loaded()
