@@ -64,4 +64,12 @@ PARAMETERS = (
         suffix=' rad'),
     specification('noise'),
     specification('polarization'),
+    ParameterSpec(          # finer than that of lmtool
+        name='spherical',
+        text='spherical',
+        range=(-10.0, 10.0),
+        value=0.0,
+        decimals=2,
+        step=0.05,
+        fixed=True),
 )

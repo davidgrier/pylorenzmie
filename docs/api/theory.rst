@@ -26,7 +26,9 @@ options of :doc:`lmtool <../lmtool>` choose theirs.
 :class:`~pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie` is the one
 calculator for another shape, the
 :class:`~pylorenzmie.theory.Spherocylinder.Spherocylinder` of a rod-like
-bacterium; it needs Numba and is imported from its module.
+bacterium; it needs Numba and is imported from its module.  With the
+aberrations of the microscope it is
+:class:`~pylorenzmie.theory.AberratedTMatrixLorenzMie.AberratedTMatrixLorenzMie`.
 
 .. autofunction:: pylorenzmie.theory.model_class
 
@@ -134,6 +136,14 @@ TMatrixLorenzMie
 
 .. automodule:: pylorenzmie.theory.TMatrixLorenzMie
    :members:
+
+AberratedTMatrixLorenzMie
+-------------------------
+
+.. automodule:: pylorenzmie.theory.AberratedTMatrixLorenzMie
+
+.. autoclass:: pylorenzmie.theory.AberratedTMatrixLorenzMie.AberratedTMatrixLorenzMie
+   :no-members:
 
 jaxLorenzMie
 ------------

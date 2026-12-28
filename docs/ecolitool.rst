@@ -29,7 +29,10 @@ The panel is that of lmtool with the shape of the cell, ``a_p`` (radius),
 of its axis from the imaging plane (0: in the plane; pi/2: along the optical
 axis), and ``phi``, the azimuth of the axis from the x axis of the image, both
 in radians.  The **polarization** control is the direction of the light from
-the same axis: 0, or 1.571 if the camera is rotated by 90 degrees.  The yellow outline on the image is the shadow of the
+the same axis: 0, or 1.571 if the camera is rotated by 90 degrees.  The
+**spherical** control is the spherical aberration of the microscope, in
+wavelengths, with the sign and the scale of
+:func:`~pylorenzmie.theory.Aberrated.Aberrated`.  The yellow outline on the image is the shadow of the
 cell where the model has it.
 
 Getting started
@@ -42,8 +45,7 @@ Getting started
    is used, which is only as good as the image is empty.  ``ecolitool`` alone
    opens an example, a recorded hologram of swimming *E. coli* in water, with
    its wavelength, magnification and background.  Its sharp cells are below
-   the focal plane.  Estimate takes a minute or more on one, and the size that
-   it finds is not to be trusted yet: it is larger than that of *E. coli*.
+   the focal plane.  Estimate takes about a minute on one.
 2. Set the **wavelength**, the **magnification** (μm per pixel) and the
    index of the **medium** in the Instrument box to match the experiment.
 3. Press **Find Particles**, choose the candidate that is on a cell with
@@ -57,13 +59,20 @@ Getting started
    dark center where that of a cell above the plane has a bright one.  A good
    fit can be called poor if the **noise** is too low: it is estimated from
    neighboring pixels, which misses noise that they share.
-5. **File → Save Results** writes the fit of each checked cell, one row
+5. Find the **spherical** aberration once for a microscope: clear its box,
+   which lets Estimate and Optimize vary it, estimate several cells, and then
+   fix it at the typical value.  Left out, a cell comes out too large, too
+   dilute and too far from the focal plane.  The region must reach far
+   enough, about 60 pixels at 0.17 μm per pixel for a cell at 150 pixels:
+   the aberration acts on the steepest rays, which make the outer rings.
+6. **File → Save Results** writes the fit of each checked cell, one row
    each: its position, shape and orientation, with the reduced
    chi-squared.
 
-ecolitool is a preview.  It has been tested on synthetic holograms only; if
-a fit of a real hologram looks wrong, keep the image and the parameters, and
-tell the maintainer.  The model assumes a cell that is a spherocylinder with
+ecolitool is a preview.  It has been tested on synthetic holograms and on a few
+recorded ones of cells whose size was not measured in another way; if a fit
+of a real hologram looks wrong, keep the image and the parameters, and tell the
+maintainer.  The model assumes a cell that is a spherocylinder with
 a uniform index, and a long cell (more than about 4 μm overall at a
 wavelength of 0.45 μm) is outside what it computes.
 

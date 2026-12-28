@@ -157,6 +157,12 @@ class EColiTool(LMTool):
 
     def _onEstimated(self, result: pd.Series) -> None:
         super()._onEstimated(result)
+        # it belongs to the microscope and not to the cell, so the table of
+        # the cells does not have it
+        if 'spherical' in result and 'spherical' not in self.session.fixed:
+            if self._pre_estimate is not None:
+                self._pre_estimate['spherical'] = self.session.get('spherical')
+            self.session.set('spherical', float(result.to_dict()['spherical']))
         self._mirror = result.attrs.get('mirror')
         if 'dchi2' in result.attrs:
             self._say(f'Estimate: reduced χ² = '

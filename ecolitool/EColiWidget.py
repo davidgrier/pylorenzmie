@@ -3,7 +3,8 @@ from pathlib import Path
 from pylorenzmie.ecolitool.parameters import PARAMETERS
 from pylorenzmie.lmtool.LMWidget import LMWidget
 from pylorenzmie.lmtool.ParameterWidget import ParameterWidget
-from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
+from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
+    AberratedTMatrixLorenzMie)
 
 
 class EColiWidget(LMWidget):
@@ -13,11 +14,12 @@ class EColiWidget(LMWidget):
     ``l_p`` of its cylinder and its index ``n_p``, and its orientation is
     the inclination ``theta`` of its axis from the imaging plane and the
     azimuth ``phi`` of the axis from the x axis of the camera, in radians.
-    The model is a
-    :class:`~pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie`.
+    ``spherical`` is the spherical aberration of the microscope.  The model
+    is an
+    :class:`~pylorenzmie.theory.AberratedTMatrixLorenzMie.AberratedTMatrixLorenzMie`.
     '''
 
-    cls = TMatrixLorenzMie
+    cls = AberratedTMatrixLorenzMie
     uiFile = str(Path(__file__).parent / 'EColiWidget.ui')
     specs = PARAMETERS
 
@@ -26,6 +28,7 @@ class EColiWidget(LMWidget):
     theta: ParameterWidget
     phi: ParameterWidget
     noise: ParameterWidget
+    spherical: ParameterWidget
 
 
 if __name__ == '__main__':  # pragma: no cover

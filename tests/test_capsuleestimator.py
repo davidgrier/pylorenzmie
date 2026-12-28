@@ -1,6 +1,8 @@
 import unittest
+from unittest import mock
 
 import numpy as np
+import pandas as pd
 
 from pylorenzmie.analysis import Hologram
 from pylorenzmie.theory import Instrument, ModelDomainError
@@ -10,6 +12,8 @@ try:
     from pylorenzmie.analysis.CapsuleEstimator import (
         CapsuleEstimator, capsule_radius, capsule_volume)
     from pylorenzmie.analysis.CapsuleTracker import CapsuleTracker
+    from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
+        AberratedTMatrixLorenzMie)
     from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
 except ImportError:                                  # pragma: no cover
     CapsuleEstimator = None
@@ -123,6 +127,62 @@ class TestCapsuleEstimator(unittest.TestCase):
         self.assertLessEqual(estimator.count, 4)
         self.assertAlmostEqual(result['z_p'], TRUTH['z_p'], delta=3.)
 
+    def test_the_effective_sphere_is_not_a_speck(self):
+        # a tiny sphere of a high index scatters like a cell
+        speck = pd.Series({'x_p': 25., 'y_p': 24., 'z_p': 165.,
+                           'a_p': 0.03, 'n_p': 3.1})
+        estimator = CapsuleEstimator(
+            model=TMatrixLorenzMie(instrument=self.instrument))
+        module = 'pylorenzmie.analysis.CapsuleEstimator'
+        found = []
+        for limit in (100., 1.6):
+            with mock.patch(f'{module}.Estimator.estimate',
+                            return_value=speck), \
+                    mock.patch(f'{module}._MAX_INDEX', limit), \
+                    mock.patch(f'{module}._HEIGHTS', (1.,)):
+                found.append(estimator._effective_sphere(
+                    Hologram(self.image)))
+        self.assertGreater(found[0]['n_p'], 1.6)     # what it would be
+        self.assertEqual(found[1]['n_p'], estimator.n_prior)
+        self.assertGreater(found[1]['a_p'], 0.3)
+        self.assertAlmostEqual(found[1]['z_p'], TRUTH['z_p'], delta=30.)
+
+    def test_the_spherical_aberration_is_found_with_the_cell(self):
+        coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))
+        model = AberratedTMatrixLorenzMie(coordinates=coordinates,
+                                          instrument=self.instrument,
+                                          spherical=2.)
+        # lower than the other cell, so that the image has the steep rays
+        truth = {**TRUTH, 'z_p': -60.}
+        model.particle.properties = truth
+        noise = np.random.default_rng(1).normal(size=coordinates.shape[1])
+        image = (model.hologram() + NOISE * noise).reshape(SIZE, SIZE)
+        start = AberratedTMatrixLorenzMie(instrument=self.instrument)
+        estimator = CapsuleEstimator(model=start, vary=('spherical',))
+        result = estimator.estimate(Hologram(image))
+        self.assertAlmostEqual(result['spherical'], 2., delta=0.3)
+        self.assertAlmostEqual(result['z_p'], truth['z_p'], delta=2.)
+        self.assertAlmostEqual(result['a_p'], truth['a_p'], delta=0.05)
+        self.assertLess(estimator.result.best.redchi, 1.15)
+
+    def test_the_aberrations_of_the_model_reach_every_calculator(self):
+        model = AberratedTMatrixLorenzMie(instrument=self.instrument,
+                                          spherical=1.5)
+        estimator = CapsuleEstimator(model=model)
+        coordinates = TMatrixLorenzMie.meshgrid((5, 5))
+        for sphere in (False, True):
+            made = estimator._calculator(coordinates, sphere=sphere)
+            self.assertEqual(made.properties['spherical'], 1.5)
+        made = self.estimator._calculator(coordinates)
+        self.assertNotIn('spherical', made.properties)
+
+    def test_an_aberration_that_the_model_lacks_is_refused(self):
+        estimator = CapsuleEstimator(
+            model=TMatrixLorenzMie(instrument=self.instrument),
+            vary=('spherical',))
+        with self.assertRaises(ValueError):
+            estimator.estimate(Hologram(self.image))
+
     def test_angles_are_canonical(self):
         theta, phi = self.estimate['theta'], self.estimate['phi']
         # canonical form: the same angles, to rounding
@@ -202,6 +262,12 @@ class TestCapsuleTracker(unittest.TestCase):
             theta = frame.pose['theta']
             self.assertAlmostEqual(theta, pose['theta'], delta=0.03)
             self.assertLess(frame.redchi, 1.15)
+
+    def test_the_tracker_has_the_spherical_aberration(self):
+        tracker = self.tracker(spherical=1.5)
+        pose = {k: TRUTH[k] for k in ('x_p', 'y_p', 'z_p', 'theta', 'phi')}
+        model = tracker._model(Hologram(np.ones((9, 9))), pose)
+        self.assertEqual(model.spherical, 1.5)
 
     def test_joint_shape_starts_from_a_shape_nearby(self):
         poses = [{'theta': 0.3}, {'theta': 0.9}]

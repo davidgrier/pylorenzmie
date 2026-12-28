@@ -78,7 +78,9 @@ from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.analysis.Mask import Mask
 from pylorenzmie.analysis.Optimizer import Optimizer
 from pylorenzmie.lib.lmtypes import Properties
-from pylorenzmie.theory import LorenzMie
+from pylorenzmie.theory import AberratedLorenzMie, LorenzMie
+from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
+    AberratedTMatrixLorenzMie)
 from pylorenzmie.theory.LorenzMie import LorenzMie as BaseLorenzMie
 from pylorenzmie.theory.Sphere import ModelDomainError
 from pylorenzmie.theory.Spherocylinder import canonical
@@ -92,6 +94,8 @@ SHAPE = ['a_p', 'l_p', 'n_p']
 _SPHERE = ['x_p', 'y_p', 'z_p', 'a_p', 'n_p']
 #: Starting heights of the effective sphere, relative to the estimate.
 _HEIGHTS = (1., 0.5, -1., -0.5)
+#: Index above which an effective sphere is not that of a cell.
+_MAX_INDEX = 1.6
 _THETAS = np.radians(np.arange(-90., 91., 15.))
 _PHIS = np.radians(np.arange(-75., 91., 15.))      # (-90, 90]
 
@@ -261,7 +265,9 @@ class CapsuleEstimator(BaseEstimator):
     Parameters
     ----------
     model : TMatrixLorenzMie
-        Supplies the instrument.  Its particle is not changed.
+        Supplies the instrument and, if it is an
+        :class:`~pylorenzmie.theory.AberratedTMatrixLorenzMie.AberratedTMatrixLorenzMie`,
+        the aberrations.  Its particle is not changed.
     lengths : tuple of float, optional
         Straight lengths of the seeds, in μm.
         Default: 0.5 to 3 in steps of 0.5.
@@ -278,6 +284,11 @@ class CapsuleEstimator(BaseEstimator):
         A reduced chi-squared above ``1 + sigmas sqrt(2 / npix)`` is not at
         the noise level, and the estimator tries harder, until fits from
         different seeds agree. Default: 3.
+    vary : tuple of str, optional
+        Aberrations of the model that the fit varies with the shape, from
+        their values in ``model``: ``('spherical',)`` for a microscope whose
+        spherical aberration is not known.  The estimate then has them.
+        Default: none.
     check : callable, optional
         Called with no arguments before every hologram that the estimate
         computes.  A caller that wants to stop the estimate (a program that
@@ -306,6 +317,7 @@ class CapsuleEstimator(BaseEstimator):
     subsample: int = 4
     early_fraction: float = 0.25
     sigmas: float = 3.
+    vary: tuple[str, ...] = ()
     check: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
@@ -332,17 +344,23 @@ class CapsuleEstimator(BaseEstimator):
         -------
         result : pandas.Series
             The properties of the best fit: position, shape and
-            orientation (in canonical form).  The reduced chi-squared and
+            orientation (in canonical form), and the aberrations that
+            ``vary`` names.  The reduced chi-squared and
             the evidence for the sign are in :attr:`result`.
 
         Raises
         ------
+        ValueError
+            If ``vary`` names an aberration that the model does not have.
         RuntimeError
             If no fit succeeded, because every shape that was tried is
             beyond what the model computes.
         '''
         start = time.perf_counter()
         instrument = self.model.instrument
+        unknown = set(self.vary) - set(self._aberrations())
+        if unknown:
+            raise ValueError(f'the model has no aberrations {sorted(unknown)}')
         sphere = self._effective_sphere(hologram)
         usable = int(np.sum(~self._excluded(hologram)))
         threshold = 1. + self.sigmas * np.sqrt(2. / usable)
@@ -383,6 +401,35 @@ class CapsuleEstimator(BaseEstimator):
 
     # ------------------------------------------------------------------
 
+    def _aberrations(self) -> dict[str, float]:
+        '''The aberrations of the model: none for a plain calculator.'''
+        model = self.model
+        others = {*model.single().properties, *model.instrument.properties}
+        return {name: number(value)
+                for name, value in model.properties.items()
+                if name not in others}
+
+    def _calculator(self,
+                    coordinates: Any,
+                    sphere: bool = False) -> Any:
+        '''A calculator with the instrument and the aberrations of the model.
+
+        Parameters
+        ----------
+        coordinates : numpy.ndarray
+            Pixel coordinates.
+        sphere : bool, optional
+            For a sphere rather than for a rod. Default: False.
+        '''
+        aberrations = self._aberrations()
+        if aberrations:
+            cls = AberratedLorenzMie if sphere else AberratedTMatrixLorenzMie
+        else:
+            cls = LorenzMie if sphere else TMatrixLorenzMie
+        return self._checked(cls)(coordinates=coordinates,
+                                  instrument=self.model.instrument,
+                                  **aberrations)
+
     def _checked(self, cls: type) -> type:
         '''The calculator class, or a subclass of it that calls
         :attr:`check` before each hologram.'''
@@ -407,9 +454,7 @@ class CapsuleEstimator(BaseEstimator):
     def _model(self, hologram: Hologram, params: dict) -> TMatrixLorenzMie:
         '''A calculator of this instrument, on the pixels of a hologram,
         with the order of the partial waves chosen for the shape.'''
-        calculator = self._checked(TMatrixLorenzMie)
-        model = calculator(coordinates=hologram.flat_coordinates,
-                           instrument=self.model.instrument)
+        model = self._calculator(hologram.flat_coordinates)
         model.properties = params
         model.fix_order()
         return model
@@ -459,9 +504,7 @@ class CapsuleEstimator(BaseEstimator):
         estimator.center = self.center
         estimator.max_shift = self.max_shift
         estimate = estimator.estimate(hologram)
-        calculator = self._checked(LorenzMie)
-        model = calculator(coordinates=hologram.flat_coordinates,
-                           instrument=instrument)
+        model = self._calculator(hologram.flat_coordinates, sphere=True)
         if not np.all(np.isfinite([estimate[k] for k in _SPHERE])):
             # the profile of a small or noisy crop may not give a height:
             # search the pixels instead
@@ -479,7 +522,26 @@ class CapsuleEstimator(BaseEstimator):
                 fit = optimizer.optimize(hologram)
             except ModelDomainError:
                 continue
-            sphere = {k: number(fit[k]) for k in _SPHERE}
+            if number(fit['n_p']) > _MAX_INDEX:
+                # the fit has shrunk the cell to a speck, of which the data
+                # determine only the polarizability: start from the sphere of
+                # the index of a cell that has it, and keep that index
+                speck, cell = (((n / instrument.n_m)**2 - 1.)
+                               / ((n / instrument.n_m)**2 + 2.)
+                               for n in (number(fit['n_p']), self.n_prior))
+                a_p = number(fit['a_p']) * (speck / cell)**(1. / 3.)
+                model.properties = {**start,
+                                    'z_p': number(fit['z_p']),
+                                    'a_p': a_p,
+                                    'n_p': self.n_prior}
+                place = self._optimizer(model,
+                                        hologram,
+                                        [k for k in _SPHERE if k != 'n_p'])
+                try:
+                    fit = place.optimize(hologram)
+                except ModelDomainError:
+                    continue
+            sphere = {k: number(model.properties[k]) for k in _SPHERE}
             sphere['redchi'] = number(fit['redchi'])
             spheres.append(sphere)
         if not spheres:
@@ -516,8 +578,7 @@ class CapsuleEstimator(BaseEstimator):
         coordinates = np.ascontiguousarray(hologram.flat_coordinates[:,
                                                                      pixels])
         data = hologram.flat_data[pixels]
-        calculator = self._checked(TMatrixLorenzMie)
-        model = calculator(coordinates=coordinates, instrument=instrument)
+        model = self._calculator(coordinates)
         n_m = instrument.n_m
         if mode == 'prior':
             n_p = self.n_prior
@@ -584,12 +645,15 @@ class CapsuleEstimator(BaseEstimator):
                   'z_p': sphere['z_p'], 'a_p': seed['a_p'],
                   'l_p': seed['l_p'], 'n_p': seed['n_p'],
                   'theta': seed['theta'], 'phi': seed['phi']}
+        aberrations = self._aberrations()
+        for name in self.vary:
+            params[name] = seed.get(name, aberrations[name])
         model = self._computable(hologram, params)
         candidate = Candidate(sign=sign,
                               params=params,
                               accuracy=model.accuracy)
         early = self.early_fraction
-        everything = POSE + SHAPE
+        everything = POSE + SHAPE + list(self.vary)
         stages = (('pose', POSE, early),
                   ('+ length', POSE + ['l_p'], early),
                   ('+ radius, index', everything, early),

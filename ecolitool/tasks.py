@@ -8,7 +8,8 @@ from pylorenzmie.analysis.CapsuleEstimator import CapsuleEstimator, number
 from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.lmtool.tasks import Cancelled, Snapshot
 from pylorenzmie.theory import Instrument
-from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
+from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
+    AberratedTMatrixLorenzMie)
 
 #: Evidence for the sign of the tilt (chi-squared of the mirror state minus
 #: that of the fit) below which the sign is not determined.
@@ -52,7 +53,8 @@ def run_capsule_estimate(snapshot: Snapshot,
 
     The estimate is the whole staged fit of
     :class:`~pylorenzmie.analysis.CapsuleEstimator.CapsuleEstimator`: the
-    position, the shape and the orientation, which takes 10 to 30 s.
+    position, the shape and the orientation, which takes 10 to 30 s, and the
+    spherical aberration unless the snapshot holds it fixed.
 
     Parameters
     ----------
@@ -91,8 +93,11 @@ def run_capsule_estimate(snapshot: Snapshot,
     hologram = Hologram.from_coordinates(snapshot.data,
                                          snapshot.coordinates,
                                          snapshot.saturated)
-    estimator = CapsuleEstimator(model=TMatrixLorenzMie(instrument=instrument),
-                                 check=check)
+    model = AberratedTMatrixLorenzMie(
+        instrument=instrument,
+        spherical=number(properties['spherical']))
+    vary = () if 'spherical' in snapshot.fixed else ('spherical',)
+    estimator = CapsuleEstimator(model=model, vary=vary, check=check)
     estimator.center = (number(properties['x_p']),
                         number(properties['y_p']))
     estimator.exclude = hologram.excluded

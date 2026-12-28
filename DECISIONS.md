@@ -52,6 +52,16 @@ history: `git show 2d2d0a2:TODO.md`.
   sphere by 0.4 nm: only a camera that is rotated by 90 degrees matters.  The holograms that ship with the package do not
   tell the direction.  The orientation of a cell is measured from the x axis
   of the camera, so that it does not depend on the setting.
+- **The model of a cell has spherical aberration, set for the microscope**
+  (2026-12-27).  In `Aberrated`, because its phase agrees with a lens model
+  on both sides of the focal plane.  Fits of eight recorded cells of E. coli
+  that vary it lower chi-squared by up to 11% (regions of 60 to 80 pixels),
+  and the radius goes from 0.57-0.83 to 0.42-0.68 um and the index from
+  1.338-1.351 to 1.343-1.374.  Ten simulated cells on recorded backgrounds
+  give the coefficient to 0.15, also where it is zero.  A simulated cell that
+  has 2.0 and is fitted with none comes out 0.12 to 0.23 um too large in
+  radius, 0.013 to 0.037 too low in index and 12 to 15 pixels too far from
+  the plane.  A region of 40 pixels does not determine it.
 - **A fitted piston is a diagnostic.**  `Aberrated` has it, and fits hold it
   fixed until it is freed, because it has no physical explanation yet and is
   nearly degenerate with the index of the particle.

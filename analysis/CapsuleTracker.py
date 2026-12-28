@@ -47,6 +47,7 @@ References
 from dataclasses import dataclass
 from collections.abc import Sequence
 import logging
+from typing import Any
 
 import numpy as np
 from scipy.optimize import least_squares
@@ -58,9 +59,10 @@ from pylorenzmie.analysis.CapsuleEstimator import (POSE,
 from pylorenzmie.analysis.Hologram import Hologram
 from pylorenzmie.lib.lmtypes import Image
 from pylorenzmie.theory import Instrument
+from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
+    AberratedTMatrixLorenzMie)
 from pylorenzmie.theory.Sphere import ModelDomainError
 from pylorenzmie.theory.Spherocylinder import canonical
-from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +102,10 @@ class CapsuleTracker:
     fraction : float, optional
         Fraction of the pixels that :meth:`track` fits.  With fewer pixels
         a frame is fitted faster and its pose is less certain.  Default: 1.
+    spherical : float, optional
+        Spherical aberration of the microscope, in wavelengths (see
+        :func:`~pylorenzmie.theory.Aberrated.Aberrated`), which is held
+        fixed.  Default: 0.
 
     Attributes
     ----------
@@ -110,16 +116,19 @@ class CapsuleTracker:
     instrument: Instrument
     shape: dict
     fraction: float = 1.
+    spherical: float = 0.
 
     def __post_init__(self) -> None:
         self.nmax: int | None = None
 
     def _model(self,
                hologram: Hologram,
-               pose: dict) -> TMatrixLorenzMie:
+               pose: dict) -> Any:
         '''A calculator for a frame, at the shape of the tracker.'''
-        model = TMatrixLorenzMie(coordinates=hologram.flat_coordinates,
-                                 instrument=self.instrument)
+        model = AberratedTMatrixLorenzMie(
+            coordinates=hologram.flat_coordinates,
+            instrument=self.instrument,
+            spherical=self.spherical)
         model.properties = {**pose, **self.shape}
         if self.nmax is None:
             self.nmax = model.fix_order()
@@ -127,7 +136,7 @@ class CapsuleTracker:
         return model
 
     @staticmethod
-    def _fit(model: TMatrixLorenzMie,
+    def _fit(model: Any,
              hologram: Hologram,
              start: dict,
              shape: dict,

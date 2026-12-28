@@ -302,6 +302,9 @@ held fixed by `fix_order()`.  The Bessel tables are serial on purpose: a
 `prange` there aborted Numba when a fit thread and the preview ran together;
 launch every parallel region under `numbaLorenzMie._PARALLEL_LOCK`.
 
+**`AberratedTMatrixLorenzMie`** — `Aberrated(TMatrixLorenzMie)`, the model of
+`ecolitool`.
+
 **`LorenzMie(LMObject)`** — core scattering calculator (`method = 'numpy'`).
 Takes `coordinates`, `particle`, and `instrument`; exposes `field()` and
 `hologram()`. The class attribute `method` is used to match calculators with

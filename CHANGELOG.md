@@ -8,6 +8,11 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Added
 
+* `AberratedTMatrixLorenzMie` is the model of a rod-like cell with the
+  aberrations of the microscope.  `CapsuleEstimator` uses those of its model
+  and can fit them (`vary=('spherical',)`), `CapsuleTracker` takes
+  `spherical`, and `ecolitool` has a control for it: Estimate fits it if it
+  is not fixed.
 * `CellLocalizer` sizes the box of a cell by the reach of its fringes above
   the background near it.  `ecolitool` uses it: its regions were several
   times too large where the background is uneven.
@@ -70,6 +75,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* `CapsuleEstimator` no longer fails when the sphere that it starts from
+  shrinks to a speck of a high index, which scatters like the cell.
 * `CapsuleEstimator` leaves out a fit that ends at a shape that the model
   cannot compute.  One such fit used to end the estimate with an error.
 * `TMatrixLorenzMie` computes a cell below the focal plane (a negative

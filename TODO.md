@@ -226,26 +226,27 @@ Open work only.  What has been decided, tried or measured is in
       example, require a minimum number of ring crossings in the radial profile)
 
 - [ ] **`CapsuleEstimator` on real cells.**  `utilities/data/ecoli.png` is the
-      first of six frames of swimming cells (0.64 um, 0.173 um/pixel, water).
-      With regions of 40 pixels all eight estimates tried, of four cells in
-      the first and the last frame, end in 20 to 53 s on two threads, at 136
-      to 191 pixels below the focal plane.  Open:
-      - Spherical aberration.  The height depends on the region (-148, -154
-        and -194 pixels for regions of 40, 55 and 81).  In a weak-scattering
-        model with a lens, a phase `beta (q / k)^4` steadies it and lowers
-        chi-squared for three cells of four; `beta` is about 115 rad at -135
-        pixels, 85 at -150 and 0 at -195, as if the light went through layers
-        of other indexes.  A free magnification does not do this.
-      - The size.  `a_p` is 0.58 to 0.78 um and `n_p` 1.340 to 1.354, large and
-        dilute for E. coli.  Neither the optics, the background, the aperture
-        nor the aberration explains it: eight synthetic cells on empty parts
-        of the frames come back within 0.04 um and 0.006.  Look for blur.
+      first of six frames of swimming cells (0.64 um, 0.173 um/pixel, water),
+      fitted with a spherical aberration of 2 (see `DECISIONS.md`).  Open:
+      - The coefficient: 1.9 to 2.5 for six of eight cells in regions of 60
+        and 80 pixels, 1.2 to 1.5 for the cell near (700, 810) in both frames.
+        See whether it is one number for the microscope or changes with depth.
+      - The size has not been compared with another measurement.
       - The noise.  `estimate_noise` gives 0.0099, and the residuals of the
         fits are 0.022, because neighboring pixels share noise.  `ecolitool`
         then calls the fit poor, and the evidence for the sign of the tilt is
         about five times too large.
       - The regions of `CellLocalizer` (81 to 107 pixels here) reach the marks
-        that the background subtraction leaves beside the cells.
+        that the background subtraction leaves beside the cells, and make an
+        estimate slow: one took more than 110 s at 80 pixels.
+- [ ] **The sign of the aberrations below the focal plane.**  For `z_p < 0`,
+      `Distorted` and `Aberrated` agree only if the coefficient changes sign
+      (all five aberrations, spheres and rods).  A phase in the pupil of a lens
+      agrees with `Aberrated` for spherical aberration.  Below the plane a ray
+      reaches the image on the other side of the particle, so the generators
+      of `Distorted` lack a sign of `z_p`, and the odd terms of `Aberrated`
+      (coma and distortion) probably do too.  Settle it with the operator
+      formalism before changing either.
 
 ## ml
 

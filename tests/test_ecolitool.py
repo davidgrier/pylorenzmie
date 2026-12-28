@@ -181,6 +181,19 @@ class TestFlipTilt(EColiToolTestCase):
         for name, value in first.items():
             self.assertEqual(tool.session.get(name), value, name)
 
+    def test_an_estimate_sets_the_aberration_only_if_it_is_free(self):
+        for fixed in (True, False):
+            tool = self.loaded()
+            tool.session.setFixed('spherical', fixed)
+            values = {name: tool.session.get(name)
+                      for name in tool.particles.ESTIMATED}
+            tool._pre_estimate = dict(values)
+            tool._onEstimated(pd.Series({**values, 'spherical': 1.5}))
+            expected = 0. if fixed else 1.5
+            self.assertEqual(tool.session.get('spherical'), expected)
+            tool.undoEstimate()
+            self.assertEqual(tool.session.get('spherical'), 0.)
+
     def test_flip_leaves_another_cell_where_it_is(self):
         tool = self.loaded()
         other = {'x_p': 31., 'y_p': 30., 'z_p': 181., 'theta': -0.5,

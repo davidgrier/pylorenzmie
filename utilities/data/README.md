@@ -11,8 +11,10 @@ The holograms that ship with the package.
   * Magnification: 0.173 um/pixel
   * Medium: water, index 1.3315
   * Background: 100 (measured: the median of the image)
-  * Height to start from: -150 pixels.  The sharp cells are below the focal
-    plane, at 135 to 200 pixels according to the fits.
+  * Spherical aberration: 2.0 (measured: fits of eight cells in two frames
+    that vary it give 1.2 to 2.5, six of them 1.9 to 2.5)
+  * Height to start from: -140 pixels.  The sharp cells are below the focal
+    plane, at 125 to 190 pixels according to the fits.
 
   Not known: the position of the focal plane in the sample, the polarization,
   and the true size and pose of the cells.  The bright marks beside the cells

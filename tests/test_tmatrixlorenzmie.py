@@ -11,6 +11,8 @@ from pylorenzmie.theory.Spherocylinder import Spherocylinder
 
 try:
     from pylorenzmie.theory import _capsulefield, _tmatrix
+    from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
+        AberratedTMatrixLorenzMie)
     from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
 except ImportError:                                  # pragma: no cover
     TMatrixLorenzMie = None
@@ -105,6 +107,30 @@ class TestTMatrix(unittest.TestCase):
         for n in (0, 1, 5, 20):
             self.assertTrue(close(j[n], spherical_jn(n, x), 1e-10, 1e-14))
             self.assertTrue(close(y[n], spherical_yn(n, x), 1e-10, 1e-14))
+
+
+@unittest.skipIf(TMatrixLorenzMie is None, 'numba is not available')
+class TestAberratedTMatrixLorenzMie(unittest.TestCase):
+
+    def test_a_rod_of_no_length_is_an_aberrated_sphere(self):
+        from pylorenzmie.theory import AberratedLorenzMie
+        coordinates = TMatrixLorenzMie.meshgrid((41, 41))
+        for z_p in (60., -60.):
+            holograms = []
+            for cls in (AberratedLorenzMie, AberratedTMatrixLorenzMie):
+                model = cls(coordinates=coordinates, spherical=1.2)
+                model.properties = {'x_p': 20., 'y_p': 19., 'z_p': z_p,
+                                    'a_p': 0.5, 'n_p': 1.42}
+                if cls is AberratedTMatrixLorenzMie:
+                    model.properties = {'l_p': 0.}
+                holograms.append(model.hologram())
+            sphere, rod = holograms
+            self.assertLess(np.max(np.abs(rod - sphere)), 1e-6)
+
+    def test_it_can_be_pickled(self):
+        import pickle
+        model = AberratedTMatrixLorenzMie(spherical=1.2)
+        self.assertEqual(pickle.loads(pickle.dumps(model)).spherical, 1.2)
 
 
 @unittest.skipIf(TMatrixLorenzMie is None, 'numba is not available')
