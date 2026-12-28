@@ -235,6 +235,25 @@ class TestBenchmarkCells(unittest.TestCase):
         self.assertFalse(high['pose'])
 
 
+class TestMakeScreenshots(unittest.TestCase):
+
+    def test_the_guides_show_the_pictures_that_it_makes(self):
+        load('make_screenshots')            # does not do its work
+        source = (TOOLS / 'make_screenshots.py').read_text(encoding='utf-8')
+        for page, names in (('lmtool', ('Image', 'Particles', 'Profile',
+                                        'Fit')),
+                            ('ecolitool', ('image', 'fit'))):
+            text = (ROOT / 'docs' / f'{page}.rst').read_text(encoding='utf-8')
+            for name in names:
+                with self.subTest(page=page, name=name):
+                    self.assertIn(f"'{name.lower()}'", source)
+                    picture = (f'lmtool/LMTool_{name}Widget.png'
+                               if page == 'lmtool' else
+                               f'tutorials/ecolitool_{name}.png')
+                    self.assertIn(picture, text)
+                    self.assertTrue((ROOT / 'docs' / picture).is_file())
+
+
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()
 

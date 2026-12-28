@@ -94,7 +94,7 @@ class TestExamples(unittest.TestCase):
 
     def test_the_examples_are_found(self):
         names = {page.name for page in pages()}
-        self.assertLessEqual({'README.md', 'index.rst', 'quickstart.rst',
+        self.assertLessEqual({'README.md', 'quickstart.rst',
                               'conventions.rst', 'training.rst'}, names)
         for page in pages():
             marker = ('```python' if page.suffix == '.md'

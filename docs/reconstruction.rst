@@ -3,7 +3,8 @@ Holographic reconstruction
 
 A hologram looks like a flat pattern of rings, but it encodes the light
 scattered by everything in the sample, in three dimensions.
-:class:`~pylorenzmie.reconstruction.RayleighSommerfeld.RayleighSommerfeld` recovers that light.  From a single hologram it can
+:class:`~pylorenzmie.reconstruction.RayleighSommerfeld.RayleighSommerfeld`
+recovers that light.  From a single hologram it can
 
 * **refocus** the image at any height, after the experiment is over;
 * **reconstruct a volume** that shows where objects are and what shape they

@@ -15,13 +15,14 @@ this directory is a package without an `__init__.py`.
   that is poor, one with the full model, in a thread.
 - `tracking.py` follows a cell through a sequence of image files, in a
   thread, for the Track Cell action, and fits its shape to several of them,
-  for Refine Shape.
+  for Refine Shape.  For Track All Cells it runs `CellTracker`, which finds
+  and follows every cell.
 - `launch.py`, `arguments.py` and `__main__.py` start the program, with
   the splash screen and the exception hook of `lmtool`.  Without a file they
   open `ecoli.png` of `utilities/data`, with the settings beside it.
 
 The literature that the model and the fits follow is listed at the end of
-`docs/ecolitool.rst` and in the docstrings of `theory/_tmatrix.py`,
+`docs/references.rst` and in the docstrings of `theory/_tmatrix.py`,
 `theory/TMatrixLorenzMie.py`, `analysis/CapsuleEstimator.py`,
 `reconstruction/RayleighSommerfeld.py` and
 `analysis/CapsuleTracker.py`.

@@ -1,8 +1,12 @@
 Architecture
 ============
 
+This page is for people who want to change or extend pylorenzmie.  It says what
+the parts are, and how they work together.  To use the package, start with
+:doc:`quickstart`.
+
 pylorenzmie computes holograms of colloidal particles with Lorenz-Mie theory
-and fits recorded holograms to them.  The pipeline is
+and fits them to recorded holograms.  The pipeline is
 
 **coordinates** → **compute a hologram** → **detect features** →
 **estimate parameters** → **optimize the fit**
@@ -24,7 +28,10 @@ and the packages follow it.
         |
    lib           LMObject, meshgrid, ...  shared base classes and tools
 
-``lmtool`` is a graphical application on top of all of them.
+``reconstruction`` stands beside the pipeline.  It refocuses holograms without
+a model of what is in them, and depends on ``theory`` only for the instrument.
+``lmtool`` and ``ecolitool`` are the graphical applications on top of all of
+them.
 
 The base class
 --------------
@@ -60,8 +67,13 @@ checks that its own ``method`` is part of the model's.
 aberrations of the microscope as phase factors, and
 :func:`~pylorenzmie.theory.Distorted.Distorted` applies them as the exact
 distortions of the operator formalism (NumPy and Numba calculators).  Which
-calculator ``pylorenzmie.theory`` exports as ``LorenzMie`` is decided when the package is imported; see the
-theory page of the API reference.
+calculator ``pylorenzmie.theory`` exports as ``LorenzMie`` is decided when the
+package is imported; see :doc:`api/theory`.
+
+A :class:`~pylorenzmie.theory.Spherocylinder.Spherocylinder`, the model of a
+rod-like cell, has no Mie coefficients.  It has a calculator of its own,
+:class:`~pylorenzmie.theory.TMatrixLorenzMie.TMatrixLorenzMie`, which needs
+Numba.
 
 Single precision
 ~~~~~~~~~~~~~~~~
@@ -85,7 +97,7 @@ partial-wave sum accurate in single precision:
 
 The Metal, Triton and CuPy kernels all make these two choices.  The error of
 a hologram is then far below the noise of a camera: typically less than 1e-5
-for radii of 0.5 to 5 um at heights of 100 to 700 pixels, and 3e-3 at worst.
+for radii of 0.5 to 5 μm at heights of 100 to 700 pixels, and 3e-3 at worst.
 It grows as the sphere approaches the focal plane.
 ``test_single_precision_is_accurate`` in ``tests/test_torchlorenzmie.py``
 checks it.
@@ -102,15 +114,24 @@ localizer that creates a feature for every particle it finds.  The steps of a
 frame (``detect``, ``estimate``, ``optimize``) can be run one at a time, which
 is how an estimator or an optimizer is adjusted for a particular sample.
 
-Five estimators produce starting values:
+Five estimators produce starting values for spheres:
 :class:`~pylorenzmie.analysis.Estimator.Estimator` (from the fringes),
 :class:`~pylorenzmie.analysis.DEEstimator.DEEstimator` (global search),
 :class:`~pylorenzmie.analysis.RadialEstimator.RadialEstimator` (global search
-on the radial profile) and
+on the radial profile),
 :class:`~pylorenzmie.analysis.PairEstimator.PairEstimator` (global search for
 two spheres) and
 :class:`~pylorenzmie.analysis.MLPEstimator.MLPEstimator` (a trained network).
 :class:`~pylorenzmie.analysis.Mask.Mask` selects the pixels that a fit uses.
+
+Rod-like cells have a pipeline of their own.
+:class:`~pylorenzmie.analysis.FastCapsuleEstimator.FastCapsuleEstimator` starts
+from a reconstruction and fits a cell that scatters weakly in a fraction of a
+second, and :class:`~pylorenzmie.analysis.CellTracker.CellTracker` uses it for
+every cell in a movie.
+:class:`~pylorenzmie.analysis.CapsuleEstimator.CapsuleEstimator` and
+:class:`~pylorenzmie.analysis.CapsuleTracker.CapsuleTracker` do the same with
+the full model, and take much longer.
 
 A :class:`~pylorenzmie.analysis.CATCHAnalyzer.CATCHAnalyzer`, which needs the
 optional package CATCH, does the first two steps at once: it finds the
@@ -135,8 +156,11 @@ Layout of the repository
                         circle transform, type aliases
 ``theory/``             particles, the instrument, the calculators
 ``analysis/``           holograms, features, frames, estimators, the optimizer
+``reconstruction/``     refocusing and deconvolution, without a model
 ``utilities/``          normalization, running median, example holograms
-``lmtool/``             the graphical application
+``lmtool/``             the graphical application for spheres
+``ecolitool/``          the graphical application for rod-like cells
+``tools/``              scripts that make files of the package, and benchmarks
 ``tests/``              unit tests
 ``docs/``               these pages, the notebooks and the tutorial images
 ======================  ====================================================

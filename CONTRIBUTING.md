@@ -36,8 +36,8 @@ To check the code without Numba, use a throwaway environment with only
   parameter. Lengths are in micrometers, except coordinates in an image, which
   are in pixels (see the conventions page).
 * Annotate the signatures. The package ships `py.typed`, so the annotations are
-  part of the interface. `mypy` is advisory, not a requirement: it still
-  reports problems that are internal to the package.
+  part of the interface. `pyright` checks them in continuous
+  integration.
 
 ## Tests
 
@@ -49,16 +49,16 @@ hardware or an optional package must skip when it is absent
 continuous-integration machines must say so in its documentation. A numerical
 change is checked against the NumPy calculator, which is the reference.
 
-The suite takes about a minute.  A test that needs more than a few seconds
-is a reason to make it smaller, not to move it: the tests that ran for a
-minute each in a `tests/slow` directory did so for a search that their
-assertions did not look at.  The JAX tests are the one set that the default
-run leaves out, because JAX is optional; `python -m pytest -o addopts=` runs
-them.  Continuous integration lints the code and the workflows, checks the
-types, runs the tests on Python 3.11 to 3.14, with Numba and once without,
-runs the whole suite with Qt on each binding and (in a workflow of its own,
-which does not hold up a release) on macOS, with coverage in
-one job (which fails below the threshold in `pyproject.toml`), runs the JAX
+The suite takes several minutes, most of them for the fits of rod-like cells.
+A test that needs more than a few seconds is a reason to make it smaller, not
+to move it: the tests that ran for a minute each in a `tests/slow` directory
+did so for a search that their assertions did not look at.  The JAX tests are
+the one set that the default run leaves out, because JAX is optional; `python
+-m pytest -o addopts=` runs them.  Continuous integration lints the code and
+the workflows, checks the types, runs the tests on Python 3.11 to 3.14, with
+Numba and once without, runs the whole suite with Qt on each binding and (in a
+workflow of its own, which does not hold up a release) on macOS, with coverage
+in one job (which fails below the threshold in `pyproject.toml`), runs the JAX
 tests, installs the wheel outside the checkout, and builds the documentation
 with warnings as errors.
 
@@ -70,8 +70,9 @@ with `python -m sphinx -b html docs docs/_build/html`, and run the examples in
 the docstrings; a doctest keeps an example honest. The Python examples of the
 README and of the guides are run by `tests/test_docs.py`. A choice that
 somebody might make again, and the measurements behind it, go into
-`DECISIONS.md`; open work goes into `TODO.md`. A change that users can see goes into `CHANGELOG.md` under
-*Unreleased*, and a breaking change says how to update.
+`DECISIONS.md`; open work goes into `TODO.md`. A change that users can see goes
+into `CHANGELOG.md` under *Unreleased*, and a breaking change says how to
+update.
 
 ## Commits and pull requests
 
@@ -87,8 +88,8 @@ somebody might make again, and the measurements behind it, go into
 ## Releasing (maintainers)
 
 `pyproject.toml` holds the only copy of the version. To release: update
-`CHANGELOG.md`, change `version` in `pyproject.toml`, push to `master`, wait for
-continuous integration to pass, then tag and push the tag:
+`CHANGELOG.md`, change `version` in `pyproject.toml`, push to `master`, wait
+for continuous integration to pass, then tag and push the tag:
 
 ```sh
 git tag -a vX.Y.Z -m "pylorenzmie X.Y.Z" && git push origin vX.Y.Z

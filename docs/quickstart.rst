@@ -1,6 +1,11 @@
 Quickstart
 ==========
 
+This page computes the hologram of a sphere, fits a recorded one, and then
+analyzes a whole image.  The images in the examples, ``crop.png`` and
+``image.png``, stand for your own.  To try the package without writing code,
+start with :doc:`lmtool`.
+
 Installation
 ------------
 
@@ -37,13 +42,13 @@ Computing a hologram
 
    # Describe the microscope
    instrument = Instrument()
-   instrument.wavelength = 0.447      # vacuum wavelength [um]
-   instrument.magnification = 0.048   # image scale [um/pixel]
+   instrument.wavelength = 0.447      # vacuum wavelength [μm]
+   instrument.magnification = 0.048   # image scale [μm/pixel]
    instrument.n_m = 1.340             # medium refractive index
 
    # Describe the particle
    particle = Sphere()
-   particle.a_p = 0.75    # radius [um]
+   particle.a_p = 0.75    # radius [μm]
    particle.n_p = 1.45    # refractive index
    particle.r_p = [100, 100, 200]   # position [pixels]
 
@@ -82,6 +87,23 @@ Fitting a hologram
    feature = Feature(Hologram(data), model=model)
    result = feature.optimize()
    print(result)    # fitted values, uncertainties and goodness of fit
+
+The starting values here were written by hand.  To search for them instead,
+call ``feature.estimate()`` before ``feature.optimize()``, and say what is
+known about the sample:
+
+.. code-block:: python
+
+   feature.estimator.bounds = {'z_p': (50, 1000),     # height [pixels]
+                               'a_p': (0.25, 3.),     # radius [μm]
+                               'n_p': (1.35, 1.8)}    # refractive index
+   feature.estimate()
+   result = feature.optimize()
+
+The search is random, and without bounds it covers radii up to 10 μm and any
+index from 1 to 3.  It then sometimes ends at a particle that is nothing like
+the real one.  Such a fit has a reduced chi-squared (``redchi``) several times
+that of the others.
 
 Choosing how to fit
 ~~~~~~~~~~~~~~~~~~~
@@ -155,8 +177,8 @@ A fit improves the starting values; it does not search.  The hologram of a
 sphere of a few micrometers has ripples in its dependence on the radius and
 the index, and a fit that starts in the wrong ripple ends in a local minimum,
 with a reduced chi-squared (``redchi``) well above 1.  Starting values within
-2% are close enough for a radius of 1 um or less.  For 2 um they lead to the
-right fit about half of the time, and for 3 um hardly ever: the radius must
+2% are close enough for a radius of 1 μm or less.  For 2 μm they lead to the
+right fit about half of the time, and for 3 μm hardly ever: the radius must
 then be known to about 0.3%.  The estimators of ``pylorenzmie.analysis`` do
 not reliably start that close.  Check ``redchi`` of a fit of a large sphere,
 and do not trust its uncertainties when ``redchi`` is far above 1.
@@ -174,6 +196,20 @@ Analyzing a full frame
    data /= data.mean()
    results = frame.analyze(data)
    print(results)   # pandas.DataFrame with one row per particle
+
+The bounds of the search matter here too.  Take the steps one at a time to set
+them:
+
+.. code-block:: python
+
+   frame.data = data
+   frame.detect()
+   for feature in frame.features:
+       feature.estimator.bounds = {'z_p': (50, 1000),
+                                   'a_p': (0.25, 3.),
+                                   'n_p': (1.35, 1.8)}
+   frame.estimate()
+   results = frame.optimize()
 
 Each particle that is detected is fitted on its own, even if its pattern
 overlaps another's.  Two particles too close to be told apart can be fitted

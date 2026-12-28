@@ -6,8 +6,36 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+### Breaking changes
+
+* `hologram()` of the calculators, and `batch_hologram()`, have no
+  `cartesian` argument: an intensity does not depend on the components of
+  the field.  `cartesian=False` gave a wrong hologram, because the incident
+  wave was added to the radial component.  `field()` still has it.
+* A misspelled name is an error.  Setting the `properties` of any object
+  with a name that it does not have raises a `ValueError` and sets nothing
+  (it was ignored, except by a calculator), and so does a name in `fixed` or
+  `variables` of an `Optimizer` that the model does not have: `fixed=['np']`
+  left `n_p` free.  To update, remove names that do not belong to the object.
+* `Mask.apply` raises a `ValueError` if `exclude` does not have the shape of
+  the hologram, in place of fitting the pixels that were to be left out.
+* `field(cartesian=False)` raises a `ValueError` for more than one particle.
+  It added components that refer to different centers.
+
 ### Added
 
+* `CellTracker` finds, fits and follows every rod-like cell in a sequence of
+  holograms, in several processes, and gives each cell one shape from all of
+  its images.  It needs to know only the microscope.  A guide,
+  `docs/celltracker.rst`, describes it.
+* `ecolitool` has Track All Cells, which runs `CellTracker` on a sequence of
+  images, draws the path of each cell, and lists the cells of the image that is
+  shown.  Save Track saves all of them.
+* `RayleighSommerfeld.find` finds the objects in a whole image from the places
+  where refocused light is bright, and tells patterns that overlap apart.
+* `FastCapsuleEstimator` computes the hologram of a cell (`hologram`), gives
+  covariances (`attrs['covariance']`), and can start from a known pose alone
+  (`search=False`) or give up on what is not like a cell (`least`).
 * `pylorenzmie.reconstruction.RayleighSommerfeld` refocuses a hologram and
   deconvolves the volume (Dixon, Cheong and Grier, 2011), without a model of
   the objects in it, and finds the height, the side of the focal plane and the
@@ -42,15 +70,6 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
-* `CellTracker` finds, fits and follows every rod-like cell in a sequence of
-  holograms, in several processes, and gives each cell one shape from all of
-  its images.  It needs to know only the microscope.  A guide,
-  `docs/celltracker.rst`, describes it.
-* `RayleighSommerfeld.find` finds the objects in a whole image from the places
-  where refocused light is bright, and tells patterns that overlap apart.
-* `FastCapsuleEstimator` computes the hologram of a cell (`hologram`), gives
-  covariances (`attrs['covariance']`), and can start from a known pose alone
-  (`search=False`) or give up on what is not like a cell (`least`).
 * `ecolitool` estimates a cell in a few seconds rather than minutes: Estimate
   runs `FastCapsuleEstimator`, and the T-matrix only to score the result, or
   to fit it if it is poor.  It keeps parameters of the shape that are fixed.
@@ -81,23 +100,12 @@ All notable changes to pylorenzmie are recorded here. The format follows
   do; it takes about half the time or less there, for the same result.
 * `ecolitool` started without a file opens an example, a recorded hologram
   of *E. coli* with its optics, in place of asking for a file.
-* A misspelled name is an error.  Setting the `properties` of any object
-  with a name that it does not have raises a `ValueError` and sets nothing
-  (it was ignored, except by a calculator), and so does a name in `fixed` or
-  `variables` of an `Optimizer` that the model does not have: `fixed=['np']`
-  left `n_p` free.  To update, remove names that do not belong to the object.
-* `Mask.apply` raises a `ValueError` if `exclude` does not have the shape of
-  the hologram, in place of fitting the pixels that were to be left out.
 * `Frame.estimate` and `Frame.optimize` go on when a particle fails.  Its row
   has empty values and `success` False, and a warning in the log says why;
   the exception used to end the frame and lose the other fits.
 * `RadialMask` selects the `fraction` that it is given (0.3 selected 47% of
   the pixels, and 0.5 selected 75%), so a fit with it uses fewer pixels than
   before.
-* `hologram()` of the calculators, and `batch_hologram()`, have no
-  `cartesian` argument: an intensity does not depend on the components of
-  the field.  `cartesian=False` gave a wrong hologram, because the incident
-  wave was added to the radial component.  `field()` still has it.
 * `cupyOptimizer(double_precision=None)`, the default, leaves the precision
   of the model as it is.  It used to set single precision.
 
@@ -191,8 +199,6 @@ All notable changes to pylorenzmie are recorded here. The format follows
 * `Frame.bboxes` is empty after new `data`, as `features` is.
 * Two `Mask` objects, or two estimators, that have an `exclude` can be
   compared, and estimators that differ in `exclude` or `center` are not equal.
-* `field(cartesian=False)` raises a `ValueError` for more than one particle.
-  It added components that refer to different centers.
 * `TMatrixLorenzMie` refuses a shape whose field does not converge in double
   precision (`ModelDomainError`; `max_error`, 0.01, limits `accuracy`).  Large
   cells, from `k r_max` of 22 to 35 depending on the shape and the index,
@@ -205,8 +211,22 @@ All notable changes to pylorenzmie are recorded here. The format follows
   version that the package accepts, when `ecolitool` solved the system of the
   T-matrix: a bus error that ended the process.
 
+* `RayleighSommerfeld.deconvolve` refuses heights that are not evenly spaced,
+  for which the volume was wrong.
+* Track Cell of `ecolitool` keeps the images that are done when it comes to one
+  that cannot be fitted, such as a blank one.
+* `Frame` says how to give it an estimator: a class such as `DEEstimator`, which
+  needs a model, does not do.
+
 ### Documentation
 
+* The README and the front page say what pylorenzmie is for and where to start,
+  the literature has a page of its own, and the guides to `lmtool` and
+  `ecolitool` begin with how to use them.  The pictures show the programs as
+  they are; `tools/make_screenshots.py` makes them.
+* The quickstart shows how to set the bounds of a search, without which it can
+  end at a particle that is nothing like the real one.
+* The documentation has the colors of NYU, also in dark mode.
 * `DECISIONS.md` has the choices that have been made and the measurements
   behind them; `TODO.md` has only open work.
 * The guides say which calculator and solver to choose, without tables of

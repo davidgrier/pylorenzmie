@@ -1,4 +1,4 @@
-# pylorenzmie
+# pylorenzmie: holographic microscopy with Lorenz-Mie theory
 
 [![PyPI version](https://img.shields.io/pypi/v/pylorenzmie)](https://pypi.org/project/pylorenzmie/)
 [![Python versions](https://img.shields.io/pypi/pyversions/pylorenzmie)](https://pypi.org/project/pylorenzmie/)
@@ -7,176 +7,158 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20784723.svg)](https://doi.org/10.5281/zenodo.20784723)
 [![Tests](https://github.com/davidgrier/pylorenzmie/actions/workflows/test.yml/badge.svg)](https://github.com/davidgrier/pylorenzmie/actions/workflows/test.yml)
 
-Python routines for tracking and characterizing colloidal particles
-with in-line holographic video microscopy (HVM)
+**pylorenzmie** measures microscopic objects from their holograms.  In an in-line
+holographic microscope, the light that an object scatters interferes with the
+rest of the laser beam, and a camera records the pattern of rings.  Fitting
+that pattern with the theory of light scattering gives the position of a
+colloidal sphere in three dimensions, its size and its refractive index, all
+from a single image.
 
-## What pylorenzmie does
-`pylorenzmie` provides a set of python classes for interacting with and
-analyzing holographic microscopy data. The hologram of a colloidal
-particle encodes comprehensive information about the particle's size,
-composition, and location in three dimensions. This package extracts
-that information by fitting a recorded hologram to a generative model
-based on the Lorenz-Mie theory of light scattering.
+<img src="https://raw.githubusercontent.com/davidgrier/pylorenzmie/master/docs/lmtool/LMTool_FitWidget.png" width="75%" alt="The program lmtool, showing the recorded hologram of a sphere, the fitted model, and the difference between them">
 
-It also [reconstructs the light in a volume](https://pylorenzmie.readthedocs.io/en/latest/reconstruction.html)
-by Rayleigh-Sommerfeld back-propagation and deconvolution, which needs no model
-of the object: it shows the shapes of irregular objects such as protein
-aggregates, and refocuses a hologram at any height.
+*The hologram of a micrometer-scale sphere (left), the fitted model (center)
+and what the model leaves (right), in the interactive program `lmtool`.*
 
-<img src="https://raw.githubusercontent.com/davidgrier/pylorenzmie/master/docs/tutorials/crop.png" alt="Typical Hologram"
-width="200"/>
+## Features
 
-## Documentation
-The documentation is on [Read the Docs](https://pylorenzmie.readthedocs.io/en/stable/):
+- **Fits with a physical model.**  Spheres, coated spheres, clusters and
+  rod-like cells, with uncertainties for every parameter.
+- **Whole images.**  Find every particle in an image and fit them all.
+- **Reconstruction without a model.**  Refocus a hologram at any height, or
+  see the shape of a protein aggregate in three dimensions.
+- **Bacteria.**  Measure every swimming cell in a movie: position,
+  orientation, length and width.
+- **Interactive programs.**  `lmtool` for spheres and `ecolitool` for cells
+  need no programming.
+- **Speed.**  Compiled code for the processor, and optional support for
+  NVIDIA and Apple GPUs.
+- **Real microscopes.**  Models of the aberrations of the lens, and care for
+  dark counts, saturated pixels and uneven illumination.
 
-* the [quickstart](https://pylorenzmie.readthedocs.io/en/stable/quickstart.html)
-  shows how to compute and fit holograms,
-* the [API reference](https://pylorenzmie.readthedocs.io/en/stable/api/theory.html)
-  describes the classes, and
-* the [changelog](https://github.com/davidgrier/pylorenzmie/blob/master/CHANGELOG.md)
-  lists what changed in each release and how to update.
+## Installation
 
-The tutorial notebooks are rendered on GitHub:
+```sh
+pip install "pylorenzmie[numba,pyqt6]"
+lmtool                        # try it, with a hologram that is included
+```
+
+pylorenzmie needs Python 3.11 or later.  `pip install pylorenzmie` installs
+only what scripts need.  Extras add the rest:
+
+| Extra | What it adds |
+|-------|--------------|
+| `numba` | Fast calculations on the processor (recommended) |
+| `pyqt6` or `pyqt5` | The interactive programs |
+| `torch` | Calculations on GPUs, including those of Apple |
+| `gpu` or `gpu12` | Calculations on NVIDIA GPUs with CuPy, for CUDA 13 or 12 |
+| `jax` | Calculations with JAX |
+
+`ecolitool` needs both `numba` and a Qt extra.  PySide6 (`pyside6`) is
+experimental.
+
+## Quick start
+
+Fit the hologram of a sphere that is included with the package:
+
+```python
+from pylorenzmie.analysis import Feature
+from pylorenzmie.theory import Instrument, LorenzMie
+from pylorenzmie.utilities import example_hologram
+
+instrument = Instrument(wavelength=0.447,       # of the laser, in vacuum [μm]
+                        magnification=0.048,    # size of a pixel [μm]
+                        n_m=1.340)              # refractive index of water
+feature = Feature(example_hologram(), model=LorenzMie(instrument=instrument))
+
+# what is known about the sample: height [pixels], radius [μm] and index
+feature.estimator.bounds = {'z_p': (50, 1000),
+                            'a_p': (0.25, 3),
+                            'n_p': (1.35, 1.8)}
+feature.estimate()
+result = feature.optimize()
+print(result)
+```
+
+The result has the position (`x_p`, `y_p`, `z_p`, in pixels), the radius
+(`a_p`, about 1.1 μm) and the refractive index (`n_p`, about 1.41), each with
+its uncertainty.
+
+The model also works the other way, and computes the hologram of a particle:
+
+```python
+from pylorenzmie.theory import Sphere
+
+model = LorenzMie(instrument=instrument)
+model.coordinates = model.meshgrid((201, 201))
+model.particle = Sphere(a_p=1., n_p=1.59, x_p=100., y_p=100., z_p=200.)
+hologram = model.hologram().reshape(201, 201)
+```
+
+The [quickstart](https://pylorenzmie.readthedocs.io/en/latest/quickstart.html)
+continues with your own images, whole frames and faster fits.
+
+## Programs
+
+**lmtool** fits spheres interactively.  Open an image, choose a particle, and
+compare the model with the data as you change the parameters or let the
+program fit them.  See the [guide to lmtool](https://pylorenzmie.readthedocs.io/en/latest/lmtool.html).
+
+**ecolitool** does the same for rod-like cells such as *E. coli*, and can
+follow every cell through a sequence of images.  It is a preview: it has been
+tested on simulated holograms and on a few recorded ones, and its sizes have
+not yet been compared with another measurement.  See the
+[guide to ecolitool](https://pylorenzmie.readthedocs.io/en/latest/ecolitool.html).
+
+<img src="https://raw.githubusercontent.com/davidgrier/pylorenzmie/master/docs/tutorials/ecolitool_image.png" width="60%" alt="ecolitool, with the outline of a cell drawn on its hologram">
+
+## Learn more
+
+| To | Read |
+|----|------|
+| Compute and fit holograms in Python | [Quickstart](https://pylorenzmie.readthedocs.io/en/latest/quickstart.html) |
+| See objects without a model of them | [Holographic reconstruction](https://pylorenzmie.readthedocs.io/en/latest/reconstruction.html) |
+| Track bacteria in a movie | [Tracking every cell in a movie](https://pylorenzmie.readthedocs.io/en/latest/celltracker.html) |
+| Know the units, signs and definitions | [Conventions](https://pylorenzmie.readthedocs.io/en/latest/conventions.html) |
+| Look up a class | [API reference](https://pylorenzmie.readthedocs.io/en/latest/api/index.html) |
+| Find the papers behind the methods | [References](https://pylorenzmie.readthedocs.io/en/latest/references.html) |
+| Update to a new version | [Changelog](https://github.com/davidgrier/pylorenzmie/blob/master/CHANGELOG.md) |
+
+There are also notebooks:
 [fitting a hologram](https://github.com/davidgrier/pylorenzmie/blob/master/docs/Fitting.ipynb),
 [analyzing a frame](https://github.com/davidgrier/pylorenzmie/blob/master/docs/FrameAnalysis.ipynb),
 [fitting a single frame](https://github.com/davidgrier/pylorenzmie/blob/master/docs/tutorials/SingleFrame.ipynb),
 [holograms of several spheres](https://github.com/davidgrier/pylorenzmie/blob/master/docs/MultiSphere.ipynb),
 [video analysis](https://github.com/davidgrier/pylorenzmie/blob/master/docs/Video_analysis.ipynb)
 and [the building blocks of the model](https://github.com/davidgrier/pylorenzmie/blob/master/docs/tutorials/Theory.ipynb).
-The documentation of the development version is
-[here](https://pylorenzmie.readthedocs.io/en/latest/).
 
-To report a problem or to contribute, see
+To report a problem, ask a question or contribute, see
 [CONTRIBUTING.md](https://github.com/davidgrier/pylorenzmie/blob/master/CONTRIBUTING.md).
 
-## Installation
-`pylorenzmie` requires Python 3.11 or later:
+## Citing pylorenzmie
 
-```sh
-pip install pylorenzmie
-```
+If pylorenzmie contributes to a publication, please cite the software
+([doi:10.5281/zenodo.20784723](https://doi.org/10.5281/zenodo.20784723)) and
+the method:
 
-Optional extras add faster calculators:
-`pip install pylorenzmie[numba]` (recommended: a fast CPU calculator),
-`pylorenzmie[torch]` (GPUs, including Apple silicon), `pylorenzmie[gpu]`
-(NVIDIA GPUs with CuPy for CUDA 13; `pylorenzmie[gpu12]` for CUDA 12),
-`pylorenzmie[jax]`, and `pylorenzmie[pyqt6]` or `[pyqt5]` (a Qt binding and
-PyTables, which the `lmtool` application needs; `[gui]` is the same as
-`[pyqt6]`).  PySide6 (`[pyside6]`) is experimental.
-Extras can be combined, as in `pip install pylorenzmie[numba,torch]`.
-
-## Example
-Compute the hologram of a polystyrene sphere that is 1 micrometer in radius
-and 200 pixels from the focal plane:
-
-```python
-from pylorenzmie.theory import LorenzMie, Sphere
-
-model = LorenzMie()
-model.coordinates = model.meshgrid((201, 201))
-model.particle = Sphere(a_p=1., n_p=1.59, x_p=100., y_p=100., z_p=200.)
-hologram = model.hologram().reshape(201, 201)
-```
-
-The [quickstart](https://pylorenzmie.readthedocs.io/en/stable/quickstart.html)
-goes on to fit recorded holograms.
-
-## Interactive particle tracking and characterization
-`pylorenzmie` includes a GUI application called `lmtool`
-for interacting with experimentally recorded holograms.
-
-<img src="https://raw.githubusercontent.com/davidgrier/pylorenzmie/master/docs/lmtool/LMTool_ImageWidget.png" alt="LMTool image screen" width="30%"/>
-<img src="https://raw.githubusercontent.com/davidgrier/pylorenzmie/master/docs/lmtool/LMTool_ProfileWidget.png" alt="LMTool profile screen" width="30%"/>
-<img src="https://raw.githubusercontent.com/davidgrier/pylorenzmie/master/docs/lmtool/LMTool_FitWidget.png" alt="LMTool fit screen" width="30%"/>
-
-### Rod-like cells
-`ecolitool` is the same program for holograms of rod-like cells such as
-*E. coli*.  It fits a spherocylinder, with its position, radius, length,
-refractive index and orientation as parameters, and tells whether the data
-determine the sign of its tilt.  It needs Numba:
-`pip install pylorenzmie[pyqt6,numba]`, then `ecolitool image.png`.  It is a
-preview, tested on synthetic holograms; see the
-[documentation](https://pylorenzmie.readthedocs.io/en/stable/ecolitool.html).
+- S.-H. Lee, Y. Roichman, G.-R. Yi, S.-H. Kim, S.-M. Yang, A. van Blaaderen,
+  P. van Oostrum and D. G. Grier, "Characterizing and tracking single
+  colloidal particles with video holographic microscopy," *Optics Express*
+  **15**, 18275-18282 (2007).
+- C. Martin, L. E. Altman, S. Rawat, A. Wang, D. G. Grier and V. N. Manoharan,
+  "In-line holographic microscopy with model-based analysis," *Nature Reviews
+  Methods Primers* **2**, 83 (2022).
 
 ## Authors
+
 David G. Grier (New York University), Lauren Altman, Fook Chiong Cheong,
 Mark D. Hannel, Sanghyuk Lee, Michael O'Brien, Sarah Odeh, Kaitlynn Snyder,
 Jackie Sustiel
 
-## Licensing.
+## License
+
 [GPLv3](https://github.com/davidgrier/pylorenzmie/blob/master/LICENSE)
 
-## References:
-### Lorenz-Mie analysis of colloidal particles
-1. S.-H. Lee, Y. Roichman, G.-R. Yi, S.-H. Kim, S.-M. Yang,
-   A. van Blaaderen, P. van Oostrum and D. G. Grier,
-   "Characterizing and tracking single colloidal particles with video
-   holographic microscopy,"
-   _Optics Express_ **15**, 18275-18282 (2007).
-1. C. Martin, L. E. Altman, S. Rawat, A. Wang, D. G. Grier and V. N. Manoharan,
-   "In-line holographic microscopy with model-based analysis,"
-   _Nature Reviews Methods Primers_ **2**, 83 (2022).
-
-### Holography of swimming bacteria
-1. A. Wang, R. F. Garmann and V. N. Manoharan, "Tracking E. coli runs and
-   tumbles with scattering solutions and digital holographic microscopy,"
-   _Optics Express_ **24**, 23719-23725 (2016).
-   Fits a scattering model of a spherocylinder to holograms of E. coli;
-   the model of `ecolitool`.
-1. F. C. Cheong, C. C. Wong, Y. Gao, M. H. Nai, Y. Cui, S. Park,
-   L. J. Kenney and C. T. Lim, "Rapid, high-throughput tracking of
-   bacterial motility in 3D via phase-contrast holographic video
-   microscopy," _Biophysical Journal_ **108**, 1248-1256 (2015).
-1. S. A. Matthews _et al._, "Real-time 3D tracking of swimming microbes
-   using digital holographic microscopy and deep learning," _PLoS ONE_
-   **19**, e0301182 (2024).
-1. A. E. Balaev, K. N. Dvoretski and V. A. Doubrovski, "Determination of
-   refractive index of rod-shaped bacteria from spectral extinction
-   measurements," _Proceedings of SPIE_ **5068**, 375-380 (2003).
-1. C.-W. Tai, A. Ahmadzadegan, A. Ardekani and V. Narsimhan, "A forward
-   reconstruction, holographic method to overcome the lens effect during 3D
-   detection of semi-transparent, non-spherical particles," _Soft Matter_
-   **19**, 115-127 (2023).
-1. A. Wang, T. G. Dimiduk, J. Fung, S. Razavi, I. Kretzschmar,
-   K. Chaudhary and V. N. Manoharan, "Using the discrete dipole
-   approximation and holographic microscopy to measure rotational dynamics
-   of non-spherical colloidal particles," _Journal of Quantitative
-   Spectroscopy and Radiative Transfer_ **146**, 499-509 (2014).
-
-### Lorenz-Mie theory of light scattering
-1. C. F. Bohren and D. R. Huffman, Absorption and Scattering of Light
-   by Small Particles (Wiley 1983).
-1. M. I. Mishchenko, L. D. Travis and A. A. Lacis, Scattering
-   Absorption and Emission of Light by Small Particles (Cambridge
-   University Press, 2002).
-1. G. Gouesbet and G. Gréhan, Generalized Lorenz-Mie Theories
-   (Springer, 2011).
-
-### T-matrix method (the spherocylinder of `ecolitool`)
-1. P. C. Waterman, "Symmetry, unitarity, and geometry in electromagnetic
-   scattering," _Physical Review D_ **3**, 825-839 (1971).
-1. M. I. Mishchenko, L. D. Travis and D. W. Mackowski, "T-matrix
-   computations of light scattering by nonspherical particles: a review,"
-   _Journal of Quantitative Spectroscopy and Radiative Transfer_ **55**,
-   535-575 (1996).
-1. M. I. Mishchenko and L. D. Travis, "Capabilities and limitations of a
-   current FORTRAN implementation of the T-matrix method for randomly
-   oriented, rotationally symmetric scatterers," _Journal of Quantitative
-   Spectroscopy and Radiative Transfer_ **60**, 309-324 (1998).
-
-### Computational methods
-1. W. Yang, "Improved recursive algorithm for light scattering
-   by a multilayered sphere," _Applied Optics_ **42**, 1710--1720 (2003).
-1. O. Pena and U. Pal, "Scattering of electromagnetic radiation
-   by a multilayered sphere," _Computer Physics Communications_
-   **180**, 2348-2354 (2009).
-1. W. J. Wiscombe, "Improved Mie scattering algorithms,"
-   _Applied Optics_ **19**, 1505-1509 (1980).
-1. A. A. R. Neves and D. Pisignano, "Effect of finite terms on the
-   truncation error of Mie series," _Optics Letters_ **37**,
-   2481-2420 (2012).
-
 ## Acknowledgements
-Work on this project at New York University is supported by the
-National Science Foundation of the United States
-under award number DMR-2428983.
+
+Work on this project at New York University is supported by the National
+Science Foundation of the United States under award number DMR-2428983.

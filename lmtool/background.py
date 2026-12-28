@@ -1,8 +1,9 @@
 '''The background that lmtool divides its holograms by.
 
-The window keeps what the normalization needs: the :class:`Normalizer`, the
-dark count and the reason why the last background that was asked for was not
-used.  None of it needs Qt, so it is here and not in the window.
+The window keeps what the normalization needs: the
+:class:`~pylorenzmie.utilities.normalizer.Normalizer`, the dark count and the
+reason why the last background that was asked for was not used.  None of it
+needs Qt, so it is here and not in the window.
 '''
 
 import logging

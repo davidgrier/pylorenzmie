@@ -132,10 +132,11 @@ class Frame(Hologram):
     estimator : callable, optional
         Makes the estimator of each single-particle feature: it is called
         with no arguments, once for each feature, and returns a
-        :class:`~pylorenzmie.analysis.BaseEstimator.BaseEstimator`.  A class
-        qualifies.  A factory, and not an estimator, because a feature
-        sets the pixel mask of its estimator, so that features cannot share
-        one.  Pairs keep their
+        :class:`~pylorenzmie.analysis.BaseEstimator.BaseEstimator` with its
+        model, such as
+        ``lambda: DEEstimator(LorenzMie(instrument=instrument))``.  A factory,
+        and not an estimator, because a feature sets the pixel mask of its
+        estimator, so that features cannot share one.  Pairs keep their
         :class:`~pylorenzmie.analysis.PairEstimator.PairEstimator`.
         An estimator that is given is used instead of any estimates that
         the localizer returns.  Default: ``None``, those estimates, or

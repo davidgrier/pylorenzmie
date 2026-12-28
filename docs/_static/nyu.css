@@ -1,17 +1,29 @@
-/* NYU brand colours for pylorenzmie documentation.
-   NYU purple #57068c (primary), NYU violet #8900e1 (accent).
+/* NYU brand colors for the pylorenzmie documentation: violet #8900e1 for links
+   and accents, purple #57068c for hover.  The selectors name the theme's
+   mode because the theme does: a plain :root would lose to it.
 */
 
-:root {
-    --pst-color-primary: #57068c;
-    --pst-color-secondary: #8900e1;
-    --pst-color-link: #57068c;
-    --pst-color-link-hover: #8900e1;
+html[data-theme="light"] {
+    --pst-color-primary: #8900e1;
+    --pst-color-secondary: #57068c;
+    --pst-color-accent: #8900e1;
+    --pst-color-link: #8900e1;
+    --pst-color-link-hover: #57068c;
     --pst-color-inline-code: #57068c;
+    --pst-color-link-higher-contrast: #57068c;    /* links to code */
+    --pst-color-primary-bg: #eee6f3;
+    --pst-color-primary-highlight: #57068c;
 }
 
-/* Active sidebar entry */
-.bd-sidenav .current > a {
-    color: #57068c !important;
-    border-left: 3px solid #57068c;
+/* The brand colors are too dark to read on the dark background: tints. */
+html[data-theme="dark"] {
+    --pst-color-primary: #c78cff;
+    --pst-color-secondary: #deb8ff;
+    --pst-color-accent: #c78cff;
+    --pst-color-link: #c78cff;
+    --pst-color-link-hover: #deb8ff;
+    --pst-color-inline-code: #deb8ff;
+    --pst-color-link-higher-contrast: #c78cff;
+    --pst-color-primary-bg: #330662;
+    --pst-color-primary-highlight: #deb8ff;
 }

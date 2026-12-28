@@ -212,6 +212,15 @@ Open work only.  What has been decided, tried or measured is in
 
 ## detection
 
+- [ ] **The default search of `Frame` and `Feature` sometimes finds a particle
+      that is nothing like the real one.**  4 of 60 fits of the two spheres of
+      `image0010.png` (radius 1.2 um) ended at radii from 0.2 to 12 um, with a
+      reduced chi-squared of 7 to 27 where the others have 4.  With `z_p` from
+      50 to 1000 pixels, `a_p` from 0.25 to 3 um and `n_p` from 1.34 to 1.8,
+      none of 50 did, and with `popsize=20` and the default bounds none of 50,
+      in twice the time.  The quickstart says to set bounds.  Decide between
+      narrower default bounds and another search when the fit is poor.
+
 - [ ] **Revisit `Localizer`.** It finds only one of the particles in a
       PS/silica image (`PS_silica.png`) that has several, and many false
       candidates in a noisy one (`maxfeatures` ranks them and limits the cost;
@@ -256,8 +265,8 @@ Open work only.  What has been decided, tried or measured is in
       - Estimate and Track Cell of `ecolitool` do not model a neighbor within
         the region, up to 15 um away, as `CellTracker` does.  The length and
         tilt are unreliable for a cell seen nearly end-on in one image.
-      - `CellTracker`: add it to `ecolitool`; use it on a long recorded movie,
-        and compare its orientations with another method.
+      - `CellTracker`: use it on a long recorded movie, and compare its
+        orientations with another method.
       - Speed of `CapsuleEstimator` where the spherical aberration is far from 0, where the search
         starts: the fits crawl along a valley in which it trades against the
         height, for 2 to 4 minutes (cells 0, 21, 28 and 210 of

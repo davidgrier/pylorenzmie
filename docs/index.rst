@@ -1,45 +1,66 @@
 pylorenzmie
 ===========
 
-**pylorenzmie** provides Python tools for tracking and characterizing
-colloidal particles with in-line holographic video microscopy (HVM).
-The hologram of a colloidal particle encodes its size, composition,
-and three-dimensional position; this package extracts that information
-by fitting recorded holograms to a generative model based on
-Lorenz-Mie theory.
+pylorenzmie measures microscopic objects from their holograms.  It fits the
+pattern of rings that an in-line holographic microscope records with the
+Lorenz-Mie theory of light scattering, which gives the position of a colloidal
+particle in three dimensions, its size and its refractive index.  It can also
+reconstruct objects for which there is no model, and follow swimming bacteria.
 
-.. code-block:: python
+To see it, with a hologram that is included:
 
-   from pylorenzmie.theory import LorenzMie, Sphere, Instrument
+.. code-block:: bash
 
-   instrument = Instrument(wavelength=0.447, magnification=0.048, n_m=1.340)
-   particle = Sphere(a_p=0.75, n_p=1.45)
-   particle.r_p = [100, 100, 200]
+   pip install "pylorenzmie[numba,pyqt6]"
+   lmtool
 
-   model = LorenzMie(instrument=instrument)
-   model.coordinates = model.meshgrid((201, 201))
-   model.particle = particle
-   hologram = model.hologram()
+.. figure:: lmtool/LMTool_FitWidget.png
+   :alt: A window with three images: a pattern of rings, a smooth pattern like
+         it, and the difference between them.
+   :width: 80%
+
+   The hologram of a sphere (left), the fitted model (center) and what the
+   model leaves (right).
+
+To fit holograms in Python, start with :doc:`quickstart`.  To work without
+programming, start with :doc:`lmtool` for spheres, or :doc:`ecolitool` for
+bacteria.  To see an object of any shape, start with :doc:`reconstruction`.
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Start
+
+   quickstart
+   conventions
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Programs
+
+   lmtool
+   ecolitool
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Methods
+
+   reconstruction
+   celltracker
+   training
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Extend pylorenzmie
+
+   architecture
+   extending
 
 .. toctree::
    :maxdepth: 2
-   :caption: Contents
+   :caption: Reference
 
-   quickstart
-   architecture
-   conventions
-   extending
-   training
-   reconstruction
-   celltracker
-   lmtool
-   ecolitool
-   api/lib
-   api/theory
-   api/analysis
-   api/reconstruction
-   api/utilities
-   api/lmtool
+   api/index
+   references
 
 Indices
 -------

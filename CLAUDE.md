@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with
+code in this repository.
 
 ## Development environment
 
@@ -16,13 +17,13 @@ python3 -m venv ~/python/venvs/pylorenzmie
 ~/python/venvs/pylorenzmie/bin/python -m pytest
 ```
 
-The `dev`, `numba` and `docs` extras are what development needs.  The `torch`, `jax`
-and `gpu` extras are optional and not needed for the default test run; CI
+The `dev`, `numba` and `docs` extras are what development needs.  The `torch`,
+`jax` and `gpu` extras are optional and not needed for the default test run; CI
 installs `dev,numba` (and `dev` alone on one Python version), and one job
-installs the lowest version of every dependency that `pyproject.toml`
-allows (`uv pip install --resolution lowest-direct`), so raise a minimum
-only when the code needs it. To check
-the code without Numba, use a throwaway venv with `pip install -e ".[dev]"`.
+installs the lowest version of every dependency that `pyproject.toml` allows
+(`uv pip install --resolution lowest-direct`), so raise a minimum only when the
+code needs it. To check the code without Numba, use a throwaway venv with `pip
+install -e ".[dev]"`.
 
 ## Commands
 
@@ -84,7 +85,8 @@ update it when the role or contents of the directory change.
 
 - Prefer single quotes over double quotes for strings, including docstrings.
 - Maximum line length is 79 characters (PEP 8).
-- Use American English spelling: *color*, *normalize*, *center*, *gray*, *behavior*.
+- Use American English spelling: *color*, *normalize*, *center*, *gray*,
+  *behavior*.
 - Layout of arguments, as in QVideo and QHOT.  In a definition, either
   everything fits on one line, or the parameters are aligned under the first,
   one to a line, with `self` or `cls` beside the first parameter.  In a call,
@@ -129,8 +131,8 @@ update it when the role or contents of the directory change.
   A model that can scatter from a list of particles has no position of its
   own, so code that reads or sets one asks `model.single()` (or
   `model.single(Sphere)`), which raises a `TypeError` for a list.
-- Docstrings use NumPy style with `Parameters`, `Returns`, `Raises`, and `Notes`
-  sections as appropriate.
+- Docstrings use NumPy style with `Parameters`, `Returns`, `Raises`, and
+  `Notes` sections as appropriate.
 - Default values and units always noted in the Parameters section.
 - All lengths are in **micrometers (μm)** except pixel coordinates (pixels).
 
@@ -205,10 +207,10 @@ parameters → optimize fit**.
 **`LMObject`** is the abstract base class for every major class in the package.
 It provides:
 - A `properties` dict interface (get/set) used for serialization and fitting.
-  Subclasses override the `properties` getter using `@ParentClass.properties.getter`.
-  Only properties returned by `properties` are treated as adjustable parameters.
-  Setting a name that the object does not have raises a `ValueError` and sets
-  nothing.
+  Subclasses override the `properties` getter using
+  `@ParentClass.properties.getter`.  Only properties returned by `properties`
+  are treated as adjustable parameters.  Setting a name that the object does
+  not have raises a `ValueError` and sets nothing.
 - JSON serialization (`to_json` / `from_json`).
 - Pandas serialization (`to_pandas` / `from_pandas`).
 - `meshgrid(shape, corner, flatten)` — generates pixel coordinate arrays of
@@ -216,15 +218,16 @@ It provides:
 
 **`Azimuthal`** — module of functions (`avg`, `std`, `med`, `mad`) that compute
 azimuthal statistics of 2-D images. They come from the `dgimage` package (the
-image transformations that pylorenzmie shares with QVideo; edit them in its
-own repository, not here): `lib/Azimuthal.py` only re-exports them.  Install
-`dgimage` with `pip` (`pip install dgimage`, which `pip install -e .` does as
-a dependency): an editable install (`pip install -e ~/python/dgimage`)
-works at run time, but pyright cannot follow its import hook and reports
-`dgimage` as unresolved.  To edit `dgimage` alongside, use `pip install -e
-~/python/dgimage --config-settings editable_mode=compat`. Decorated with `@azimuthaloperator` so they accept `(data, center)` and
-handle coordinate generation internally. Radial geometry is cached per
-`(shape, center)`; the sort that only `med` and `mad` need is made lazily.
+image transformations that pylorenzmie shares with QVideo; edit them in its own
+repository, not here): `lib/Azimuthal.py` only re-exports them.  Install
+`dgimage` with `pip` (`pip install dgimage`, which `pip install -e .` does as a
+dependency): an editable install (`pip install -e ~/python/dgimage`) works at
+run time, but pyright cannot follow its import hook and reports `dgimage` as
+unresolved.  To edit `dgimage` alongside, use `pip install -e ~/python/dgimage
+--config-settings editable_mode=compat`. Decorated with `@azimuthaloperator` so
+they accept `(data, center)` and handle coordinate generation internally.
+Radial geometry is cached per `(shape, center)`; the sort that only `med` and
+`mad` need is made lazily.
 
 Other Python packages provide related functionality but do not substitute here:
 - **pyFAI** — high-performance azimuthal integration for X-ray/neutron
@@ -238,10 +241,11 @@ Other Python packages provide related functionality but do not substitute here:
   `ndimage.median` is ~40% slower than the current loop-based `med`.
 
 **`CircleTransform`** — ring-finding transform used by `Localizer` to detect
-holographic ring patterns.  It comes from `dgimage` too (`lib/CircleTransform.py`
-re-exports it, with the example).  The `Localizer` uses the default, double
-precision transform; `dgimage` also offers `dtype=np.float32` and `binning=n`,
-which trade accuracy for speed and are for a live display, not for fits.
+holographic ring patterns.  It comes from `dgimage` too
+(`lib/CircleTransform.py` re-exports it, with the example).  The `Localizer`
+uses the default, double precision transform; `dgimage` also offers
+`dtype=np.float32` and `binning=n`, which trade accuracy for speed and are for
+a live display, not for fits.
 
 ### `theory/` — Physical models
 
@@ -280,29 +284,29 @@ coefficients that the kernel does not).  A thin shell fixes only
 **`Cluster`, `Dimer`** — multi-sphere assemblies.
 
 **`Spherocylinder(Particle)`** — a rod-like cell (E. coli): a cylinder with a
-hemispherical cap at each end.  `a_p` (radius), `l_p` (straight length),
-`n_p`, `k_p`, and the orientation `theta` (inclination from the imaging
-plane) and `phi` (azimuth from the x axis of the camera); `length` is `l_p + 2 a_p`.
-The axis is a director (`u` and `-u` are the same), so `canonical(theta,
-phi)` puts the angles in `theta` in [-pi/2, pi/2], `phi` in (-pi/2, pi/2].
-It has no Mie coefficients: `ab()` raises `TypeError`.
+hemispherical cap at each end.  `a_p` (radius), `l_p` (straight length), `n_p`,
+`k_p`, and the orientation `theta` (inclination from the imaging plane) and
+`phi` (azimuth from the x axis of the camera); `length` is `l_p + 2 a_p`.  The
+axis is a director (`u` and `-u` are the same), so `canonical(theta, phi)` puts
+the angles in `theta` in [-pi/2, pi/2], `phi` in (-pi/2, pi/2].  It has no Mie
+coefficients: `ab()` raises `TypeError`.
 
 **`TMatrixLorenzMie(LorenzMie)`** — the calculator for a `Spherocylinder`
 (`method = 'numpy capsule'`, Numba required, imported from its module and not
-chosen by `PYLORENZMIE_BACKEND`).  `theory/_tmatrix.py` is the EBCM T-matrix
-of an axisymmetric particle (only m >= 0 is computed; T(-m) follows by
-symmetry), `theory/_capsulefield.py` the field kernel.  Double precision
-limits the size parameter k r_max to about 36 (`max_size`): a longer cell
-raises `ModelDomainError`, and so does a shape whose field does not converge
-with the order (`accuracy` above `max_error`, 0.01; for some shapes from
-k r_max of 22, a wrong hologram otherwise).  The T-matrix has about 5e-7 of rounding noise as
+chosen by `PYLORENZMIE_BACKEND`).  `theory/_tmatrix.py` is the EBCM T-matrix of
+an axisymmetric particle (only m >= 0 is computed; T(-m) follows by symmetry),
+`theory/_capsulefield.py` the field kernel.  Double precision limits the size
+parameter k r_max to about 36 (`max_size`): a longer cell raises
+`ModelDomainError`, and so does a shape whose field does not converge with the
+order (`accuracy` above `max_error`, 0.01; for some shapes from k r_max of 22,
+a wrong hologram otherwise).  The T-matrix has about 5e-7 of rounding noise as
 a function of the shape, so `diff_steps` are declared and larger than for a
-sphere.  `nmax` is chosen by convergence of the field (`select_nmax`) and
-held fixed by `fix_order()`.  The Bessel tables are serial on purpose: a
-`prange` there aborted Numba when a fit thread and the preview ran together;
-launch every parallel region under `numbaLorenzMie._PARALLEL_LOCK`.
-`scattered_field` interpolates the field, without `exp(ikr) / r`, from a
-Chebyshev grid unless the particle is near the focal plane (`_order`).
+sphere.  `nmax` is chosen by convergence of the field (`select_nmax`) and held
+fixed by `fix_order()`.  The Bessel tables are serial on purpose: a `prange`
+there aborted Numba when a fit thread and the preview ran together; launch
+every parallel region under `numbaLorenzMie._PARALLEL_LOCK`.  `scattered_field`
+interpolates the field, without `exp(ikr) / r`, from a Chebyshev grid unless
+the particle is near the focal plane (`_order`).
 
 **`AberratedTMatrixLorenzMie`** — `Aberrated(TMatrixLorenzMie)`, the model of
 `ecolitool`.
@@ -355,17 +359,17 @@ and `lorenzmie()`:
 
 `from pylorenzmie.theory import LorenzMie` is `numbaLorenzMie` when Numba works
 and the NumPy class otherwise. The GPU backends and JAX are never chosen
-automatically; select one with the environment variable
-`PYLORENZMIE_BACKEND` (`numpy`, `numba`, `torch`, `jax` or `cupy`; an unavailable choice raises `ImportError`) or import
-the class from its module.
+automatically; select one with the environment variable `PYLORENZMIE_BACKEND`
+(`numpy`, `numba`, `torch`, `jax` or `cupy`; an unavailable choice raises
+`ImportError`) or import the class from its module.
 
 ### `analysis/` — Fitting pipeline
 
 **`Localizer`** — detects ring-like features using `CircleTransform` + trackpy,
 returns bounding boxes as `pandas.DataFrame` with columns `x_p`, `y_p`, `bbox`.
 
-**`Estimator`** — estimates initial particle parameters (position, radius) from a
-feature image using azimuthal analysis of the fringe pattern.
+**`Estimator`** — estimates initial particle parameters (position, radius) from
+a feature image using azimuthal analysis of the fringe pattern.
 
 **Global estimators** — `DEEstimator`, `RadialEstimator` (the radial
 profile, for spheres) and `PairEstimator` (two spheres) search for starting
@@ -390,31 +394,30 @@ its `exclude`; supports random subsampling via `fraction`: exactly
 `seed` makes the draw reproducible).
 
 **`Optimizer(LMObject)`** — wraps `scipy.optimize.least_squares`, and
-`analysis.broyden` for the setting `method='broyden'` (a little more
-reliable than `lm` in double precision at about the same cost; least squares
-without bounds or robust loss).
-`settings['f_scale'] = 'auto'`, which setting `robust` selects, matches the
-scale of a robust loss to the residuals of a least-squares fit made first
-(scipy's scale of 1 noise unit discounts many good pixels of real
-holograms). The `method`
-attribute must be compatible with the model's `method`. Properties `fixed` and
-`variables` control which particle/instrument parameters are held constant vs.
-optimized; a name that the model does not have raises a `ValueError`. Returns
-a `pandas.Series` with fitted values, uncertainties (infinite for a parameter
-that the data do not determine), and reduced χ².  A subclass puts another
-solver in `Optimizer._solve` (which returns an `OptimizeResult`) and, if it
-does not keep the Jacobian, overrides `_covariance`.  `DeviceOptimizer` does so for `settings['method'] = 'device'`:
-`analysis.devicelm.device_least_squares` runs the fit on the GPU (least
-squares or the Cauchy loss, no bounds; the same uncertainties), 2 to 6 times
-faster than scipy for 40,000 pixels or more and no faster for 10,000 or fewer.
-The covariance comes from a Jacobian by central differences at the solution
-(good to 0.4% in single precision, where forward differences are off by 5% at
-3 um).  Its subclasses `cupyOptimizer` and `torchOptimizer` (import it from its
-module, because torch is slow to import) give the library: `devicelm.ArrayOps`
-holds the few operations that the solver needs.  `Optimizer.for_model(model)`
-(which `Feature`, so `Frame`, and `lmtool` use) returns the GPU optimizer of a
-GPU calculator, and `settings['method'] = 'auto'`, their default, runs the
-device solver from `auto_threshold` (20,000) pixels and scipy's below.
+`analysis.broyden` for the setting `method='broyden'` (a little more reliable
+than `lm` in double precision at about the same cost; least squares without
+bounds or robust loss).  `settings['f_scale'] = 'auto'`, which setting `robust`
+selects, matches the scale of a robust loss to the residuals of a least-squares
+fit made first (scipy's scale of 1 noise unit discounts many good pixels of
+real holograms). The `method` attribute must be compatible with the model's
+`method`. Properties `fixed` and `variables` control which particle/instrument
+parameters are held constant vs.  optimized; a name that the model does not
+have raises a `ValueError`. Returns a `pandas.Series` with fitted values,
+uncertainties (infinite for a parameter that the data do not determine), and
+reduced χ².  A subclass puts another solver in `Optimizer._solve` (which
+returns an `OptimizeResult`) and, if it does not keep the Jacobian, overrides
+`_covariance`.  `DeviceOptimizer` does so for `settings['method'] = 'device'`:
+`analysis.devicelm.device_least_squares` runs the fit on the GPU (least squares
+or the Cauchy loss, no bounds; the same uncertainties), 2 to 6 times faster
+than scipy for 40,000 pixels or more and no faster for 10,000 or fewer.  The
+covariance comes from a Jacobian by central differences at the solution (good
+to 0.4% in single precision, where forward differences are off by 5% at 3 um).
+Its subclasses `cupyOptimizer` and `torchOptimizer` (import it from its module,
+because torch is slow to import) give the library: `devicelm.ArrayOps` holds
+the few operations that the solver needs.  `Optimizer.for_model(model)` (which
+`Feature`, so `Frame`, and `lmtool` use) returns the GPU optimizer of a GPU
+calculator, and `settings['method'] = 'auto'`, their default, runs the device
+solver from `auto_threshold` (20,000) pixels and scipy's below.
 
 **`CapsuleEstimator`** — fits the hologram of a rod-like cell in stages: the
 effective sphere, a seed grid of orientations on a subsample of the pixels
@@ -485,17 +488,19 @@ mirror state that Estimate found) and the outline of the shadow of the cell;
 its `localizerClass`, `CellLocalizer`, refines each place to a center of
 symmetry and sizes a region by the reach of the fringes above the background
 (for cells, not for spheres; its lengths are in μm, so it needs
-`magnification`);
-`tasks.run_capsule_estimate` runs `FastCapsuleEstimator` on the whole image in
-the worker thread, scores the result with the T-matrix, fits with it
-(`_polish`) only if the score is poor, and warns of a poor fit or an
+`magnification`); `tasks.run_capsule_estimate` runs `FastCapsuleEstimator` on
+the whole image in the worker thread, scores the result with the T-matrix, fits
+with it (`_polish`) only if the score is poor, and warns of a poor fit or an
 undetermined sign (`problems`).  Track Cell runs `tracking.run_capsule_track`,
 which follows the cell (`FastCapsuleEstimator.follow`) through files, forward
-and backward from the image that is shown, and Refine Shape runs `tracking.run_refine_shape`, a joint fit of the shape to some
-of them.
-A preview: tested on synthetic holograms and a few recorded ones.  Like `lmtool`
-it is a package without `__init__.py`, and its tests need Qt and Numba.  The
-synthetic example images in `docs/tutorials/ecoli_*.png` come from
+and backward from the image that is shown, and Refine Shape runs
+`tracking.run_refine_shape`, a joint fit of the shape to some of them.  Track
+All Cells runs `tracking.run_track_all`, a `CellTracker` that reads files with
+the background of the window (`FileTracker`); its table has a column
+`particle`, which tells it from the track of one cell.  A preview: tested on
+synthetic holograms and a few recorded ones.  Like `lmtool` it is a package
+without `__init__.py`, and its tests need Qt and Numba.  The synthetic example
+images in `docs/tutorials/ecoli_*.png` come from
 `tools/make_ecoli_examples.py`, and a test checks that they agree.
 
 ### `utilities/` — Helpers
@@ -520,6 +525,17 @@ water (`water.py`), and the example holograms that ship with the package
 
 ## Documentation
 
+Each page has one reader and one purpose; keep a new text where its reader
+looks, and link instead of repeating.  `README.md` persuades and starts;
+`docs/quickstart.rst` teaches fits in Python; `lmtool.rst` and `ecolitool.rst`
+are for people who do not program; `reconstruction.rst`, `celltracker.rst` and
+`training.rst` explain a method each; `architecture.rst` and `extending.rst`
+are for people who change the package; `references.rst` has the literature;
+`docs/api/` is reference only.  A guide says what a thing is for before how it
+works, shows a figure, and ends with its limitations.  The pictures of the
+programs come from `tools/make_screenshots.py`: run it after a change to a
+window.
+
 `DECISIONS.md` has the choices that have been made and the measurements behind
 them, `TODO.md` only open work, and `CHANGELOG.md` what changed for users.
 Finish an item of `TODO.md` by deleting it.  Read `DECISIONS.md` before
@@ -530,8 +546,10 @@ printed: `tests/test_docs.py` runs them.
 Sphinx documentation uses the **PyData Sphinx Theme** (`pydata-sphinx-theme`)
 with NYU brand colors applied via `docs/_static/nyu.css`:
 
-- Primary: NYU purple `#57068c`
-- Accent/hover: NYU violet `#8900e1`
+- Links and accents: NYU violet `#8900e1`
+- Hover and inline code: NYU purple `#57068c`
+- Dark mode: tints of violet, because the brand colors are too dark to read
+  there.  The file is that of QVideo: keep them the same.
 
 `docs/conf.py` key settings:
 - `html_theme = 'pydata_sphinx_theme'`

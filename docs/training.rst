@@ -57,8 +57,8 @@ Training
 
    .. code-block:: python
 
-      INSTRUMENT = dict(wavelength=0.447,      # um
-                        magnification=0.048,   # um/pixel
+      INSTRUMENT = dict(wavelength=0.447,      # μm
+                        magnification=0.048,   # μm/pixel
                         n_m=1.340)             # medium
 
    The other settings in that block are ``BOUNDS`` (the ranges of the
@@ -137,8 +137,8 @@ Training a localizer
 --------------------
 
 pylorenzmie does not train a localizer.  Its
-:class:`~pylorenzmie.analysis.Localizer.Localizer` is an algorithm
-(the circle transform and trackpy) with nothing to learn, and a
-neural-network localizer is not part of the package.
-`CATCH <https://github.com/davidgrier/CATCH>`_, which is built on pylorenzmie, has a trained localizer, and its documentation
+:class:`~pylorenzmie.analysis.Localizer.Localizer` is an algorithm (the circle
+transform and trackpy) with nothing to learn, and a neural-network localizer is
+not part of the package.  `CATCH <https://github.com/laltman2/CATCH>`_, which
+is built on pylorenzmie, has a trained localizer, and its documentation
 describes how to train one.

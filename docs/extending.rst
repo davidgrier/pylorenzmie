@@ -15,8 +15,8 @@ with a different tool.  Subclass
     the scattered field of one particle.  ``ab`` holds the Mie coefficients
     (``(n_orders, 2)``) and ``kdr`` the displacement of every pixel from the
     particle times the wave number, shape ``(3, npts)``; return the complex
-    field, shape ``(3, npts)``, in Cartesian components if ``cartesian`` is true
-    and in spherical components otherwise.  ``bohren`` selects the sign
+    field, shape ``(3, npts)``, in Cartesian components if ``cartesian`` is
+    true and in spherical components otherwise.  ``bohren`` selects the sign
     convention of the axial coordinate.
 ``_allocate()``
     called when the coordinates change, to allocate the working arrays.
@@ -87,8 +87,8 @@ of the crop: a crop at the edge of an image is trimmed.
 A new mask or localizer
 -----------------------
 
-A subclass of :class:`~pylorenzmie.analysis.Mask.Mask` overrides ``_select`` and
-draws from ``self._generator()``, which honors the ``seed``.  A localizer is any
-object whose ``localize(image)`` returns a table with the columns ``x_p``,
-``y_p`` and ``bbox`` (``((x0, y0), width, height)``); give it to a
+A subclass of :class:`~pylorenzmie.analysis.Mask.Mask` overrides ``_select``
+and draws from ``self._generator()``, which honors the ``seed``.  A localizer
+is any object whose ``localize(image)`` returns a table with the columns
+``x_p``, ``y_p`` and ``bbox`` (``((x0, y0), width, height)``); give it to a
 :class:`~pylorenzmie.analysis.Frame.Frame` as ``localizer``.

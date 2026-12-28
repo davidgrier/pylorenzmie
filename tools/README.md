@@ -1,7 +1,7 @@
 # tools
 
-Scripts that make files shipped with the package.  They are run by the
-maintainer, not imported.
+Scripts that make files shipped with the package or its documentation, and
+benchmarks.  They are run by the maintainer, not imported.
 
 - `train_mlp_estimator.py` trains the network of
   `pylorenzmie.analysis.MLPEstimator` and writes
@@ -9,6 +9,9 @@ maintainer, not imported.
   in `tools/mlp_training_data.npz`, which git ignores.
 - `make_splash.py` renders `lmtool/splash.png`, the hologram on the
   splash screen of `lmtool`.
+
+- `make_screenshots.py` draws the pictures of `lmtool` and `ecolitool` in the
+  documentation.  Run it after a change to a window.
 
 - `make_ecoli_examples.py` renders the synthetic holograms of rod-like cells
   in `docs/tutorials/ecoli_*.png` that `ecolitool` opens, with the truth of
@@ -32,7 +35,7 @@ maintainer, not imported.
 - `benchmark_fits.py` times the fit of a sphere on the processor and on each
   GPU backend that works (CuPy, Torch), with the solver of scipy and with the
   solver that runs on the GPU, and prints how well the fits agree.  It makes
-  no file; the timings in `docs/quickstart.rst` come from it.  Run it, and
+  no file; what `docs/quickstart.rst` says about speed comes from it.  Run it, and
   put the versions it prints beside any number that you publish.
 
 Anything that is only a scratchpad belongs in `devel/`, which git ignores.

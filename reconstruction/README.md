@@ -114,9 +114,8 @@ introduced in:
   [*Optics Express* **15**, 1505 (2007)](https://doi.org/10.1364/OE.15.001505).
   *Rayleigh-Sommerfeld back-propagation.*
 - L. Dixon, F. C. Cheong and D. G. Grier, "Holographic deconvolution microscopy
-  for high-resolution particle tracking,"
-  [*Optics Express* **19**, 16410 (2011)](https://doi.org/10.1364/OE.19.016410).
-  *Volumetric deconvolution.*
+  for high-resolution particle tracking," [*Optics Express* **19**, 16410
+  (2011)](https://doi.org/10.1364/OE.19.016410).  *Volumetric deconvolution.*
 - C. Wang, X. Zhong, D. B. Ruffner, A. Stutt, L. A. Philips, M. D. Ward and
   D. G. Grier, "Holographic characterization of protein aggregates,"
   [*Journal of Pharmaceutical Sciences* **105**, 1074

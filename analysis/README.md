@@ -18,12 +18,13 @@ estimate, optimize.
   determined, and `CapsuleTracker.py` follows a cell through a sequence of
   frames.  Both need Numba.  `FastCapsuleEstimator.py` fits a cell that
   scatters weakly in a fraction of a second, and `CellTracker.py` uses it to
-  measure every cell in every image of a movie.
-- `Optimizer.py` (and `cupyOptimizer.py`) refine them with the least
+  measure every cell in every image of a movie.  `_capsuleform.py` is the
+  part of the fast fit that Numba compiles.
+- `Optimizer.py` refines them with the least
   squares of scipy, Levenberg-Marquardt by default, or with `broyden.py`,
   which updates the Jacobian instead of recomputing it.  `devicelm.py` is a
   least-squares solver for a model that is computed on a GPU, which
-  `cupyOptimizer` and `torchOptimizer` (both subclasses of
+  `cupyOptimizer.py` and `torchOptimizer.py` (both subclasses of
   `DeviceOptimizer.py`) use with the method `'device'`.
 - `Feature.py` bundles one particle, `Frame.py` a whole image, and
   `Trajectory.py` links frames in time.  `pair_grouping.py` groups

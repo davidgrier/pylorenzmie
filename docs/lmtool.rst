@@ -1,9 +1,13 @@
-LMTool
+lmtool
 ======
 
-**lmtool** is an interactive graphical application for loading holographic
-microscopy images, positioning a region of interest around a particle, and
-fitting a Lorenz-Mie scattering model to the hologram.
+**lmtool** fits the holograms of colloidal spheres, with no programming.  Open
+an image, and it finds the particles.  Choose one, and it fits the position,
+the radius and the refractive index of the sphere, and shows how well the model
+agrees with the image.  For rod-like cells, use :doc:`ecolitool`.
+
+Start with the `Workflow`_ below, and come back to the other sections as you
+need them.
 
 Launching
 ---------
@@ -12,10 +16,9 @@ Launching
 ``pip install pylorenzmie[pyqt6]`` (or ``[gui]``, which is the same) adds PyQt6
 and PyTables, and ``[pyqt5]`` adds PyQt5 instead.  PySide6 (``[pyside6]``) is
 experimental: the program may hang or crash.  Without PyTables, results are
-saved as JSON.  The
-environment variable ``QT_API`` (``pyqt6``, ``pyqt5`` or ``pyside6``) chooses
-among several bindings that are installed.  Then launch from the command
-line::
+saved as JSON.  The environment variable ``QT_API`` (``pyqt6``, ``pyqt5`` or
+``pyside6``) chooses among several bindings that are installed.  Then launch
+from the command line::
 
     lmtool [image.png]
 
@@ -25,6 +28,36 @@ or equivalently::
 
 Passing an image file loads it immediately on startup.  Without an
 argument lmtool opens with a built-in example hologram.
+
+Workflow
+--------
+
+1. **Load a hologram** — **File → Open ...** or pass a filename on the
+   command line.
+2. **Position the ROI** — lmtool puts it on the first particle it finds;
+   choose another with **Particles → Next Particle**, or drag the circle in
+   the Image tab to center it on the particle and resize it to enclose the
+   fringe pattern.
+3. **Adjust parameters** — move the sliders until the Profile tab model curve
+   (red) matches the data in fringe spacing and amplitude.  The axial
+   position :math:`z_p` has the strongest effect on fringe spacing;
+   :math:`a_p` and :math:`n_p` affect the contrast.
+4. **Optimize** — press **Ctrl+P** or choose **Optimization → Optimize**.
+   The Fit tab updates to show the fitted model and residuals.  An estimate
+   or a fit runs in the background, on a copy of the parameters, and **Cancel**
+   (Esc) stops it and leaves the parameters as they were.
+5. **Repeat** — choose the next particle and repeat steps 2 to 4; the Particles
+   tab keeps what you did.
+6. **Save results** — **Optimization → Save Result** writes the fits of the
+   particles that are checked, one row each, to ``~/data/lmtool/``; **Save
+   Result As...** lets you choose the path and the format: HDF5 (or JSON if
+   PyTables is not installed), JSON or CSV.  The instrument, the fixed
+   parameters, the optimizer settings and the name of the image go with them:
+   in a CSV file as columns, and in the others as a table of their own, apart
+   from what differs between the particles, which is in their rows.
+
+Images and models
+-----------------
 
 Normalization
 ^^^^^^^^^^^^^
@@ -109,19 +142,22 @@ Image tab
 
 .. figure:: lmtool/LMTool_ImageWidget.png
    :alt: Image tab showing a hologram with a circular ROI
+   :width: 100%
+
+   Two spheres.  The circle is on the one that is being fitted.
 
 The **Image** tab shows the full normalized hologram.  A circular
 region-of-interest (ROI) marks the area around the particle to be fitted.
 
-When an image is loaded, lmtool looks for particles in the background and
-puts the ROI on the first one, sized to enclose its fringes; the window stays
-usable while it looks.  **Particles → Next Particle** (Ctrl+N) moves to the next
-one, and **Particles → Find Particles** (Ctrl+L) looks again.  A noisy image can
-have hundreds of candidates, so lmtool keeps the ten strongest, strongest first,
-and the status bar says how many it found; many candidates usually means that
-the image is noisy or badly normalized.  If there are none, or only one, the
-status bar says that as well, and the ROI stays where it is.  The ROI can also
-be set by hand:
+When an image is loaded, lmtool looks for particles in the background and puts
+the ROI on the first one, sized to enclose its fringes; the window stays usable
+while it looks.  **Particles → Next Particle** (Ctrl+N) moves to the next one,
+and **Particles → Find Particles** (Ctrl+L) looks again.  A noisy image can
+have hundreds of candidates, so lmtool keeps the ten strongest, strongest
+first, and the status bar says how many it found; many candidates usually means
+that the image is noisy or badly normalized.  If there are none, or only one,
+the status bar says that as well, and the ROI stays where it is.  The ROI can
+also be set by hand:
 
 * **Drag the ROI center** to reposition it over the particle.
 * **Drag the ROI edge** to resize it so the rings are enclosed.
@@ -137,7 +173,7 @@ differential evolution; uncheck it to use those.  The networks load the first
 time that they are used, which takes a few seconds, and they use the
 wavelength, the magnification and the index of the medium that the model has.
 They were trained for pixels 1 to 2.5 times the size of those of a reference
-microscope (0.048 um at 0.447 um in water), measured in wavelengths in the
+microscope (0.048 μm at 0.447 μm in water), measured in wavelengths in the
 medium, and lmtool warns when the pixels of the model are more than 5%
 outside that range.  Without CATCH the entry is disabled and the built-in
 methods are used.
@@ -162,6 +198,12 @@ PyPI.
 Particles tab
 ^^^^^^^^^^^^^
 
+.. figure:: lmtool/LMTool_ParticlesWidget.png
+   :alt: Particles tab with a table of two particles
+   :width: 100%
+
+   The first particle has been fitted, and the second only estimated.
+
 The **Particles** tab lists the particles that lmtool knows about: the ones
 that it found, and the ones that you added.  Each row shows where the particle
 is, whether it was found or added, what has been done with it (``new``,
@@ -184,14 +226,17 @@ you want.
 * An estimate or a fit is recorded for the particle that the ROI is on, and
   a fit with the ROI on no particle adds one.
 
-lmtool fits one particle at a time, and the table collects the results.  It does
-not process a whole image or a stream of images by itself.
+lmtool fits one particle at a time, and the table collects the results.  It
+does not process a whole image or a stream of images by itself.
 
 Profile tab
 ^^^^^^^^^^^
 
 .. figure:: lmtool/LMTool_ProfileWidget.png
    :alt: Profile tab showing radial intensity and model prediction
+   :width: 100%
+
+   The data (black), their spread (orange) and the model (red).
 
 The **Profile** tab shows the azimuthally averaged radial intensity profile
 of the hologram (black curve) together with the current model prediction
@@ -206,6 +251,9 @@ Fit tab
 
 .. figure:: lmtool/LMTool_FitWidget.png
    :alt: Fit tab showing data, model, and residuals side by side
+   :width: 100%
+
+   The data, the model and the residuals of a recorded hologram.
 
 The **Fit** tab shows three panels sharing the same spatial axes:
 
@@ -215,14 +263,13 @@ The **Fit** tab shows three panels sharing the same spatial axes:
 * **Right** — normalized residuals ``(data − model) / noise``.
 
 The residuals are divided by the **noise** control, which lmtool sets to an
-estimate of the pixel noise when it loads an image, and again from the region of
-interest with **Optimization → Estimate Noise**.  The estimate comes from the
-pixel-to-pixel variation, leaving out pixels that are not finite (where the
-background is no brighter than the dark count), and does not see structure
-that is correlated over several pixels, such as a fixed pattern in the
-background.  A reduced
-chi-squared in the status bar well above 1 after the fit therefore means that
-something other than noise is left in the residuals.
+estimate of the pixel noise when it loads an image, and again from the region
+of interest with **Optimization → Estimate Noise**.  The estimate comes from
+the pixel-to-pixel variation, leaving out pixels that are not finite (where the
+background is no brighter than the dark count), and does not see structure that
+is correlated over several pixels, such as a fixed pattern in the background.
+A reduced chi-squared in the status bar well above 1 after the fit therefore
+means that something other than noise is left in the residuals.
 
 The model and residuals update live as parameters change and again after
 each optimization.  Well-converged fits show structureless residuals with
@@ -251,15 +298,15 @@ Changing the optics or the background
 
 Particles are found and fitted with the wavelength, the magnification, the
 index of the medium and the polarization that the controls show, in an image
-normalized by the background and the dark count.  When you change one of these, lmtool starts
-over, as with a new image: it empties the Particles tab, including the
-particles that you added, looks for particles again, and selects the first.
-After a change of the optics it waits until the value has been left alone for
-half a second.  If a checked particle has a fit that has not been saved,
-lmtool first asks whether to discard it; if you keep it, the previous value of
-the optics returns, or the previous background stays.  A fit that adjusts an
-unlocked parameter of the optics does not start over.  Opening an image also
-starts over, after the same question about unsaved fits.
+normalized by the background and the dark count.  When you change one of these,
+lmtool starts over, as with a new image: it empties the Particles tab,
+including the particles that you added, looks for particles again, and selects
+the first.  After a change of the optics it waits until the value has been left
+alone for half a second.  If a checked particle has a fit that has not been
+saved, lmtool first asks whether to discard it; if you keep it, the previous
+value of the optics returns, or the previous background stays.  A fit that
+adjusts an unlocked parameter of the optics does not start over.  Opening an
+image also starts over, after the same question about unsaved fits.
 
 Robust fits
 ^^^^^^^^^^^
@@ -280,30 +327,3 @@ a least-squares fit, choose the method Levenberg-Marquardt, or the loss
 too many of them.  The reduced chi-squared in the status bar of a robust fit
 is computed from the robust cost, and is not comparable with that of least
 squares.
-
-Workflow
---------
-
-1. **Load a hologram** — **File → Open ...** or pass a filename on the
-   command line.
-2. **Position the ROI** — lmtool puts it on the first particle it finds;
-   choose another with **Particles → Next Particle**, or drag the circle in
-   the Image tab to center it on the particle and resize it to enclose the
-   fringe pattern.
-3. **Adjust parameters** — move the sliders until the Profile tab model curve
-   (red) matches the data in fringe spacing and amplitude.  The axial
-   position :math:`z_p` has the strongest effect on fringe spacing;
-   :math:`a_p` and :math:`n_p` affect the contrast.
-4. **Optimize** — press **Ctrl+P** or choose **Optimization → Optimize**.
-   The Fit tab updates to show the fitted model and residuals.  An estimate
-   or a fit runs in the background, on a copy of the parameters, and **Cancel**
-   (Esc) stops it and leaves the parameters as they were.
-5. **Repeat** — choose the next particle and repeat steps 2 to 4; the Particles
-   tab keeps what you did.
-6. **Save results** — **Optimization → Save Result** writes the fits of the
-   particles that are checked, one row each, to ``~/data/lmtool/``; **Save
-   Result As...** lets you choose the path and the format: HDF5 (or JSON if
-   PyTables is not installed), JSON or CSV.  The instrument, the fixed
-   parameters, the optimizer settings and the name of the image go with them:
-   in a CSV file as columns, and in the others as a table of their own, apart
-   from what differs between the particles, which is in their rows.

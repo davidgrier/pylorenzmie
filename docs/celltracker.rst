@@ -6,6 +6,9 @@ cell in every image of a holographic movie, and links the measurements into
 tracks.  You describe the microscope.  The tracker finds the cells, and
 measures the position, orientation, size and refractive index of each.
 
+To do this without writing a script, use **Track All Cells** in
+:doc:`ecolitool`.
+
 .. code-block:: python
 
    from pathlib import Path
@@ -42,7 +45,8 @@ image:
 ``a_p``, ``l_p``                 Radius, and length without the caps [μm]
 ``n_p``                          Refractive index
 ``unexplained``                  Fraction of the pattern that is not fitted
-``dchi2``                        Evidence for the sign of the tilt
+``dchi2``                        Evidence for the sign of the tilt; negative
+                                 where the neighboring images outweigh it
 ================================ ===========================================
 
 The spherical aberration of the microscope is in ``tracks.attrs['spherical']``.
