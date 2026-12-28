@@ -14,6 +14,10 @@ maintainer, not imported.
   in `docs/tutorials/ecoli_*.png` that `ecolitool` opens, with the truth of
   each cell in the script and in `docs/ecolitool.rst`.
 
+- `make_reconstruction_figures.py` draws the figures of
+  `docs/reconstruction.rst`, in `docs/images/`: a recorded cell and a
+  simulated aggregate.
+
 - `benchmark_cells.py` scores the analysis of rod-like cells on simulated
   cells and microscopes: how many are found, how many fits are right, and how
   many are wrong with a good chi-squared.  Run it before and after a change

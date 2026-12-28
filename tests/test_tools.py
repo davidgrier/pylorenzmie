@@ -243,6 +243,33 @@ except ImportError:                                  # pragma: no cover
     _examples = None            # the model needs Numba
 
 
+class TestMakeReconstructionFigures(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tool = load('make_reconstruction_figures')
+
+    def test_main_writes_the_figures_of_the_guide(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(self.tool, 'DIRECTORY', Path(folder)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.tool.main()
+            made = {path.name: Image.open(path).size
+                    for path in Path(folder).iterdir()}
+        guide = (ROOT / 'docs' / 'reconstruction.rst').read_text('utf-8')
+        for name, size in made.items():
+            self.assertIn(f'images/{name}', guide)
+            shipped = ROOT / 'docs' / 'images' / name
+            self.assertEqual(Image.open(shipped).size, size)
+
+    def test_the_aggregate_is_that_of_the_guide(self):
+        guide = (ROOT / 'docs' / 'reconstruction.rst').read_text('utf-8')
+        for place in self.tool.PLACES:
+            text = ', '.join(f'{value:g}' for value in place)
+            self.assertIn(text, guide.replace('0., 0., 12.', '0, 0, 12')
+                          .replace('13.)', '13)'))
+
+
 @unittest.skipIf(_examples is None, 'numba is not available')
 class TestMakeEColiExamples(unittest.TestCase):
 

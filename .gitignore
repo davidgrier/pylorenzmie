@@ -11,6 +11,7 @@ plots
 !utilities/data/*.png
 !lmtool/splash.png
 !docs/tutorials/*.png
+!docs/images/*.png
 !tests/data/*.png
 # publishers' PDFs: we may not hold the copyright
 *.pdf
