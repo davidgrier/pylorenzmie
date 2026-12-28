@@ -1,19 +1,26 @@
 '''The main window of ecolitool.'''
 
+from copy import deepcopy
+from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
 import pandas as pd
-from qtpy.QtCore import Slot
+from qtpy.QtCore import Signal, Slot
 from qtpy.QtGui import QAction
+from qtpy.QtWidgets import QFileDialog, QMessageBox
 import pyqtgraph as pg
 
 from pylorenzmie.analysis.CellLocalizer import CellLocalizer
 from pylorenzmie.ecolitool.EColiWidget import EColiWidget
 from pylorenzmie.ecolitool.tasks import run_capsule_estimate
-from pylorenzmie.lmtool.LMTool import LMTool
+from pylorenzmie.ecolitool.tracking import (TrackRequest, in_order,
+                                            run_capsule_track)
+from pylorenzmie.lmtool.LMTool import LMTool, logger
 from pylorenzmie.lmtool.ParticleTable import ParticleTable
+from pylorenzmie.lmtool.results import save_results
+from pylorenzmie.lmtool.tasks import Task
 
 #: The parameters of the position and the orientation of a cell.
 POSE = ('x_p', 'y_p', 'z_p', 'theta', 'phi')
@@ -83,7 +90,8 @@ class EColiTool(LMTool):
     takes several seconds, and reports how well the sign of the tilt of the
     cell is determined: a cell tilted toward the camera and one tilted away
     make nearly the same hologram.  Flip Tilt swaps the pose for the one of
-    the other sign, so that a fit can be compared.
+    the other sign, so that a fit can be compared.  Track Cell follows the
+    cell through a sequence of images.
 
     Parameters
     ----------
@@ -107,12 +115,23 @@ class EColiTool(LMTool):
     _mirror: dict[str, float] | None = None
 
     actionFlipTilt: QAction
+    actionTrack: QAction
+    actionSaveTrack: QAction
+
+    #: Emitted by the thread of a tracking with the number of images done.
+    tracked = Signal(int)
+
+    # the path of the cell that was tracked last, or None
+    _track: pd.DataFrame | None = None
+    _trackSaved = True
+    _trackLength = 0        # number of images of the sequence
 
     def __init__(self,
                  controls: type[EColiWidget] = EColiWidget,
                  *args: Any,
                  **kwargs: Any) -> None:
         super().__init__(controls, *args, **kwargs)
+        self._handlers[Task.TRACK] = self._onTracked
         self.setWindowTitle('ecolitool')
 
     def _setupParticles(self) -> None:
@@ -133,6 +152,21 @@ class EColiTool(LMTool):
         self.actionFlipTilt.triggered.connect(self.flipTilt)
         self.menuParticles.addSeparator()
         self.menuParticles.addAction(self.actionFlipTilt)
+        self.actionTrack = QAction('Track Cell ...', self)
+        self.actionTrack.setShortcut('Ctrl+Shift+T')
+        self.actionTrack.setToolTip(
+            'Follow the cell through a sequence of images')
+        self.actionTrack.setStatusTip(self.actionTrack.toolTip())
+        self.actionTrack.triggered.connect(self.trackCell)
+        self.actionSaveTrack = QAction('Save Track ...', self)
+        self.actionSaveTrack.setEnabled(False)
+        self.actionSaveTrack.triggered.connect(self.saveTrack)
+        self.menuParticles.addSeparator()
+        self.menuParticles.addAction(self.actionTrack)
+        self.menuParticles.addAction(self.actionSaveTrack)
+        self.tracked.connect(self._showProgress)
+        self.path = pg.PlotCurveItem(pen=pg.mkPen('c', width=2))
+        cast(Any, self.path).setParentItem(self.imageWidget.image)
         # the shadow of the cell on the image, where the model has it
         self.outline = pg.PlotCurveItem(pen=pg.mkPen('y', width=2))
         # the stubs of pyqtgraph type the parent as a curve
@@ -204,6 +238,7 @@ class EColiTool(LMTool):
 
     def restart(self) -> None:
         self._mirror = None         # it is of a cell of the last image
+        self._setTrack(None)
         super().restart()
 
     @Slot()
@@ -226,3 +261,135 @@ class EColiTool(LMTool):
                              if name not in fixed})
         self._mirror = current
         self._say('Flipped the tilt', 2000)
+
+    # ------------------------------------------------------------------
+    # tracking
+    # ------------------------------------------------------------------
+
+    def _setUIBusy(self, busy: bool) -> None:
+        super()._setUIBusy(busy)
+        self.actionTrack.setEnabled(not busy)
+        self.actionFlipTilt.setEnabled(not busy)
+
+    def _setTrack(self, track: pd.DataFrame | None) -> None:
+        '''Keep a track, or forget the last one, and draw its path.'''
+        self._track = track
+        self._trackSaved = track is None
+        self.actionSaveTrack.setEnabled(track is not None)
+        if track is None:
+            self.path.setData([], [])
+        else:
+            self.path.setData(track['x_p'].to_numpy(dtype=float),
+                              track['y_p'].to_numpy(dtype=float))
+
+    def _confirmTrack(self) -> bool:
+        '''True if there is no unsaved track, or the user lets it go.'''
+        if self._trackSaved:
+            return True
+        button = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self,
+            'ecolitool',
+            'The track of the cell has not been saved.  Discard it?',
+            button.Discard | button.Cancel,
+            button.Cancel,
+        )
+        return answer == button.Discard
+
+    def _confirmDiscard(self, reason: str) -> bool:
+        return self._confirmTrack() and super()._confirmDiscard(reason)
+
+    @Slot()
+    def trackCell(self, files: list[str] | None = None) -> None:
+        '''Follow the cell of the region through a sequence of images.
+
+        The cell must have been estimated in the image that is shown, which
+        is one of the sequence.  Its shape is held fixed and its pose is
+        fitted in the images after that one, and then in those before it.
+        The images are divided by the background of the window.  Cancel (Esc)
+        stops, and keeps the images that are done.
+
+        Parameters
+        ----------
+        files : list[str], optional
+            The images, which are taken in the order of the numbers in their
+            names.  Default: ask for them.
+        '''
+        self._applyOptics()       # first, if they have just been changed
+        if self.data is None or self._busy():
+            return
+        row = self._particleRow()
+        if self.particles.entry(row)['properties'] is None:
+            self._say('Estimate the cell before tracking it', 8000)
+            return
+        if not files:
+            files, _ = QFileDialog.getOpenFileNames(
+                self,
+                'Images of the Sequence',
+                self._datafile or '',
+                'Images (*.png *.tif *.tiff)')
+        if not files:
+            return
+        files = in_order(files)
+        shown = Path(self._datafile or '').resolve()
+        places = [Path(name).resolve() for name in files]
+        if shown not in places:
+            self._say('The image that is shown must be one of the sequence',
+                      8000)
+            return
+        if not self._confirmTrack():
+            return
+        self._setTrack(None)
+        self._trackLength = len(files)
+        request = TrackRequest(tuple(files),
+                               places.index(shown),
+                               dict(self.session.properties),
+                               deepcopy(self.background),
+                               int(self.imageWidget.radius),
+                               self.tracked.emit)
+        self.tasks.start(Task.TRACK, run_capsule_track, request)
+
+    @Slot(int)
+    def _showProgress(self, done: int) -> None:
+        if self.tasks.name == Task.TRACK:
+            self._say(f'Tracking: {done} of {self._trackLength} images ... '
+                      '(Esc stops, and keeps them)')
+
+    def _onTracked(self, track: pd.DataFrame) -> None:
+        self._setTrack(track)
+        self._say(f'Followed the cell through {len(track)} of '
+                  f'{self._trackLength} images: Save Track keeps the path',
+                  15000)
+        self._warn(track.attrs.get('warning'))
+
+    @Slot()
+    def saveTrack(self, filename: str | None = None) -> None:
+        '''Save the track of the cell, one row for each image.
+
+        The format follows the suffix of the file name, as for
+        :meth:`~pylorenzmie.lmtool.LMTool.LMTool.saveResults`.
+
+        Parameters
+        ----------
+        filename : str, optional
+            Where to write.  Default: ask for it.
+        '''
+        if self._track is None:
+            return
+        if not filename:
+            filename, _ = QFileDialog.getSaveFileName(
+                self,
+                'Save Track',
+                self._output_path().replace('results_', 'track_'),
+                'HDF5 (*.h5);;JSON (*.json);;CSV (*.csv)')
+        if not filename:
+            return
+        metadata = pd.Series(self._track.attrs['metadata'], dtype=object)
+        try:
+            saved = save_results(self._track, metadata, filename)
+        except Exception as error:
+            logger.exception('Could not save the track')
+            self._say(f'Could not save the track: {error}', 8000)
+            return
+        self._trackSaved = True
+        self._say(f'Saved the track to {saved}', 8000)

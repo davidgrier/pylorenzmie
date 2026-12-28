@@ -60,7 +60,8 @@ def save_results(results: pd.DataFrame,
     Parameters
     ----------
     results : pandas.DataFrame
-        One row per particle.
+        One row per particle, or per image if the index has a name, which is
+        then saved too.
     metadata : pandas.Series
         Parameters that the fits held fixed, their settings and the name of
         the data file.
@@ -78,7 +79,8 @@ def save_results(results: pd.DataFrame,
     if suffix == '.csv':
         extra = {str(name): value for name, value in metadata.items()
                  if name not in results}
-        results.assign(**extra).to_csv(path, index_label='particle')
+        label = results.index.name or 'particle'
+        results.assign(**extra).to_csv(path, index_label=label)
         return str(path)
     if suffix != '.json':
         try:
@@ -100,6 +102,8 @@ def _save_hdf(results: pd.DataFrame, metadata: pd.Series, path: Path) -> None:
 
 
 def _save_json(results: pd.DataFrame, metadata: pd.Series, path: Path) -> None:
+    if results.index.name:            # an index that says something
+        results = results.reset_index()
     document = dict(metadata=json.loads(cast(str, metadata.to_json())),
                     results=json.loads(
                         cast(str, results.to_json(orient='records'))))

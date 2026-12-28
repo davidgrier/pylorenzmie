@@ -82,7 +82,8 @@ _TASKS = {Task.LOCALIZE: _TaskInfo('Looking for particles',
                                    'Search for particles',
                                    modal=False),
           Task.ESTIMATE: _TaskInfo('Estimating', 'Estimation'),
-          Task.OPTIMIZE: _TaskInfo('Optimizing', 'Optimization')}
+          Task.OPTIMIZE: _TaskInfo('Optimizing', 'Optimization'),
+          Task.TRACK: _TaskInfo('Tracking', 'Tracking')}
 
 
 class LMTool(QMainWindow):

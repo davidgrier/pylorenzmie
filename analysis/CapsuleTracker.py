@@ -10,11 +10,12 @@ the valley is different for each orientation, so several frames fix it.
 2. :meth:`CapsuleTracker.joint_shape` alternates (i) the pose of each of
    several frames at the current shape and (ii) the shape from the pixels of
    all of them at their poses.
-3. :meth:`CapsuleTracker.track` fits the pose of every frame at the fixed
-   shape, each from the pose of the previous frame, and then tries the
-   opposite tilt, because a cell that turns between frames can lead a fit to
-   the wrong one.  No T-matrix is built after the first, so a frame of
-   130 x 130 pixels takes about 0.6 s.
+3. :meth:`CapsuleTracker.track`, or :meth:`CapsuleTracker.follow` for whole
+   images in which the cell moves farther, fits the pose of every frame at
+   the fixed shape, each from the pose of the previous frame, and then
+   tries the opposite tilt, because a cell that turns between frames can
+   lead a fit to the wrong one.  No T-matrix is built after the first, so
+   a frame of 130 x 130 pixels takes about 0.6 s.
 
 Notes
 -----
@@ -47,12 +48,13 @@ References
 '''
 
 from dataclasses import dataclass
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 import logging
 from typing import Any
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.signal import fftconvolve
 
 from pylorenzmie.analysis.CapsuleEstimator import (POSE,
                                                    SHAPE,
@@ -99,6 +101,20 @@ class TrackedFrame:
     redchi: float
     chi2: float = np.nan
     dchi2: float = np.nan
+
+
+def _inside(image: Image, pose: dict) -> bool:
+    '''Whether the center of a cell is in the image.'''
+    ny, nx = image.shape
+    return 0. <= pose['x_p'] <= nx - 1. and 0. <= pose['y_p'] <= ny - 1.
+
+
+def _region(image: Image, pose: dict, radius: int) -> Hologram:
+    '''The part of an image that is around a cell.'''
+    x, y = round(pose['x_p']), round(pose['y_p'])
+    x0, y0 = max(x - radius, 0), max(y - radius, 0)
+    return Hologram(image[y0:y + radius + 1, x0:x + radius + 1],
+                    corner=(x0, y0))
 
 
 @dataclass
@@ -231,6 +247,96 @@ class CapsuleTracker:
             pose = frame.pose
             frames.append(frame)
         return frames
+
+    def follow(self,
+               images: Iterable[Image],
+               start: dict,
+               radius: int = 60,
+               reach: int = 20) -> Iterator[TrackedFrame]:
+        '''Follow a cell through images that are larger than its hologram.
+
+        The region that is fitted moves with the cell.  In each image after
+        the first, the cell is looked for near the place that its last step
+        leads to, where the hologram of its last pose matches the image best,
+        and its pose is then fitted as by :meth:`track`.
+
+        Parameters
+        ----------
+        images : iterable of numpy.ndarray
+            Normalized images, all of one shape, read one at a time.
+            Pixels that are not finite are left out.
+        start : dict
+            Pose in the first image, in the coordinates of the image.
+        radius : int, optional
+            Half the side of the region that is fitted, in pixels.
+            Default: 60.
+        reach : int, optional
+            How far the cell can be from the place where it is expected, in
+            pixels along x and y.  Default: 20.
+
+        Yields
+        ------
+        frame : TrackedFrame
+            The pose in each image, in the coordinates of the image.  It ends
+            when the cell leaves the image, or with the images.
+        '''
+        pose = {k: number(start[k]) for k in POSE}
+        step = np.zeros(2)
+        model = None
+        for image in images:
+            guess = {**pose,
+                     'x_p': pose['x_p'] + step[0],
+                     'y_p': pose['y_p'] + step[1]}
+            if not _inside(image, guess):
+                return
+            if model is None:
+                model = self._model(_region(image, guess, radius), guess)
+            else:
+                guess = self._locate(model, image, guess, radius, reach)
+            if not _inside(image, guess):
+                return
+            hologram = _region(image, guess, radius)
+            frame = self._fit(model,
+                              hologram,
+                              guess,
+                              self.shape,
+                              self.fraction)
+            frame = self._challenge(model, hologram, frame)
+            if not _inside(image, frame.pose):
+                return
+            step = np.array([frame.pose[k] - pose[k] for k in ('x_p', 'y_p')])
+            pose = frame.pose
+            yield frame
+
+    def _locate(self,
+                model: Any,
+                image: Image,
+                guess: dict,
+                radius: int,
+                reach: int) -> dict:
+        '''Move a pose to where its hologram matches the image best.'''
+        x, y = round(guess['x_p']), round(guess['y_p'])
+        size = 2 * radius + 1
+        model.coordinates = model.meshgrid((size, size),
+                                           corner=(x - radius, y - radius))
+        model.properties = {**guess, **self.shape}
+        pattern = model.hologram().reshape(size, size)
+        pattern = pattern - np.mean(pattern)
+        # the image around the region, and nothing where there is no image
+        wide = radius + reach
+        ny, nx = image.shape
+        found = np.zeros((2 * wide + 1, 2 * wide + 1))
+        rows = slice(max(y - wide, 0), min(y + wide + 1, ny))
+        columns = slice(max(x - wide, 0), min(x + wide + 1, nx))
+        part = np.asarray(image[rows, columns], dtype=float) - 1.
+        found[rows.start - y + wide:rows.stop - y + wide,
+              columns.start - x + wide:columns.stop - x + wide] = (
+                  np.where(np.isfinite(part), part, 0.))
+        match = fftconvolve(found, pattern[::-1, ::-1], mode='valid')
+        row, column = np.unravel_index(int(np.argmax(match)), match.shape)
+        return {**guess,
+                'x_p': guess['x_p'] + float(column) - reach,
+                'y_p': guess['y_p'] + float(row) - reach}
 
     def joint_shape(self,
                     images: Sequence[Image],

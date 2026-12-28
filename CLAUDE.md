@@ -424,7 +424,8 @@ challenges the result with the mirror state (tilt of the opposite sign):
 `dchi2` below about 20 (60 for noise that neighboring pixels share, as in
 `ecolitool`) means that the sign of the tilt is not determined.
 `check` is called before each hologram, so that a thread can cancel it.
-`CapsuleTracker` follows a cell through frames with the shape fixed, each
+`CapsuleTracker` follows a cell through frames with the shape fixed (`track`
+for crops, `follow` for whole images, with a region that moves), each
 frame started from the last and challenged with the opposite tilt, and fits
 the shape to several frames at once.
 
@@ -457,7 +458,9 @@ its `localizerClass`, `CellLocalizer`, sizes a region by the reach of the
 fringes above the background (for cells, not for spheres);
 `tasks.run_capsule_estimate` runs `CapsuleEstimator` in the worker thread and
 warns of a poor fit, a height that is not positive, or an undetermined sign
-(`problems`).  A preview: tested on synthetic holograms only.  Like `lmtool`
+(`problems`).  Track Cell runs `tracking.run_capsule_track`, which follows the
+cell through files, forward and backward from the image that is shown.
+A preview: tested on synthetic holograms only.  Like `lmtool`
 it is a package without `__init__.py`, and its tests need Qt and Numba.  The
 synthetic example images in `docs/tutorials/ecoli_*.png` come from
 `tools/make_ecoli_examples.py`, and a test checks that they agree.

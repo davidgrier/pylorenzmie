@@ -8,6 +8,9 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Added
 
+* `ecolitool` follows a cell through a sequence of images (Track Cell), draws
+  its path and saves it (Save Track).  `CapsuleTracker.follow` does so in a
+  script: its region moves with the cell.
 * `estimate_noise` has a `separation` between the pixels that it compares.
 * `AberratedTMatrixLorenzMie` is the model of a rod-like cell with the
   aberrations of the microscope.  `CapsuleEstimator` uses those of its model

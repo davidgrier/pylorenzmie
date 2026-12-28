@@ -158,8 +158,30 @@ radians or more.
 
 **Particles → Flip Tilt** (Ctrl+T) swaps the orientation for the one with
 the opposite tilt, the fit of the mirror state that Estimate made, and swaps
-back when pressed again.  A tracking of a cell through a sequence of frames
-can use the continuity of its motion to choose.
+back when pressed again.
+
+Following a cell
+----------------
+
+**Particles → Track Cell** (Ctrl+Shift+T) follows a cell through a sequence of
+images, for example of a cell that swims.  Estimate the cell in one of the
+images first, check the fit, and then choose the images of the sequence,
+the one that is shown among them.  They are taken in the order of the numbers
+in their names and divided by the background of the window.
+
+The shape of the cell and the optics are held fixed, and the position and
+orientation are fitted in each image, forward from the one that is shown and
+then backward from it.  The region has the size of the one on the image, and
+moves with the cell.  In each image the cell is looked for within 20 pixels,
+along x and y, of the place where its last step leads.  The track ends when
+the cell leaves the image.  Esc stops, and keeps the images that are done.
+
+The path is drawn on the image, and **Particles → Save Track** writes it as
+HDF5, JSON or CSV, one row for each image: the pose, the reduced chi-squared
+(``redchi``) and the evidence for the sign of the tilt (``dchi2``).  The sign
+of ``theta`` is not determined in an image where ``dchi2`` is below 60, and may
+then change from one image to the next.  An image with a large ``redchi`` may
+be one where the track has moved to another cell.
 
 Limits
 ------

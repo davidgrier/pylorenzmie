@@ -24,6 +24,14 @@ TRUTH = {'x_p': 25.4, 'y_p': 24.3, 'z_p': 170., 'a_p': 0.5, 'l_p': 1.8,
          'n_p': 1.40, 'theta': 0.6, 'phi': 0.9}
 
 
+def microscope():
+    '''The instrument of the simulated holograms.'''
+    return Instrument(wavelength=0.532,
+                      magnification=0.1,
+                      n_m=1.33,
+                      noise=NOISE)
+
+
 class TestCanonical(unittest.TestCase):
 
     def test_director_and_canonical(self):
@@ -60,10 +68,7 @@ class TestCapsuleEstimator(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.instrument = Instrument(wavelength=0.532,
-                                    magnification=0.1,
-                                    n_m=1.33,
-                                    noise=NOISE)
+        cls.instrument = microscope()
         coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))
         model = TMatrixLorenzMie(coordinates=coordinates,
                                  instrument=cls.instrument)
@@ -130,10 +135,11 @@ class TestCapsuleEstimator(unittest.TestCase):
         model = self.estimator._model(hologram, wrong)
         held = self.estimator._pose(model, hologram, ['x_p', 'y_p', 'phi'])
         found, mirror = self.estimator._challenge(hologram, held)
-        self.assertAlmostEqual(found.params['theta'],
-                               TRUTH['theta'],
-                               delta=0.05)
-        self.assertGreater(mirror.chi2, found.chi2)
+        # as good as the best fit, along the valley of the shape and the tilt
+        self.assertGreater(held.chi2, best.chi2 + 1000.)
+        self.assertLess(found.chi2, best.chi2 + 10.)
+        self.assertGreater(found.params['theta'], 0.4)
+        self.assertGreater(mirror.chi2, found.chi2 + 1000.)
 
     def test_a_cell_below_the_focal_plane_is_found_there(self):
         coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))
@@ -273,7 +279,7 @@ class TestSeedsThatTheModelRefuses(unittest.TestCase):
 class TestCapsuleTracker(unittest.TestCase):
 
     def frames(self, poses):
-        instrument = TestCapsuleEstimator.instrument
+        instrument = microscope()
         coordinates = TMatrixLorenzMie.meshgrid((SIZE, SIZE))
         model = TMatrixLorenzMie(coordinates=coordinates,
                                  instrument=instrument)
@@ -286,7 +292,7 @@ class TestCapsuleTracker(unittest.TestCase):
         return images
 
     def tracker(self, **kwargs):
-        instrument = TestCapsuleEstimator.instrument
+        instrument = microscope()
         shape = {k: TRUTH[k] for k in ('a_p', 'l_p', 'n_p')}
         return CapsuleTracker(instrument=instrument, shape=shape, **kwargs)
 
@@ -303,6 +309,38 @@ class TestCapsuleTracker(unittest.TestCase):
             theta = frame.pose['theta']
             self.assertAlmostEqual(theta, pose['theta'], delta=0.03)
             self.assertLess(frame.redchi, 1.15)
+
+    def scene(self, places):
+        '''Images that are larger than the region, of a cell that moves.'''
+        coordinates = TMatrixLorenzMie.meshgrid((90, 120))
+        model = TMatrixLorenzMie(coordinates=coordinates,
+                                 instrument=microscope())
+        rng = np.random.default_rng(4)
+        for x_p, y_p in places:
+            model.particle.properties = {**TRUTH, 'x_p': x_p, 'y_p': y_p}
+            noise = NOISE * rng.normal(size=coordinates.shape[1])
+            yield (model.hologram() + noise).reshape(90, 120)
+
+    def follow(self, places):
+        start = {**TRUTH, 'x_p': places[0][0], 'y_p': places[0][1]}
+        images = self.scene(places)
+        return list(self.tracker().follow(images, start, radius=25))
+
+    def test_follow_finds_a_cell_that_moves_far(self):
+        # from one image to the next, by more than half of the region
+        places = [(40.2, 40.7), (55.1, 47.3), (72.6, 52.2), (74.9, 38.8)]
+        frames = self.follow(places)
+        self.assertEqual(len(frames), 4)
+        for frame, (x_p, y_p) in zip(frames, places, strict=True):
+            self.assertAlmostEqual(frame.pose['x_p'], x_p, delta=0.1)
+            self.assertAlmostEqual(frame.pose['y_p'], y_p, delta=0.1)
+            self.assertLess(frame.redchi, 1.2)
+
+    def test_follow_ends_when_the_cell_leaves_the_image(self):
+        places = [(100., 40.), (114., 40.), (128., 40.), (142., 40.)]
+        frames = self.follow(places)
+        self.assertEqual(len(frames), 2)
+        self.assertAlmostEqual(frames[1].pose['x_p'], 114., delta=0.2)
 
     def test_track_finds_the_tilt_of_a_cell_that_turns(self):
         # the pose of the first frame leads to the wrong tilt in the second

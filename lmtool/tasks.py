@@ -53,6 +53,7 @@ class Task(StrEnum):
     LOCALIZE = 'localize'
     ESTIMATE = 'estimate'
     OPTIMIZE = 'optimize'
+    TRACK = 'track'
 
 
 class Cancelled(Exception):
@@ -345,7 +346,7 @@ class _Worker(QObject):
     error = Signal(str)
 
     def __init__(self, function: Callable[..., Any],
-                 snapshot: Snapshot | LocalizeRequest,
+                 snapshot: Any,
                  cancel: threading.Event) -> None:
         super().__init__()
         self._function = function
@@ -368,7 +369,8 @@ class _Worker(QObject):
 class TaskRunner(QObject):
     '''Runs one task at a time in a thread of its own.
 
-    A task is a function of a :class:`Snapshot` and an event that it looks at
+    A task is a function of a :class:`Snapshot`, or of another request that
+    shares nothing with the window, and an event that it looks at
     to see whether it should stop (see :func:`run_fit`).  Its result arrives
     on the thread of the runner through :attr:`finished`.
     '''
@@ -406,7 +408,7 @@ class TaskRunner(QObject):
     def start(self,
               name: str,
               function: Callable[..., Any],
-              snapshot: Snapshot | LocalizeRequest) -> bool:
+              snapshot: Any) -> bool:
         '''Start a task; returns False, and does nothing, if one is running
         or if the runner has been shut down.'''
         if self.busy or self._closed:

@@ -13,6 +13,8 @@ this directory is a package without an `__init__.py`.
   cell, with `parameters.py` for the ranges.
 - `tasks.py` runs the estimate, the staged fit of `CapsuleEstimator`, in a
   thread.
+- `tracking.py` follows a cell through a sequence of image files, in a
+  thread, for the Track Cell action.
 - `launch.py`, `arguments.py` and `__main__.py` start the program, with
   the splash screen and the exception hook of `lmtool`.  Without a file they
   open `ecoli.png` of `utilities/data`, with the settings beside it.

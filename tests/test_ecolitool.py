@@ -2,8 +2,10 @@
 
 They need a Qt binding and Numba, and run without a display.
 '''
+import json
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,11 +17,17 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 try:
     import qtpy     # chooses the Qt binding (QT_API) before pyqtgraph can
+    from PIL import Image
     from pyqtgraph import mkQApp
+    from qtpy.QtWidgets import QMessageBox
     from pylorenzmie.ecolitool.arguments import argument_parser
     from pylorenzmie.ecolitool.EColiTool import EColiTable, EColiTool
     from pylorenzmie.ecolitool.EColiWidget import EColiWidget
     from pylorenzmie.ecolitool.tasks import problems, run_capsule_estimate
+    from pylorenzmie.ecolitool.tracking import (TrackRequest, in_order,
+                                                run_capsule_track)
+    from pylorenzmie.lmtool.background import Background
+    from pylorenzmie.lmtool.tasks import Cancelled
     from pylorenzmie.theory import Instrument
     from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie
     from tests.test_lmtool import ToolTestCase
@@ -322,6 +330,131 @@ class TestTask(unittest.TestCase):
         cancel.set()
         with self.assertRaises(Cancelled):
             run_capsule_estimate(snapshot, cancel)
+
+
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
+class TestTrack(EColiToolTestCase):
+
+    PLACES = ((33., 35.), (38., 36.), (44., 38.))
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.folder = Path(folder.name)
+        coordinates = TMatrixLorenzMie.meshgrid((70, 80))
+        model = TMatrixLorenzMie(coordinates=coordinates,
+                                 instrument=Instrument(**OPTICS))
+        rng = np.random.default_rng(5)
+        cls.files = []
+        for name, (x_p, y_p) in zip(('f8', 'f9', 'f10'),
+                                    cls.PLACES,
+                                    strict=True):
+            model.particle.properties = {**TRUTH, 'x_p': x_p, 'y_p': y_p}
+            noise = NOISE * rng.normal(size=coordinates.shape[1])
+            image = 100. * (model.hologram() + noise).reshape(70, 80)
+            path = cls.folder / f'{name}.png'
+            Image.fromarray(np.clip(image, 0, 255).astype(np.uint8)).save(path)
+            cls.files.append(str(path))
+
+    def known(self):
+        '''A window on the second image, with its cell estimated.'''
+        tool = self.tool()
+        tool.background.use(100.)
+        tool.readHologram(self.files[1])
+        tool.tasks.cancel()
+        self.wait(tool)
+        tool.particles.clear()
+        x_p, y_p = self.PLACES[1]
+        tool.session.update({**OPTICS, **TRUTH, 'x_p': x_p, 'y_p': y_p,
+                             'noise': NOISE, 'spherical': 0.})
+        tool.imageWidget.setRegion(x_p, y_p, 25)
+        tool.addParticle()
+        tool.particles.setEstimate(tool.particles.current,
+                                   tool.session.properties)
+        return tool
+
+    def request(self, files, first=0, **kwargs):
+        x_p, y_p = self.PLACES[1]
+        properties = {**OPTICS, **TRUTH, 'x_p': x_p, 'y_p': y_p,
+                      'noise': NOISE, 'spherical': 0., 'polarization': 0.}
+        background = Background(0., None)
+        background.use(100.)
+        return TrackRequest(tuple(files),
+                            first,
+                            properties,
+                            background,
+                            25,
+                            **kwargs)
+
+    def test_files_are_in_the_order_of_their_numbers(self):
+        self.assertEqual(in_order(['a10.png', 'a9.png', 'a1.png', '2.png']),
+                         ['2.png', 'a1.png', 'a9.png', 'a10.png'])
+
+    def test_the_cell_is_followed_both_ways_and_saved(self):
+        tool = self.known()
+        tool.trackCell(self.files[::-1])
+        self.assertFalse(tool.actionTrack.isEnabled())
+        self.wait(tool)
+        self.assertTrue(tool.actionTrack.isEnabled())
+        x, y = tool.path.getData()
+        self.assertTrue(np.allclose(np.transpose([x, y]),
+                                    self.PLACES,
+                                    atol=0.2))
+        # it is not discarded without a question
+        ask = 'pylorenzmie.ecolitool.EColiTool.QMessageBox.question'
+        no = QMessageBox.StandardButton.Cancel
+        with mock.patch(ask, return_value=no) as question:
+            tool.readHologram(self.files[0])
+        question.assert_called_once()
+        self.assertEqual(tool._datafile, self.files[1])
+        for suffix in ('json', 'csv'):
+            name = self.folder / f'track.{suffix}'
+            tool.saveTrack(str(name))
+            if suffix == 'csv':
+                rows = pd.read_csv(name).to_dict('records')
+            else:
+                document = json.loads(name.read_text())
+                rows = document['results']
+                self.assertEqual(document['metadata']['l_p'], TRUTH['l_p'])
+            self.assertEqual([row['frame'] for row in rows], [0, 1, 2])
+            self.assertEqual([row['file'] for row in rows],
+                             ['f8.png', 'f9.png', 'f10.png'])
+        with mock.patch(ask, return_value=no) as question:
+            tool.readHologram(self.files[0])
+        question.assert_not_called()
+        self.assertIsNone(tool._track)
+        self.assertFalse(tool.actionSaveTrack.isEnabled())
+
+    def test_a_cell_without_an_estimate_is_not_tracked(self):
+        tool = self.known()
+        tool.particles.clear()
+        tool.trackCell(self.files)
+        self.assertFalse(tool.tasks.busy)
+        self.assertIn('Estimate', tool.statusBar().currentMessage())
+
+    def test_the_image_that_is_shown_must_be_in_the_sequence(self):
+        tool = self.known()
+        tool.trackCell([self.files[0], self.files[2]])
+        self.assertFalse(tool.tasks.busy)
+        self.assertIn('must be one', tool.statusBar().currentMessage())
+
+    def test_what_is_done_is_kept_when_it_is_stopped(self):
+        cancel = threading.Event()
+        request = self.request(self.files[1:],
+                               progress=lambda done: cancel.set())
+        track = run_capsule_track(request, cancel)
+        self.assertEqual(list(track.index), [0])
+        self.assertNotIn('warning', track.attrs)
+        with self.assertRaises(Cancelled):
+            run_capsule_track(request, cancel)
+
+    def test_a_file_that_cannot_be_read_ends_the_track(self):
+        files = [self.files[1], str(self.folder / 'missing.png')]
+        track = run_capsule_track(self.request(files), threading.Event())
+        self.assertEqual(len(track), 1)
+        self.assertIn('missing.png', track.attrs['warning'])
 
 
 @unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
