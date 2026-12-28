@@ -610,6 +610,14 @@ class TestTrack(EColiToolTestCase):
         self.assertEqual(in_order(['a10.png', 'a9.png', 'a1.png', '2.png']),
                          ['2.png', 'a1.png', 'a9.png', 'a10.png'])
 
+    def test_a_blank_image_ends_the_track_and_keeps_it(self):
+        blank = str(self.folder / 'blank.png')
+        Image.fromarray(np.full((70, 80), 100, dtype=np.uint8)).save(blank)
+        files = [*self.files[:2], blank, self.files[2]]
+        track = run_capsule_track(self.request(files, 1), threading.Event())
+        self.assertEqual(list(track.index), [0, 1])
+        self.assertIn('blank', track.attrs['warning'])
+
     def test_the_cell_is_followed_both_ways_and_saved(self):
         tool = self.known()
         tool.trackCell(self.files[::-1])

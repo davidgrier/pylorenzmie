@@ -511,6 +511,11 @@ class FastCapsuleEstimator:
         result : pandas.Series
             As from :meth:`estimate`.  It ends when the cell leaves the image,
             or with the images.
+
+        Raises
+        ------
+        ValueError
+            If an image is blank around the cell.
         '''
         pose = {name: float(start[name]) for name in _POSE}
         center = np.array([pose['x_p'], pose['y_p']])
@@ -545,6 +550,8 @@ class FastCapsuleEstimator:
         dx, dy = ((region.axis + (c - p) * size)
                   for c, p in zip(region.center, place, strict=True))
         light[np.hypot(dx, dy[:, None]) > reach] = 0.
+        if not np.max(light) > 1e-12:       # or not a number
+            raise ValueError('the image is blank around the cell')
         row, col = np.unravel_index(int(np.argmax(light)), light.shape)
         return place + np.array([dx[col], dy[row]]) / size
 

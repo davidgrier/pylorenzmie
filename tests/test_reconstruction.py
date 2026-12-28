@@ -103,6 +103,18 @@ class TestRayleighSommerfeld(unittest.TestCase):
                  for v in (before, np.clip(after, 0., None))]
         self.assertGreater(focus[1], 3. * focus[0])
 
+    def test_a_volume_needs_evenly_spaced_heights(self):
+        region = self.optics.region(self.hologram(14.), CENTER)
+        for heights in ([14.], [12., 13., 16.]):
+            with (self.subTest(heights=heights),
+                  self.assertRaisesRegex(ValueError, 'evenly spaced')):
+                self.optics.deconvolve(region, heights)
+
+    def test_a_blank_hologram_has_no_object(self):
+        region = self.optics.region(np.ones((200, 220)), CENTER)
+        with self.assertRaisesRegex(ValueError, 'blank'):
+            self.optics.locate(region)
+
     def test_the_parts_of_an_aggregate_are_found(self):
         # as in docs/reconstruction.rst: spheres at different heights
         places = np.array([(-1.2, -0.6, 11.5), (0., 0., 12.), (1.1, -0.3, 12.6),

@@ -116,6 +116,11 @@ class RayleighSommerfeld:
         Returns
         -------
         region : Region
+
+        Raises
+        ------
+        ValueError
+            If no part of the region is in the image.
         '''
         size = self.instrument.magnification
         reach = int(np.ceil(1.25 * self.radius / size))
@@ -152,6 +157,10 @@ class RayleighSommerfeld:
 
     def frequencies(self, region: Region) -> tuple[NDArray, NDArray, NDArray]:
         '''Wavevectors of the transform of a region.
+
+        Parameters
+        ----------
+        region : Region
 
         Returns
         -------
@@ -240,6 +249,12 @@ class RayleighSommerfeld:
         volume : numpy.ndarray, shape (len(heights), n, n)
             Relative to the largest value.
 
+        Raises
+        ------
+        ValueError
+            If there are fewer than two heights, or they are not evenly
+            spaced.
+
         Notes
         -----
         This removes the haze of light that is out of focus.  It does not make
@@ -252,6 +267,10 @@ class RayleighSommerfeld:
         a large depth of focus.
         '''
         z = np.asarray(heights, dtype=float)
+        steps = np.diff(z)
+        if len(steps) == 0 or not np.allclose(steps, steps[0], atol=0.):
+            raise ValueError('a volume needs evenly spaced heights, two or '
+                             'more')
         intensity = np.abs(self.field(region, z))**2
         offsets = (np.arange(len(z)) - len(z)//2) * (z[1] - z[0])
         point = np.abs(self._propagate(np.ones_like(region.data),
@@ -359,6 +378,11 @@ class RayleighSommerfeld:
             ``x_p``, ``y_p`` and ``z_p`` [pixels], the azimuth ``phi`` of the
             long axis [rad], and the ``aspect`` ratio of the bright spot.
 
+        Raises
+        ------
+        ValueError
+            If the hologram is blank there.
+
         Notes
         -----
         ``z_p`` is negative for an object below the focal plane: the field at
@@ -372,6 +396,8 @@ class RayleighSommerfeld:
         waves = self.field(region, z)
         near = np.hypot(region.axis, region.axis[:, None]) < 2.5
         intensity = np.abs(waves)**2 * near
+        if not intensity.any():
+            raise ValueError('the hologram is blank around the place')
         # the light is in the fewest pixels where it is in focus
         focus = np.sum(intensity**2, (1, 2)) / np.sum(intensity, (1, 2))
         n = int(np.argmax(focus))

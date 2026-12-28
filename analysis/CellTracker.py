@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Executor, ProcessPoolExecutor
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from multiprocessing import get_context
 import os
@@ -129,7 +129,8 @@ class CellTracker:
             shape (``a_p`` and ``l_p`` [μm], ``n_p``), the same in all of its
             images; ``unexplained``, the part of the hologram that the fit
             leaves; and ``dchi2``, the evidence of this image for the sign of
-            the tilt.  ``attrs['spherical']`` is the aberration.
+            the tilt, negative if the image alone favors the other sign and
+            its neighbors decided.  ``attrs['spherical']`` is the aberration.
 
         Raises
         ------
@@ -192,8 +193,9 @@ class CellTracker:
         if raw is None:
             raise OSError(f'could not read {image}')
         data = np.array(self.normalizer(raw), dtype=float)
-        if raw.dtype.kind in 'ui':
-            data[self.normalizer.saturated(raw)] = np.nan
+        saturated = self.normalizer.saturated(raw)
+        if saturated is not None:
+            data[saturated] = np.nan
         return data
 
     def find(self, image: NDArray[np.floating]) -> list[pd.Series]:
@@ -306,20 +308,18 @@ class CellTracker:
         return table.sort_values(['particle', 'frame'], ignore_index=True)
 
 
-class _quiet:
+@contextmanager
+def _quiet() -> Iterator[None]:
     '''Keeps trackpy from printing its progress and warnings.'''
-
-    def __enter__(self) -> None:
-        self.level = tp.logger.level
-        tp.quiet()
-        self.warnings = warnings.catch_warnings()
-        self.warnings.__enter__()
-        # of pandas, about how trackpy calls it
-        warnings.simplefilter('ignore', DeprecationWarning)
-
-    def __exit__(self, *_: object) -> None:
-        self.warnings.__exit__(None, None, None)
-        tp.logger.setLevel(self.level)
+    level = tp.logger.level
+    tp.quiet()
+    try:
+        with warnings.catch_warnings():
+            # of pandas, about how trackpy calls it
+            warnings.simplefilter('ignore', DeprecationWarning)
+            yield
+    finally:
+        tp.logger.setLevel(level)
 
 
 def _run(work: Callable[[tuple], list[dict]],
@@ -452,8 +452,9 @@ def _signs(track: list[dict]) -> list[dict]:
     An image alone may not tell the sign, but a cell does not flip from one
     image to the next.  Costs are in units of twice a log-likelihood.
     '''
-    options = [[row, {**row, **{name: row['mirror'][name] for name in _POSE}}]
-               for row in track]
+    options = [[row, {**row,
+                      **{name: row['mirror'][name] for name in _POSE},
+                      'dchi2': -row['dchi2']}] for row in track]
     axes = np.array([[director(pose['theta'], pose['phi']) for pose in pair]
                      for pair in options])
     # noise that pixels share makes the evidence look stronger than it is

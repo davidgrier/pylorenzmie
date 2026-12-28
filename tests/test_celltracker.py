@@ -10,6 +10,7 @@ from pylorenzmie.analysis import CellTracker, FastCapsuleEstimator
 from pylorenzmie.analysis.CellTracker import _shape, _signs
 from pylorenzmie.theory import Instrument
 from pylorenzmie.theory.Spherocylinder import director
+from pylorenzmie.utilities import Normalizer
 
 SHAPE = (230, 300)
 SPHERICAL = 1.5
@@ -138,6 +139,10 @@ class TestCellTracker(unittest.TestCase):
         image = CellTracker().read(raw)
         self.assertTrue(np.isnan(image[3, 4]))
         self.assertEqual(np.nanmax(image), 1.)
+        # a level that is given counts for any type of image
+        tracker = CellTracker(normalizer=Normalizer(saturation=200.))
+        image = tracker.read(raw.astype(float))
+        self.assertTrue(np.isnan(image[3, 4]))
 
 
 class TestTrack(unittest.TestCase):
@@ -148,7 +153,10 @@ class TestTrack(unittest.TestCase):
             return {'frame': frame, **pose, 'theta': theta, 'dchi2': dchi2,
                     'mirror': {**pose, 'theta': -theta}}
         track = [row(0, 0.5, 400.), row(1, -0.5, 1.), row(2, 0.5, 400.)]
-        self.assertEqual([r['theta'] for r in _signs(track)], [0.5] * 3)
+        signs = _signs(track)
+        self.assertEqual([r['theta'] for r in signs], [0.5] * 3)
+        # the evidence is for the sign that the row has
+        self.assertEqual([r['dchi2'] for r in signs], [400., -1., 400.])
         # but strong evidence stands
         track[1]['dchi2'] = 1000.
         self.assertEqual(_signs(track)[1]['theta'], -0.5)

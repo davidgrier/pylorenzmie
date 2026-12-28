@@ -171,6 +171,7 @@ def run_capsule_track(request: TrackRequest,
                                      spherical=tracker.spherical,
                                      shape=tracker.shape)
     unread: list[str] = []
+    failed: list[str] = []
 
     shown: list[NDArray[np.floating]] = []      # the image that is fitted
 
@@ -193,15 +194,20 @@ def run_capsule_track(request: TrackRequest,
         if len(indexes) < 2 and found:
             continue
         fits = estimator.follow(images(indexes), start)
-        for index, fit in zip(indexes, fits, strict=False):
-            if index not in found:
-                pose = {name: number(fit[name]) for name in POSE}
-                found[index] = TrackedFrame(
-                    pose,
-                    tracker.score(shown[0], pose, request.radius),
-                    dchi2=number(fit['dchi2']))
-            if request.progress is not None:
-                request.progress(len(found))
+        try:
+            for index, fit in zip(indexes, fits, strict=False):
+                if index not in found:
+                    pose = {name: number(fit[name]) for name in POSE}
+                    found[index] = TrackedFrame(
+                        pose,
+                        tracker.score(shown[0], pose, request.radius),
+                        dchi2=number(fit['dchi2']))
+                if request.progress is not None:
+                    request.progress(len(found))
+        except ValueError as error:     # such as an image that is blank
+            if not found:
+                raise
+            failed.append(str(error))
     if not found and cancel.is_set():
         raise Cancelled
     if not found:
@@ -221,6 +227,8 @@ def run_capsule_track(request: TrackRequest,
     messages = []
     if unread:
         messages.append(f'Could not read {Path(unread[0]).name}')
+    elif failed:
+        messages.append(f'The track ended early: {failed[0]}')
     elif len(track) < len(request.files) and not cancel.is_set():
         messages.append('The cell left the image')
     poor = int(np.sum(~(track['redchi'].to_numpy() < REDCHI_LIMIT)))
