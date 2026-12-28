@@ -109,7 +109,7 @@ history: `git show 2d2d0a2:TODO.md`.
   weak scattering**, with closed forms and one Fourier transform for a
   hologram.  On 200 simulated cells that it was not developed on, 196 were
   right (the criteria of `tools/benchmark_cells.py`), with the sign of the
-  tilt right in all 183 with evidence, in 0.7 s (median, four at a time).
+  tilt right in all 184 with evidence, in 0.2 s (median, four at a time).
   `CapsuleEstimator` had 13 of 16 right in 48 s.  On four recorded cells in
   six frames its heights are within 1 um of those of the T-matrix, and it
   finds the aberration (1.8 to 2.5).  A cell seen nearly end-on (tilt above
@@ -124,6 +124,16 @@ history: `git show 2d2d0a2:TODO.md`.
   and light that lands beyond the region is left out of the model.  With 9 um
   for every cell, and light that came back in on the other side, 74 of 100
   were right and radii were 6% too large; with both changes, 98 and 1%.
+- **The form factor of the cell is compiled, and the propagator is not.**
+  The transform of the capsule took 75% of a fit.  `_capsuleform.py` gives it
+  with all of its derivatives in one pass, where NumPy needs five; with the
+  light that lands outside of the region left out, a fit went from 0.86 to
+  0.22 s (M1 Pro), at the same score (196 of 200).  Eight processes fit a cell
+  every 0.05 s, and eight threads every 0.10 s.  For `RayleighSommerfeld`, the
+  time went to a phase factor for each height, which is now a product with the
+  last one: 73 planes of 147 x 147 pixels take 12 ms rather than 33, or 3 ms
+  with `workers=8`.  What is left is the Fourier transforms of scipy, which
+  Numba does not make faster.
 - **The deconvolved volume is for looking, not for the tilt.**  The method of
   Dixon, Cheong and Grier removes the haze around the focus.  The focus of a
   cell of 2 to 4 um is about as long as the cell, and moments of the volume

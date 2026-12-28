@@ -1,5 +1,6 @@
 '''Tests of the fast fit of rod-like cells.'''
 import unittest
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -14,9 +15,39 @@ TRUTH = {'x_p': 82., 'y_p': 78., 'z_p': 90., 'a_p': 0.45, 'l_p': 1.9,
          'n_p': 1.365, 'theta': 0.4, 'phi': 0.7}
 
 
+MODULE = 'pylorenzmie.analysis.FastCapsuleEstimator'
+
+
 class TestDerivatives(unittest.TestCase):
 
-    def test_they_agree_with_differences(self):
+    def test_the_compiled_ones_agree_with_differences(self):
+        pytest.importorskip('numba')
+        self.compare_with_differences()
+
+    def test_those_without_numba_agree_with_differences(self):
+        with mock.patch(f'{MODULE}._compiled', None):
+            self.compare_with_differences()
+
+    def test_the_compiled_transform_is_that_of_numpy(self):
+        pytest.importorskip('numba')
+        optics = RayleighSommerfeld(Instrument(wavelength=0.45,
+                                               magnification=0.12,
+                                               n_m=1.34))
+        model = _Model(optics,
+                       optics.region(np.ones((SIZE, SIZE)), (80., 80.)))
+        for shape in ((.46, 1.9, .03, .4, .7), (.6, 0., .05, -1.57, 2.),
+                      (1., 6., .1, 0., 0.), (.2, 1., .01, 1.2, -1.)):
+            p = np.array([0., 0., 10., *shape, 0.])
+            with self.subTest(shape=shape):
+                fast = model.forms(p, model.q, model.qsq, True)
+                with mock.patch(f'{MODULE}._compiled', None):
+                    slow = model.forms(p, model.q, model.qsq, True)
+                for n, form in slow.items():
+                    size = max(np.abs(form).max(), 1e-3)
+                    limit = 1e-7 if n == -1 else 3e-3
+                    self.assertLess(np.abs(form - fast[n]).max(), limit*size)
+
+    def compare_with_differences(self):
         instrument = Instrument(wavelength=0.64,
                                 magnification=0.173,
                                 n_m=1.33,

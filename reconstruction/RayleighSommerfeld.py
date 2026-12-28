@@ -68,6 +68,10 @@ class RayleighSommerfeld:
         gives finer images and takes longer.  Default: 0.25.
     aperture : float
         Largest sine of the angle of the scattered light.  Default: 0.85.
+    workers : int
+        Number of threads for the Fourier transforms, or -1 for one on each
+        processor: for a large volume, not if several are computed at once.
+        Default: 1.
 
     Notes
     -----
@@ -89,6 +93,7 @@ class RayleighSommerfeld:
     radius: float = 14.
     spacing: float = 0.25
     aperture: float = 0.85
+    workers: int = 1
 
     @property
     def wavenumber(self) -> float:
@@ -194,9 +199,23 @@ class RayleighSommerfeld:
                    region: Region,
                    heights: NDArray) -> NDArray:
         kz = self.frequencies(region)[2]
-        z = np.atleast_1d(np.asarray(heights, dtype=float))[:, None, None]
+        z = np.atleast_1d(np.asarray(heights, dtype=float))
         wave = np.where(np.isfinite(kz), spectrum, 0.)
-        return ifft2(wave * np.exp(-1j * np.nan_to_num(kz) * z))
+        kz = np.nan_to_num(kz)
+        waves = np.empty((len(z), *wave.shape), dtype=complex)
+        steps = np.diff(z)
+        if len(z) > 2 and np.allclose(steps, steps[0], rtol=1e-9, atol=0.):
+            # one factor takes each plane to the next
+            step = np.exp(-1j * kz * (z[-1] - z[0]) / (len(z) - 1))
+            waves[0] = wave * np.exp(-1j * kz * z[0])
+            for n in range(1, len(z)):
+                np.multiply(waves[n-1], step, out=waves[n])
+        else:
+            for n, height in enumerate(z):
+                waves[n] = wave * np.exp(-1j * kz * height)
+        return np.asarray(ifft2(waves,
+                                workers=self.workers,
+                                overwrite_x=True))
 
     def deconvolve(self,
                    region: Region,
@@ -239,10 +258,13 @@ class RayleighSommerfeld:
                                        region,
                                        offsets))**2
         # a point at the origin of the transform in the plane; center z too
-        kernel = rfftn(ifftshift(point / point.sum(), axes=0))
-        sharp = irfftn(rfftn(intensity) * np.conj(kernel) /
+        kernel = rfftn(ifftshift(point / point.sum(), axes=0),
+                       workers=self.workers)
+        spectrum = rfftn(intensity, workers=self.workers)
+        sharp = irfftn(spectrum * np.conj(kernel) /
                        (np.abs(kernel)**2 + chi**2),
-                       intensity.shape)
+                       intensity.shape,
+                       workers=self.workers)
         return sharp / sharp.max()
 
     def locate(self,

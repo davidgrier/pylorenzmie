@@ -12,10 +12,11 @@ All notable changes to pylorenzmie are recorded here. The format follows
   deconvolves the volume (Dixon, Cheong and Grier, 2011), without a model of
   the objects in it, and finds the height, the side of the focal plane and the
   azimuth of a small one.  A guide, `docs/reconstruction.rst`, shows it for an
-  aggregate.
+  aggregate.  `workers` is the number of threads.
 * `FastCapsuleEstimator` fits the pose, size and index of a rod-like cell,
   and the spherical aberration, in a fraction of a second, for cells that
-  scatter weakly.  It does not need Numba.
+  scatter weakly.  It does not need Numba, which makes it two to three
+  times faster.
 * `ecolitool` fits the shape of a cell to several images of its track (Refine
   Shape).  `CapsuleTracker.joint_shape` takes `Hologram` objects, leaves out
   pixels that are not finite, and can hold a parameter fixed (`free`).

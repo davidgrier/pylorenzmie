@@ -111,6 +111,8 @@ What to expect
   objects cast shadows on one another.
 * **Spherical aberration** moves the focus along the axis, by up to a few
   micrometers, and is not corrected.
+* A large volume takes less time with ``workers=-1``, which uses all of the
+  processors.
 * The ``radius`` of the region decides which angles are collected, and so the
   resolution: take it as large as the height, or larger, if the image
   allows.  It can hold several objects.  The light is faded out toward its

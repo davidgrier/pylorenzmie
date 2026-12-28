@@ -3,7 +3,7 @@
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
@@ -15,6 +15,13 @@ from scipy.special import j0, j1
 from pylorenzmie.reconstruction import RayleighSommerfeld, Region
 from pylorenzmie.theory.Instrument import Instrument
 from pylorenzmie.theory.Spherocylinder import canonical
+
+try:
+    from pylorenzmie.analysis import _capsuleform
+except ImportError:                     # Numba is an optional extra
+    _compiled: Any = None
+else:
+    _compiled = _capsuleform
 
 _NAMES = ('x_p', 'y_p', 'z_p', 'a_p', 'l_p', 'n_p', 'theta', 'phi',
           'spherical')
@@ -107,7 +114,46 @@ class _Model:
         # phase of the spherical aberration, as in theory.Aberrated
         self.seidel = 8.*np.pi * self.n_m**4
 
+    def forms(self,
+              p: NDArray,
+              q: NDArray,
+              qsq: NDArray,
+              slopes: bool) -> dict[int, NDArray]:
+        '''Transform of the capsule, and its derivatives by the parameters.
+
+        The transform has the key -1, and a derivative the index of its
+        parameter.  That by ``n_p`` leaves out the contrast of the cell.
+        '''
+        a, length, dn, theta, phi = p[_A:_SPHERICAL]
+        rate = self.k / self.n_m
+        if _compiled is not None:
+            table = _compiled.capsule_form(q,
+                                           qsq,
+                                           a,
+                                           length,
+                                           rate * dn,
+                                           theta,
+                                           phi,
+                                           _NODES,
+                                           _WEIGHTS,
+                                           _compiled.TABLES,
+                                           slopes)
+            if not slopes:
+                return {-1: table[0]}
+            return {-1: table[0], _A: table[1], _L: table[2],
+                    _N: rate * table[3], _THETA: table[4], _PHI: table[5]}
+        form, slope = self.shape(q, qsq, a, length, dn, theta, phi)
+        forms = {-1: form, _N: rate * slope}
+        for n in (_A, _L, _THETA, _PHI) if slopes else ():
+            moved = p.copy()
+            moved[n] += _STEP
+            other = self.shape(q, qsq, *moved[_A:_SPHERICAL])[0]
+            forms[n] = (other - form) / _STEP
+        return forms
+
     def shape(self,
+              q: NDArray,
+              qsq: NDArray,
               a: float,
               length: float,
               dn: float,
@@ -120,10 +166,10 @@ class _Model:
         ``c``: the first is the volume of the capsule.  The second value is
         the derivative by ``c``.
         '''
-        qx, qy, qz = self.q
+        qx, qy, qz = q
         along = (np.cos(theta) * (np.cos(phi) * qx + np.sin(phi) * qy)
                  + np.sin(theta) * qz)
-        across = np.sqrt(np.maximum(self.qsq - along**2, 1e-6))
+        across = np.sqrt(np.maximum(qsq - along**2, 1e-6))
         c = self.k * dn / self.n_m
         cylinder = length * np.sinc(along * length / (2.*np.pi))
         total, slope = (cylinder * part for part in _disk(across, a, c))
@@ -141,10 +187,12 @@ class _Model:
         reach = (self.far - self.slope * abs(z)) / (self.far - self.edge)
         return np.sin(0.5*np.pi * np.clip(reach, 0., 1.))**2
 
-    def transform(self, spectra: NDArray) -> NDArray:
-        '''Fields at the usable pixels.'''
+    def transform(self,
+                  spectra: NDArray,
+                  lit: NDArray | slice = slice(None)) -> NDArray:
+        '''Fields at the usable pixels, from the wavevectors that are lit.'''
         padded = np.zeros((len(spectra), self.n**2), dtype=complex)
-        padded[:, self.inside] = spectra
+        padded[:, self.inside[lit]] = spectra
         fields = np.asarray(ifft2(padded.reshape(-1, self.n, self.n)))
         return fields.reshape(len(spectra), -1)[:, self.pixels]
 
@@ -152,24 +200,24 @@ class _Model:
                  p: NDArray,
                  free: NDArray | None = None) -> tuple[NDArray, NDArray]:
         '''The hologram minus 1, and its derivatives by the free parameters.'''
-        x, y, z, a, length, dn, theta, phi, spherical = p
+        x, y, z, _, _, dn, _, _, spherical = p
         m = 1. + dn / self.n_m
-        wave = (self.factor * self.landing(z) * (m**2 - 1.)
-                * np.exp(-1j * (np.array([x, y, z]) @ self.q)))
-        form, slope = self.shape(a, length, dn, theta, phi)
-        spectra = [wave * form]
+        landing = self.landing(z)
+        lit = np.flatnonzero(landing)
+        q = self.q[:, lit]
+        wave = (self.factor[lit] * landing[lit] * (m**2 - 1.)
+                * np.exp(-1j * (np.array([x, y, z]) @ q)))
+        forms = self.forms(p, q, self.qsq[lit], free is not None)
+        spectra = [wave * forms[-1]]
         for n in () if free is None else free:
             if n <= _Z:
-                spectra.append(-1j * self.q[n] * spectra[0])
+                spectra.append(-1j * q[n] * spectra[0])
             elif n == _N:
-                spectra.append((spectra[0] * 2.*m / (m**2 - 1.)
-                                + wave * slope * self.k) / self.n_m)
+                contrast = 2.*m / (m**2 - 1.) / self.n_m
+                spectra.append(spectra[0] * contrast + wave * forms[n])
             elif n != _SPHERICAL:
-                moved = p.copy()
-                moved[n] += _STEP
-                change = self.shape(*moved[3:8])[0] - form
-                spectra.append(wave * change / _STEP)
-        fields = self.transform(np.array(spectra))
+                spectra.append(wave * forms[n])
+        fields = self.transform(np.array(spectra), lit)
         dx, dy = self.x - x, self.y - y
         rsq = dx**2 + dy**2
         distance = rsq + z**2
@@ -268,6 +316,9 @@ class FastCapsuleEstimator:
     :math:`4 \\pi a_p (n_p - n_m) / \\lambda`, below about 0.6, as bacteria in
     water have.  :class:`~pylorenzmie.analysis.CapsuleEstimator` has no such
     limit, and takes many times longer.
+
+    Numba, if it is installed, makes this two to three times faster.  A fit
+    runs on one thread, so fit many cells in several processes.
     '''
 
     instrument: Instrument = field(default_factory=Instrument)
@@ -441,9 +492,9 @@ class FastCapsuleEstimator:
         heights = heights[heights * height > 0.]
         values = (np.arange(-3., 3.1, 0.5) if self.spherical is None
                   else np.array([self.spherical]))
-        x, y, _, a, length, dn, theta, phi, _ = start
+        x, y, _, _, _, dn, _, _, _ = start
         wave = (model.factor * dn
-                * model.shape(a, length, dn, theta, phi)[0]
+                * model.forms(start, model.q, model.qsq, False)[-1]
                 * np.exp(-1j * (x * model.q[0] + y * model.q[1])))
         spectra = [wave * model.landing(z) * np.exp(-1j * z * model.q[2])
                    for z in heights]
@@ -452,12 +503,15 @@ class FastCapsuleEstimator:
         scores = []
         for z, scattered in zip(heights, fields, strict=True):
             phase = 1j * model.seidel * (rsq / (rsq + z**2))**2
+            wave = scattered * np.exp(values[0] * phase)
+            step = np.exp(0.5 * phase)              # between the values
             for value in values:
-                fringes = (scattered * np.exp(value * phase)).real
+                fringes = wave.real
                 match = float(fringes @ model.data)
                 scores.append((match * abs(match) / (fringes @ fringes),
                                float(z),
                                float(value)))
+                wave = wave * step
         scores.sort(reverse=True)
         _, z, value = scores[0]
         starts = [(z, value)]

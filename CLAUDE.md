@@ -434,8 +434,10 @@ the shape to several frames at once.
 that scatter weakly: `RayleighSommerfeld.locate` gives the side, the height and
 the azimuth, `_scan` the starts for the height and the spherical aberration
 (which move the focus together), and `_Model` is the transform of a capsule on
-the sphere of wavevectors, with three orders of the delay in the cell and
-analytic derivatives for most parameters.  Its aberration is that of
+the sphere of wavevectors, with three orders of the delay in the cell.
+`_capsuleform.py` computes that transform and its derivatives with Numba, on
+one thread (fit many cells in processes); `_Model.shape` is the reference in
+NumPy, used without Numba.  Its aberration is that of
 `Aberrated`.  `python tools/benchmark_cells.py --fast` scores it.
 
 **`Feature`** — bundles a data array, coordinates, `Mask`, `LorenzMie` model,
@@ -481,8 +483,8 @@ symmetry and sizes a region by the reach of the fringes above the background
 the worker thread, scores the result with the T-matrix, fits with it
 (`_polish`) only if the score is poor, and warns of a poor fit or an
 undetermined sign (`problems`).  Track Cell runs `tracking.run_capsule_track`,
-which follows the cell (`FastCapsuleEstimator.follow`) through files, forward and backward from the image that is shown, and
-Refine Shape runs `tracking.run_refine_shape`, a joint fit of the shape to some
+which follows the cell (`FastCapsuleEstimator.follow`) through files, forward
+and backward from the image that is shown, and Refine Shape runs `tracking.run_refine_shape`, a joint fit of the shape to some
 of them.
 A preview: tested on synthetic holograms and a few recorded ones.  Like `lmtool`
 it is a package without `__init__.py`, and its tests need Qt and Numba.  The

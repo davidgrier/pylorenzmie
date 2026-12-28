@@ -57,6 +57,17 @@ class TestRayleighSommerfeld(unittest.TestCase):
         self.assertLess(np.std((wave.real - region.data)[middle]),
                         0.1 * np.std(region.data[middle]))
 
+    def test_the_heights_can_be_even_or_not(self):
+        region = self.optics.region(self.hologram(14.), CENTER)
+        even = np.arange(4., 40.1, 0.5)
+        waves = self.optics.field(region, even)
+        some = [0, 1, 7, 40, 72]
+        alone = self.optics.field(region, even[some])
+        self.assertLess(np.abs(waves[some] - alone).max(),
+                        1e-12 * np.abs(alone).max())
+        threads = RayleighSommerfeld(self.instrument, workers=2)
+        np.testing.assert_allclose(threads.field(region, even), waves)
+
     def test_deconvolution_removes_the_haze(self):
         region = self.optics.region(self.hologram(14.), CENTER)
         heights = np.arange(6., 22., 0.25)
