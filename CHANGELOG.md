@@ -8,6 +8,7 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Added
 
+* `estimate_noise` has a `separation` between the pixels that it compares.
 * `AberratedTMatrixLorenzMie` is the model of a rod-like cell with the
   aberrations of the microscope.  `CapsuleEstimator` uses those of its model
   and can fit them (`vary=('spherical',)`), `CapsuleTracker` takes
@@ -24,6 +25,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* `ecolitool` measures the noise in the region of a cell when Estimate starts,
+  from pixels that are 3 apart, which includes noise that neighbors share;
+  a noise that the user has set stays.  It asks for evidence of 60, not 20,
+  for the sign of the tilt.
 * `CapsuleEstimator` stops when fits from different seeds agree.  It used to
   repeat them until the fit reached the noise, which a real hologram may never
   do; it takes about half the time or less there, for the same result.
@@ -75,6 +80,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Fixed
 
+* `estimate_noise` no longer gives a multiple of the gray level of the image,
+  which was up to 15% off for noise near one level.
 * `CapsuleEstimator` no longer fails when the sphere that it starts from
   shrinks to a speck of a high index, which scatters like the cell.
 * `CapsuleEstimator` leaves out a fit that ends at a shape that the model

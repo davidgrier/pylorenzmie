@@ -419,7 +419,8 @@ effective sphere, a seed grid of orientations on a subsample of the pixels
 (`subsample`), then the pose, the length, and the radius and index on a
 fraction of the pixels (`early_fraction`), and a polish on all of them.  It
 challenges the result with the mirror state (tilt of the opposite sign):
-`dchi2` below about 20 means that the sign of the tilt is not determined.
+`dchi2` below about 20 (60 for noise that neighboring pixels share, as in
+`ecolitool`) means that the sign of the tilt is not determined.
 `check` is called before each hologram, so that a thread can cancel it.
 `CapsuleTracker` follows a cell through frames with the shape fixed, each
 frame started from the last, and fits the shape to several frames at once.

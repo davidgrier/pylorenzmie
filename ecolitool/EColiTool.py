@@ -3,6 +3,7 @@
 from typing import Any, cast
 
 import numpy as np
+from numpy.typing import NDArray
 import pandas as pd
 from qtpy.QtCore import Slot
 from qtpy.QtGui import QAction
@@ -95,6 +96,12 @@ class EColiTool(LMTool):
 
     tableClass = EColiTable
     localizerClass = CellLocalizer
+    # neighboring pixels of the holograms of cells share noise, and the
+    # fringes of a cell are weak enough not to be taken for it
+    NOISE_SEPARATION = 3
+
+    # the last estimate of the noise, or None
+    _measuredNoise: float | None = None
 
     # the pose that Flip Tilt gives back, or None; set by an estimate
     _mirror: dict[str, float] | None = None
@@ -150,6 +157,25 @@ class EColiTool(LMTool):
     def useCATCH(self) -> bool:
         '''CATCH is never used, because it finds and measures spheres.'''
         return False
+
+    def _setNoise(self, image: NDArray[np.floating]) -> bool:
+        done = super()._setNoise(image)
+        if done:
+            self._measuredNoise = self.session.get('noise')
+        return done
+
+    @Slot()
+    def estimate(self) -> None:
+        '''Fit the cell in the region with a spherocylinder.
+
+        The noise is first estimated from the region, because it varies
+        across an image that is not evenly illuminated.  A noise that the
+        user has set stays.
+        '''
+        if (self.data is not None and not self.tasks.busy
+                and self.session.get('noise') == self._measuredNoise):
+            self._setNoise(self.crop()[0])
+        super().estimate()
 
     def estimateTask(self) -> Any:
         '''The staged fit of a cell.'''

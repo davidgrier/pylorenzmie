@@ -56,9 +56,8 @@ Getting started
    (reduced chi-squared above 2), or when the sign of the tilt is not
    determined.  Then **Optimize**.  ``z_p`` is negative for a cell below the
    focal plane, on the side away from the light source: its hologram has a
-   dark center where that of a cell above the plane has a bright one.  A good
-   fit can be called poor if the **noise** is too low: it is estimated from
-   neighboring pixels, which misses noise that they share.
+   dark center where that of a cell above the plane has a bright one.  Estimate
+   first measures the **noise** in the region, unless you have set it.
 5. Find the **spherical** aberration once for a microscope: clear its box,
    which lets Estimate and Optimize vary it, estimate several cells, and then
    fix it at the typical value.  Left out, a cell comes out too large, too
@@ -148,7 +147,7 @@ The sign of the tilt
 A cell tilted toward the camera and one tilted away by the same angle make
 nearly the same hologram, so the data may not say which way the cell leans.
 Estimate fits the opposite tilt as well, with the shape held fixed, and
-reports the difference of the chi-squared values as ``Δχ²``.  A value of 20
+reports the difference of the chi-squared values as ``Δχ²``.  A value of 60
 or more means that the sign is determined, as for ``ecoli_oblique.png``
 (140,000) and ``ecoli_endon.png`` (640,000); a value near zero means that it
 is not, as for ``ecoli_inplane.png`` (3), and the program says so.

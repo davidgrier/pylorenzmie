@@ -232,10 +232,9 @@ Open work only.  What has been decided, tried or measured is in
         and 80 pixels, 1.2 to 1.5 for the cell near (700, 810) in both frames.
         See whether it is one number for the microscope or changes with depth.
       - The size has not been compared with another measurement.
-      - The noise.  `estimate_noise` gives 0.0099, and the residuals of the
-        fits are 0.022, because neighboring pixels share noise.  `ecolitool`
-        then calls the fit poor, and the evidence for the sign of the tilt is
-        about five times too large.
+      - What is left of the residuals: three fits of eight have a reduced
+        chi-squared of 2.1 to 2.4 at the noise of their regions, and
+        `ecolitool` calls those fits poor.
       - The regions of `CellLocalizer` (81 to 107 pixels here) reach the marks
         that the background subtraction leaves beside the cells, and make an
         estimate slow: one took more than 110 s at 80 pixels.

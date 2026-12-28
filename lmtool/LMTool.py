@@ -160,6 +160,10 @@ class LMTool(QMainWindow):
     #: How far the ROI can be from a particle, in pixels, and still be on it.
     PARTICLE_TOLERANCE = 10.
 
+    #: Distance between the pixels that the estimate of the noise compares
+    #: (see :func:`~pylorenzmie.utilities.noise.estimate_noise`).
+    NOISE_SEPARATION: ClassVar[int] = 1
+
     #: The optics.  When the user changes one of these, particles are looked
     #: for again and earlier fits are discarded.
     OPTICS = ('wavelength', 'magnification', 'n_m', 'polarization')
@@ -427,7 +431,7 @@ class LMTool(QMainWindow):
         few finite pixels for an estimate.
         '''
         try:
-            estimate = estimate_noise(image)
+            estimate = estimate_noise(image, self.NOISE_SEPARATION)
         except ValueError as error:
             logger.warning(f'The noise could not be estimated: {error}')
             return False

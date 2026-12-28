@@ -12,8 +12,10 @@ from pylorenzmie.theory.AberratedTMatrixLorenzMie import (
     AberratedTMatrixLorenzMie)
 
 #: Evidence for the sign of the tilt (chi-squared of the mirror state minus
-#: that of the fit) below which the sign is not determined.
-SIGN_EVIDENCE = 20.
+#: that of the fit) below which the sign is not determined.  It is larger than
+#: the 20 or so that independent pixels need, because neighboring pixels share
+#: noise (see DECISIONS.md).
+SIGN_EVIDENCE = 60.
 
 #: Reduced chi-squared above which the fit is not to be trusted.  A fit of
 #: noise alone gives 1, and a cell that the model describes well, 1.1 or so.

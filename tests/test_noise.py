@@ -58,6 +58,31 @@ class TestEstimateNoise(unittest.TestCase):
                     estimate = estimate_noise(spoiled)
                 self.assertAlmostEqual(estimate / sigma, 1., delta=0.03)
 
+    def test_gray_levels_do_not_round_the_estimate(self):
+        # the noise is near one gray level, of 100 for the background
+        for sigma in (0.7, 0.9, 1.1, 1.3):
+            for dtype in (np.float32, np.float64):
+                with self.subTest(sigma=sigma, dtype=dtype):
+                    noise = self.rng.normal(0., sigma, (400, 400))
+                    image = np.round(100. + noise).astype(dtype) / 100
+                    expected = np.sqrt(sigma**2 + 1. / 12.) / 100.
+                    self.assertAlmostEqual(estimate_noise(image) / expected,
+                                           1.,
+                                           delta=0.04)
+
+    def test_a_separation_sees_noise_that_neighbors_share(self):
+        from scipy.ndimage import gaussian_filter
+        noise = gaussian_filter(self.rng.normal(size=(400, 400)), 0.7)
+        image = 1. + 0.02 * noise / noise.std()
+        self.assertLess(estimate_noise(image), 0.013)
+        self.assertAlmostEqual(estimate_noise(image, 3), 0.02, delta=0.001)
+
+    def test_a_bad_separation_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'separation'):
+            estimate_noise(np.ones((20, 20)), 0)
+        with self.assertRaisesRegex(ValueError, 'at least 7'):
+            estimate_noise(np.ones((6, 20)), 3)
+
     def test_an_image_without_finite_blocks_is_refused(self):
         image = np.ones((20, 20))
         image[::2] = np.nan

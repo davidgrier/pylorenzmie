@@ -139,6 +139,32 @@ class TestWindow(EColiToolTestCase):
 
 
 @unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
+class TestNoise(EColiToolTestCase):
+
+    def start(self, tool):
+        with mock.patch.object(tool.tasks, 'start') as start:
+            tool.estimate()
+        start.assert_called_once()
+
+    def test_the_estimate_takes_the_noise_of_its_region(self):
+        tool = self.loaded()
+        image = np.array(tool.data)
+        tool._setNoise(image)
+        whole = tool.session.get('noise')
+        region, *place = tool.crop()
+        noisier = (1. + 2. * (region - 1.), *place)
+        with mock.patch.object(tool, 'crop', return_value=noisier):
+            self.start(tool)
+        self.assertGreater(tool.session.get('noise'), 1.5 * whole)
+
+    def test_a_noise_that_the_user_has_set_stays(self):
+        tool = self.loaded()
+        tool.session.set('noise', 0.031)
+        self.start(tool)
+        self.assertEqual(tool.session.get('noise'), 0.031)
+
+
+@unittest.skipUnless(_ready, 'a Qt binding or Numba is not available')
 class TestFlipTilt(EColiToolTestCase):
 
     @staticmethod

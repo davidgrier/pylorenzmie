@@ -62,6 +62,20 @@ history: `git show 2d2d0a2:TODO.md`.
   has 2.0 and is fitted with none comes out 0.12 to 0.23 um too large in
   radius, 0.013 to 0.037 too low in index and 12 to 15 pixels too far from
   the plane.  A region of 40 pixels does not determine it.
+- **`ecolitool` estimates the noise from pixels 3 apart, in the region of the
+  cell** (2026-12-27); `lmtool` keeps neighbors and the whole image.  In
+  recorded frames of E. coli neighbors correlate by 0.33 and pixels 3 apart by
+  0.05, and the noise goes from 0.017 at the top to 0.012 at the bottom.  Eight
+  fits have residuals of 0.019 to 0.024.  The estimate was 0.0099 for the
+  whole image, a multiple of the gray level, and is 0.0145 to 0.0173 for the
+  regions, so that the reduced chi-squared is 1.4 to 2.4 and not 3.7 to 5.7.
+  Pixels 3 apart are wrong for spheres: 0.06 for a true 0.02 with a sphere of
+  1.5 um at 0.12 um/pixel, because the fringes are finer.  A simulated cell
+  40 to 80 pixels from the focal plane raises the estimate by up to 30%.
+- **The tilt of a cell needs evidence of 60 in `ecolitool`** (2026-12-27).  On
+  320 empty patches of those frames the noise of the evidence has 6 times the
+  variance that it has for independent pixels.  With 20, up to 5% of the cells
+  tilted by 0.03 to 0.06 rad have the wrong sign, and with 60 fewer than 1%.
 - **A fitted piston is a diagnostic.**  `Aberrated` has it, and fits hold it
   fixed until it is freed, because it has no physical explanation yet and is
   nearly degenerate with the index of the particle.
