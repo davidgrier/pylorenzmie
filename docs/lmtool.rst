@@ -186,6 +186,11 @@ are left out.  Scripts get the same detector and estimates
 from :class:`~pylorenzmie.analysis.CATCHAnalyzer.CATCHAnalyzer` (see
 :ref:`finding-particles-with-catch`).
 
+CATCH corrects its estimates for the **spherical** aberration in the control
+panel, up to 4 wavelengths in water; beyond that it refuses, and says so.
+Particles that were found with another value keep their estimates until you
+estimate them, or find them, again.  See :ref:`lmtool-aberration`.
+
 CATCH needs PyTorch.  Install it from its repository:
 
 .. code-block:: sh
@@ -292,6 +297,29 @@ from the x axis: 0, or 1.571 if the camera is rotated by 90 degrees.
 **Optimizer settings** (right) — controls the behavior of the least-squares
 solver: pixel fraction, method, loss function, scale of the loss
 (``f_scale``), convergence tolerances and the step of the finite differences.
+
+.. _lmtool-aberration:
+
+Spherical aberration
+^^^^^^^^^^^^^^^^^^^^
+
+Spherical aberration moves the rings of a hologram, and shifts the height and
+the radius that are estimated by several percent if it is ignored.  It belongs
+to the microscope, so all the particles have the same.  If CATCH is installed,
+**Optimization → Estimate Aberration** measures it from all the particles in
+the image, sets the **spherical** control and locks it.  Then estimate the
+particles again.
+
+One image often has too few particles for a reliable value.  lmtool says why a
+result is doubtful, and asks whether to use it.  The images to use, and how to
+measure the aberration from several of them or from a video, are described in
+the documentation of CATCH (``docs/calibration.rst``); scripts can use
+:meth:`~pylorenzmie.analysis.CATCHAnalyzer.CATCHAnalyzer.calibrate`.
+
+The value is the coefficient of the ``--distorted`` model.  The phase factors
+of the default model use the same coefficient, and agree with it well above
+about 60 μm.  For particles closer to the focal plane and a coefficient of 3,
+their sizes differ by up to 4%, so start lmtool with ``--distorted`` there.
 
 Changing the optics or the background
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

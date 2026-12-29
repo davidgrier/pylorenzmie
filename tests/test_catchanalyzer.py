@@ -88,7 +88,8 @@ class TestAnalyzer(Stubbed):
                          dict(compile=False,
                               rings=10,
                               min_rings=5,
-                              cutoff=3.))
+                              cutoff=3.,
+                              spherical=0.))
 
     def test_localize_gives_catch_the_optics_and_the_saturation(self):
         app = self.stand_in(found=detections([0.9]))
@@ -99,6 +100,33 @@ class TestAnalyzer(Stubbed):
         self.assertIs(app.saturation, catch.saturated)
         self.assertEqual(found.attrs['nfound'], 1)
         self.assertEqual(found.attrs['warning'], '')
+
+    def test_catch_gets_the_spherical_aberration(self):
+        app = self.stand_in(found=detections([0.9]))
+        catch = CATCHAnalyzer(Instrument(**OPTICS), spherical=1.5)
+        expected = OPTICS | dict(spherical=1.5)
+        catch.localize(np.ones((64, 64)))
+        self.assertEqual(app.instrument, expected)
+        app.instrument = None
+        catch.estimate(Hologram(np.ones((64, 64))))
+        self.assertEqual(app.instrument, expected)
+
+    def test_calibrate_uses_the_calibrator_of_catch(self):
+        app = self.stand_in()
+        catch = CATCHAnalyzer(Instrument(**OPTICS))
+        catch.saturated = np.zeros((64, 64), bool)
+        images = [np.ones((64, 64))]
+        module = mock.Mock()
+        with mock.patch.object(analyzer.importlib,
+                               'import_module',
+                               return_value=module):
+            result = catch.calibrate(images)
+        module.Calibrator.assert_called_once_with(app, compile=False)
+        calibrator = module.Calibrator.return_value
+        calibrator.assert_called_once_with(images,
+                                           saturation=catch.saturated)
+        self.assertIs(result, calibrator.return_value)
+        self.assertEqual(app.instrument, OPTICS)
 
     def boxes(self, image, found=None, **settings):
         '''The detections in an image with the boxes of an analyzer.'''

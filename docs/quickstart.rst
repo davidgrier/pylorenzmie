@@ -265,6 +265,11 @@ saturated pixels of the image, if there are any, as
 ``CATCHAnalyzer(instrument, compile=True)`` finds particles faster after the
 first frame, though the fits take most of the time of a frame.
 
+If the microscope has spherical aberration, ``catch.calibrate(images)``
+measures it from the particles in several normalized holograms.  Give its
+``spherical`` to the analyzer, ``CATCHAnalyzer(instrument, spherical=...)``, and
+to the model of the fits, whose coefficient is its own.
+
 The networks were trained for a range of pixel sizes, measured in wavelengths
 in the medium; ``found.attrs['warning']`` of ``catch.localize(data)`` says if
 yours is outside it.  A frame with ``split_redchi`` is fitted by least

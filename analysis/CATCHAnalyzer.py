@@ -18,6 +18,7 @@ CATCH is optional.  It needs PyTorch, is installed from its repository
 :class:`CATCHAnalyzer` is first used.  Its networks load once and are shared.
 '''
 
+import importlib
 import importlib.util
 import threading
 from dataclasses import dataclass, field
@@ -182,6 +183,11 @@ class CATCHAnalyzer(BaseEstimator):
         azimuthal average about the particle that is at least this high, as
         are two of the three fringes inward of it.  0 sets no such limit.
         Default: 3.
+    spherical : float, optional
+        Spherical aberration of the microscope [wavelengths], as in
+        :func:`~pylorenzmie.theory.Distorted.Distorted`, which CATCH then
+        corrects its estimates for; :meth:`calibrate` measures it.  The
+        model of a fit has a coefficient of its own.  Default: 0.
 
     Attributes
     ----------
@@ -218,6 +224,7 @@ class CATCHAnalyzer(BaseEstimator):
     rings: int = 10
     min_rings: int = 5
     cutoff: float = 3.
+    spherical: float = 0.
 
     def __post_init__(self) -> None:
         self.saturated: NDArray[np.bool_] | None = None
@@ -228,7 +235,8 @@ class CATCHAnalyzer(BaseEstimator):
         return dict(compile=self.compile,
                     rings=self.rings,
                     min_rings=self.min_rings,
-                    cutoff=self.cutoff)
+                    cutoff=self.cutoff,
+                    spherical=self.spherical)
 
     def _configured(self) -> Any:
         '''The application of CATCH, for the instrument of this analyzer.'''
@@ -236,6 +244,8 @@ class CATCHAnalyzer(BaseEstimator):
         optics = self.instrument.properties
         app.instrument = {name: float(cast(float, optics[name]))
                           for name in _OPTICS}
+        if self.spherical:
+            app.instrument['spherical'] = float(self.spherical)
         return app
 
     def _resize(self,
@@ -303,6 +313,37 @@ class CATCHAnalyzer(BaseEstimator):
         found.attrs['warning'] = warning
         return found
 
+    def calibrate(self, images: Image | list[Image]) -> Any:
+        '''Measure the spherical aberration of the microscope.
+
+        All the particles of the images share it.  Several images, with tens
+        of particles at different heights, some of them near the focal plane,
+        give the best result.
+
+        Parameters
+        ----------
+        images : numpy.ndarray or list[numpy.ndarray]
+            Normalized holograms.  :attr:`saturated` applies to all.
+
+        Returns
+        -------
+        calibration : CATCH.customization.calibrate.Calibration
+            With ``spherical``, for the :attr:`spherical` of an analyzer and
+            of a model, its ``uncertainty``, and ``problem``: ``''``, or
+            why the result is doubtful.
+
+        Raises
+        ------
+        ImportError
+            If CATCH is not installed, or has no calibrator.
+        '''
+        # CATCH is optional, and CI does not install it
+        module = importlib.import_module('CATCH.customization.calibrate')
+        with _lock:
+            calibrator = module.Calibrator(self._configured(),
+                                           compile=self.compile)
+            return calibrator(images, saturation=self.saturated)
+
     def estimate(self, hologram: Hologram) -> pd.Series:
         '''Estimate the particle at the center of a crop.
 
@@ -326,7 +367,8 @@ class CATCHAnalyzer(BaseEstimator):
         Raises
         ------
         ValueError
-            If CATCH has no estimate for the particle.
+            If CATCH has no estimate for the particle, or :attr:`spherical`
+            is outside its range (4 wavelengths in water).
         '''
         x_p, y_p = self.find_center(hologram)
         x_0, y_0 = hologram.corner

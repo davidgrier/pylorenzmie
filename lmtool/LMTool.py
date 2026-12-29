@@ -34,8 +34,8 @@ from pylorenzmie.lmtool.ProfileWidget import ProfileWidget
 from pylorenzmie.lmtool.required import required
 from pylorenzmie.lmtool.results import merge_metadata, save_results
 from pylorenzmie.lmtool.tasks import (FitResult, LocalizeRequest, Snapshot,
-                                       Task, TaskRunner, run_estimate,
-                                       run_fit, run_localize)
+                                       Task, TaskRunner, run_calibrate,
+                                       run_estimate, run_fit, run_localize)
 from pylorenzmie.utilities import Normalizer, estimate_noise, imread
 
 _DIR = Path(__file__).parent
@@ -82,6 +82,8 @@ _TASKS = {Task.LOCALIZE: _TaskInfo('Looking for particles',
                                    'Search for particles',
                                    modal=False),
           Task.ESTIMATE: _TaskInfo('Estimating', 'Estimation'),
+          Task.CALIBRATE: _TaskInfo('Measuring the spherical aberration',
+                                    'The measurement'),
           Task.OPTIMIZE: _TaskInfo('Optimizing', 'Optimization'),
           Task.TRACK: _TaskInfo('Tracking', 'Tracking'),
           Task.TRACK_ALL: _TaskInfo('Tracking all cells', 'Tracking'),
@@ -208,6 +210,7 @@ class LMTool(QMainWindow):
         self._handlers: dict[Task, Callable[[Any], None]] = {
             Task.LOCALIZE: self._onLocalized,
             Task.ESTIMATE: self._onEstimated,
+            Task.CALIBRATE: self._onCalibrated,
             Task.OPTIMIZE: self._onOptimized}
         uic.loadUi(_DIR / self.uiFile, self)
         self._setupControls(controls())
@@ -293,6 +296,16 @@ class LMTool(QMainWindow):
         self.menuParticles.addSeparator()
         self.menuParticles.addAction(self.actionCATCH)
 
+        self.actionEstimateAberration = QAction('Estimate Aberration', self)
+        self.actionEstimateAberration.setEnabled(self._canCalibrate())
+        self.actionEstimateAberration.setToolTip(
+            'Measure the spherical aberration of the microscope from all '
+            'the particles in the image, with CATCH')
+        self.actionEstimateAberration.setStatusTip(
+            self.actionEstimateAberration.toolTip())
+        self.menuOptimization.insertAction(self.actionEstimate,
+                                           self.actionEstimateAberration)
+
     def _say(self, message: str, timeout: int = 0) -> None:
         '''Show a message in the status bar for *timeout* ms (0: until the
         next message).'''
@@ -333,6 +346,8 @@ class LMTool(QMainWindow):
             self._onRowChanged)
         self.actionEstimate.triggered.connect(self.estimate)
         self.actionUndoEstimate.triggered.connect(self.undoEstimate)
+        self.actionEstimateAberration.triggered.connect(
+            self.estimateAberration)
         self.actionSaveParameters.triggered.connect(self.saveParameters)
         self.saveResult.triggered.connect(self.saveResults)
         self.saveResultAs.triggered.connect(self.saveResultsAs)
@@ -352,6 +367,8 @@ class LMTool(QMainWindow):
         self.imageWidget.setEnabled(not busy)
         self.actionOptimize.setEnabled(not busy)
         self.actionEstimate.setEnabled(not busy)
+        self.actionEstimateAberration.setEnabled(
+            not busy and self._canCalibrate())
         self.actionFindParticles.setEnabled(not busy)
         self.actionEstimateNoise.setEnabled(not busy)
         self.actionNextParticle.setEnabled(not busy)
@@ -904,9 +921,67 @@ class LMTool(QMainWindow):
         return self.actionCATCH.isEnabled() and self.actionCATCH.isChecked()
 
     def _instrument(self) -> dict[str, float]:
-        '''Wavelength, magnification and index of the medium of the model.'''
-        return {name: self.session.get(name)
-                for name in ('wavelength', 'magnification', 'n_m')}
+        '''Wavelength, magnification and index of the medium of the model,
+        and its spherical aberration if it has one.'''
+        properties = self.session.properties
+        return {name: properties[name]
+                for name in ('wavelength', 'magnification', 'n_m',
+                             'spherical') if name in properties}
+
+    def _canCalibrate(self) -> bool:
+        '''True if CATCH can measure the aberration, and the user can see
+        it.  CATCH need not be what finds the particles.'''
+        return (self.actionCATCH.isEnabled()
+                and self.controls.control('spherical') is not None)
+
+    @Slot()
+    def estimateAberration(self) -> None:
+        '''Measure the spherical aberration of the microscope.
+
+        CATCH measures it from all the particles in the image, in a thread.
+        '''
+        self._applyOptics()       # first, if they have just been changed
+        if self.data is None or not self._canCalibrate() or self._busy():
+            return
+        self.tasks.start(
+            Task.CALIBRATE,
+            run_calibrate,
+            LocalizeRequest(self.data,
+                            catch=True,
+                            instrument=self._instrument(),
+                            saturated=cast(LoadedImage,
+                                           self._image).saturated))
+
+    def _onCalibrated(self, calibration: Any) -> None:
+        '''Use the spherical aberration that was measured, after asking if
+        it is doubtful, and hold it fixed.'''
+        logger.info(f'{calibration}')
+        spherical = float(calibration.spherical)
+        if not np.isfinite(spherical):
+            self._say('The aberration could not be measured: '
+                      f'{calibration.problem}', 8000)
+            return
+        result = f'Spherical aberration: {spherical:.2f}'
+        if np.isfinite(calibration.uncertainty):
+            result += f' \u00b1 {calibration.uncertainty:.2f}'
+        result += (f' wavelengths, from {len(calibration.particles)} '
+                   'particle(s)')
+        if calibration.problem:
+            button = QMessageBox.StandardButton
+            answer = QMessageBox.question(
+                self,
+                'lmtool',
+                f'{result}.\n\nThis is doubtful: {calibration.problem}.\n\n'
+                'Use it anyway?',
+                button.Yes | button.No,
+                button.No,
+            )
+            if answer != button.Yes:
+                self._say('The aberration was not changed', 5000)
+                return
+        self.session.update(dict(spherical=spherical))
+        self.session.setFixed('spherical')
+        self._say(f'{result}.  Estimate the particles again', 15000)
 
     @Slot()
     def estimate(self) -> None:

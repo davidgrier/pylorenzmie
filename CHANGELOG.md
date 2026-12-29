@@ -6,6 +6,19 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+* `CATCHAnalyzer` has `spherical`, the spherical aberration of the microscope,
+  which CATCH corrects its estimates for, and `calibrate(images)`, which
+  measures it.  Both need CATCH 3.
+* `lmtool`: **Optimization → Estimate Aberration** measures the spherical
+  aberration from all the particles in the image, with CATCH, and asks before
+  it uses a doubtful result.
+
+### Fixed
+
+* `lmtool` passes the **spherical** control to CATCH, which ignored it.
+
 ### Documentation
 
 * The guides to `ecolitool` and `CellTracker` have a movie to practice with:

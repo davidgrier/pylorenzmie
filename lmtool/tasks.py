@@ -16,7 +16,8 @@ signals.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
 import logging
@@ -52,6 +53,7 @@ class Task(StrEnum):
 
     LOCALIZE = 'localize'
     ESTIMATE = 'estimate'
+    CALIBRATE = 'calibrate'
     OPTIMIZE = 'optimize'
     TRACK = 'track'
     TRACK_ALL = 'track all'
@@ -141,7 +143,8 @@ class LocalizeRequest:
         Default: False.
     instrument : dict, optional
         ``wavelength``, ``magnification`` and ``n_m`` of the microscope,
-        which CATCH and the localizer of cells need.
+        which CATCH and the localizer of cells need, and optionally its
+        ``spherical`` aberration, which CATCH corrects for.
         Default: those of ``Instrument()``.
     saturated : numpy.ndarray of bool, optional
         Saturated pixels of the image, which CATCH leaves out.
@@ -292,15 +295,30 @@ def _analyzer(properties: Mapping[str, Property] | None) -> CATCHAnalyzer:
     '''An analyzer of CATCH for the optics among the properties of a model,
     or for the default instrument.
 
+    The spherical aberration, if there is one among them, is included.
     Its estimator is not compiled: compiling takes longer than the single
     estimate that lmtool asks for.
     '''
     instrument = Instrument()
+    spherical = 0.
     if properties is not None:
+        spherical = float(cast(float, properties.get('spherical', 0.)))
         instrument.properties = {
             name: float(cast(float, properties[name]))
             for name in ('wavelength', 'magnification', 'n_m')}
-    return CATCHAnalyzer(instrument, compile=False)
+    return CATCHAnalyzer(instrument, compile=False, spherical=spherical)
+
+
+@contextmanager
+def _hint(analyzer: CATCHAnalyzer) -> Iterator[None]:
+    '''Say what to do if CATCH refuses the spherical aberration.'''
+    try:
+        yield
+    except ValueError as error:
+        if 'spherical aberration' not in str(error):
+            raise
+        raise ValueError(f'{error}: change it (now {analyzer.spherical:g}), '
+                         'or uncheck Use CATCH') from error
 
 
 def _catch_localize(request: LocalizeRequest,
@@ -313,7 +331,8 @@ def _catch_localize(request: LocalizeRequest,
     '''
     analyzer = _analyzer(request.instrument)
     analyzer.saturated = request.saturated
-    found = analyzer.localize(request.image)
+    with _hint(analyzer):
+        found = analyzer.localize(request.image)
     if cancel.is_set():
         raise Cancelled
     attrs = dict(found.attrs)
@@ -338,10 +357,38 @@ def _catch_estimate(snapshot: Snapshot,
     analyzer.center = (float(cast(float, snapshot.properties['x_p'])),
                        float(cast(float, snapshot.properties['y_p'])))
     analyzer.exclude = hologram.excluded
-    estimate = analyzer.estimate(hologram)
+    with _hint(analyzer):
+        estimate = analyzer.estimate(hologram)
     result = cast(pd.Series, estimate[['z_p', 'a_p', 'n_p']])
     result.attrs.update(estimate.attrs)
     return result
+
+
+def run_calibrate(request: LocalizeRequest, cancel: threading.Event) -> Any:
+    '''Measure the spherical aberration from the particles in an image.
+
+    Needs CATCH, which does not look at ``cancel`` until it is done.
+
+    Returns
+    -------
+    calibration : CATCH.customization.calibrate.Calibration
+        See ``CATCHAnalyzer.calibrate``.
+
+    Raises
+    ------
+    Cancelled
+        If ``cancel`` is set before the result is used.
+    '''
+    # not the aberration of the panel: it is what is to be measured
+    analyzer = _analyzer({**(request.instrument or
+                             Instrument().properties), 'spherical': 0.})
+    analyzer.saturated = request.saturated
+    if cancel.is_set():
+        raise Cancelled
+    calibration = analyzer.calibrate(request.image)
+    if cancel.is_set():
+        raise Cancelled
+    return calibration
 
 
 class _Worker(QObject):

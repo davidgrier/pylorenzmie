@@ -490,7 +490,9 @@ PyQtGraph-based interactive tool (`LMTool.py`). Loads hologram images, allows
 interactive fitting, and displays results.  `LMTool` can serve another kind of
 particle: the class attribute `tableClass` is the table of particles (its
 `ESTIMATED` names what an estimate gives), and `estimateTask()` returns the
-function that the Estimate action runs.
+function that the Estimate action runs.  CATCH gets the optics and `spherical`
+of the panel; `run_calibrate` measures `spherical` with CATCH's calibrator, and
+`_onCalibrated` asks before it uses a doubtful result.
 
 ### `ecolitool/` — GUI application for rod-like cells
 
