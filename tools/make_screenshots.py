@@ -13,9 +13,11 @@ only if CATCH is installed.
 
 import argparse
 import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
 SIZE = (1100, 900)
@@ -59,6 +61,7 @@ def main() -> None:
 
     import qtpy  # noqa: F401  (before pyqtgraph, which would choose)
     from pylorenzmie.ecolitool.EColiTool import EColiTool
+    from pylorenzmie.ecolitool.launch import example
     from pylorenzmie.lmtool.ALMWidget import ALMWidget
     from pylorenzmie.lmtool.LMTool import LMTool
     from pyqtgraph import mkQApp
@@ -83,6 +86,24 @@ def main() -> None:
         draw(app, tool, tab, folder / 'tutorials' / f'ecolitool_{tab}.png')
     tool.particles.markSaved()
     tool.close()
+
+    with tempfile.TemporaryDirectory() as unpacked:
+        with ZipFile(ROOT / 'docs' / 'tutorials' / 'ecoli_movie.zip') as movie:
+            movie.extractall(unpacked)
+        files = [str(path) for path in sorted(Path(unpacked).rglob('*.png'))]
+        tool = EColiTool(**{**example(), 'filename': files[0]})
+        tool.resize(*SIZE)
+        tool.show()
+        settle(app, tool)
+        tool.trackAll(files)
+        settle(app, tool)
+        draw(app,
+             tool,
+             'image',
+             folder / 'tutorials' / 'ecolitool_tracks.png')
+        tool.saveTrack(str(Path(unpacked) / 'tracks.csv'))
+        tool.particles.markSaved()
+        tool.close()
 
 
 if __name__ == '__main__':  # pragma: no cover

@@ -21,3 +21,6 @@ The holograms that ship with the package.
   and the true size and pose of the cells.  The bright marks beside the cells
   are probably left by the subtraction of the background.  To use another
   frame, replace the two files and this description.
+
+  The whole sequence, six frames, is `docs/tutorials/ecoli_movie.zip`, the
+  practice movie of the guides.  It is not part of the package.

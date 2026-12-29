@@ -200,6 +200,27 @@ estimate the cells first:
    for each cell in each image, as HDF5, JSON or CSV.  :doc:`celltracker`
    describes the columns.
 
+To practice, download :download:`six recorded images <tutorials/ecoli_movie.zip>`
+of swimming *E. coli* (3 MB) and unpack them, which makes a folder ``movie``:
+
+1. Start ``ecolitool`` without a file.  Its example is from the same recording,
+   so the settings of the microscope are right for these images: a wavelength
+   of 0.640 μm, a magnification of 0.173 μm per pixel, a medium with an index
+   of 1.3315 and a background of 100.
+2. Choose **File → Open**, and open ``image0000.png`` in ``movie``.
+3. Choose **Particles → Track All Cells**, and select all six images.  This
+   takes from ten seconds to a minute.
+
+.. figure:: tutorials/ecolitool_tracks.png
+   :alt: The window of ecolitool with a hologram of many cells, and short
+         numbered paths on five of them.
+   :width: 100%
+
+   The program follows five cells through the six images.  The paths are
+   short, because the cells swim only a few micrometers in that time.  The
+   faint patterns are from cells that are too far from the focal plane to be
+   measured.
+
 The spherical aberration is measured from the cells, unless its box is checked,
 and the result is entered in the panel.  The work is shared among the
 processors of the computer, and the status bar shows how much is done.  Esc
@@ -241,7 +262,7 @@ spherical aberration.
 
 Track All Cells does this for every cell, so Refine Shape is only for the track
 of a single cell.  A single image needs none of this: Estimate, Optimize and
-Save Results work without a track.
+Save Result work without a track.
 
 Limits
 ------

@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from zipfile import ZipFile
 
 import numpy as np
 import pandas as pd
@@ -143,6 +144,25 @@ class TestCellTracker(unittest.TestCase):
         tracker = CellTracker(normalizer=Normalizer(saturation=200.))
         image = tracker.read(raw.astype(float))
         self.assertTrue(np.isnan(image[3, 4]))
+
+
+class TestPracticeMovie(unittest.TestCase):
+
+    def test_the_guides_say_what_it_gives(self):
+        root = Path(__file__).parent.parent
+        with tempfile.TemporaryDirectory() as folder:
+            with ZipFile(root / 'docs' / 'tutorials' / 'ecoli_movie.zip') as z:
+                z.extractall(folder)
+            files = sorted((Path(folder) / 'movie').glob('*.png'))
+            self.assertEqual(len(files), 6)
+            # the example of ecolitool is its first image
+            example = root / 'utilities' / 'data' / 'ecoli.png'
+            self.assertEqual(files[0].read_bytes(), example.read_bytes())
+            tracks = CellTracker(instrument(), workers=2).analyze(files)
+        self.assertEqual(tracks.groupby('particle').size().tolist(), [6] * 5)
+        self.assertAlmostEqual(tracks.attrs['spherical'], 1.9, delta=0.2)
+        length = tracks['l_p'] + 2. * tracks['a_p']
+        self.assertTrue(length.between(2., 4.).all())
 
 
 class TestTrack(unittest.TestCase):

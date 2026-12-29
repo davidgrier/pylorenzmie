@@ -23,6 +23,12 @@ To do this without writing a script, use **Track All Cells** in
        tracks = tracker.analyze(sorted(Path('movie').glob('*.png')))
        tracks.to_csv('tracks.csv')
 
+To try it, download :download:`six recorded images <tutorials/ecoli_movie.zip>` of
+swimming *E. coli* (3 MB), unpack them beside the script, which makes the
+folder ``movie``, and run the script as it is.  The settings above are those of
+the microscope that recorded them.  It takes from ten seconds to a minute, and
+``tracks.csv`` then has five cells, each in all six images.
+
 The guard ``if __name__ == '__main__':`` is needed in a script, because the
 images are shared among several processes, each of which imports the script.
 Use ``workers=1`` to do without them.

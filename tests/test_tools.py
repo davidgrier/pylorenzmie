@@ -242,11 +242,11 @@ class TestMakeScreenshots(unittest.TestCase):
         source = (TOOLS / 'make_screenshots.py').read_text(encoding='utf-8')
         for page, names in (('lmtool', ('Image', 'Particles', 'Profile',
                                         'Fit')),
-                            ('ecolitool', ('image', 'fit'))):
+                            ('ecolitool', ('image', 'fit', 'tracks'))):
             text = (ROOT / 'docs' / f'{page}.rst').read_text(encoding='utf-8')
             for name in names:
                 with self.subTest(page=page, name=name):
-                    self.assertIn(f"'{name.lower()}'", source)
+                    self.assertIn(name.lower(), source)
                     picture = (f'lmtool/LMTool_{name}Widget.png'
                                if page == 'lmtool' else
                                f'tutorials/ecolitool_{name}.png')

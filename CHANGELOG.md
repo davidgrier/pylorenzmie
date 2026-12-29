@@ -6,6 +6,11 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+* The guides to `ecolitool` and `CellTracker` have a movie to practice with:
+  six recorded holograms of swimming *E. coli*, and what to expect from them.
+
 ## [4.0.0] - 2026-12-28
 
 ### Breaking changes
