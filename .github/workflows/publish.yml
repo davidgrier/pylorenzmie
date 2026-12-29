@@ -95,8 +95,10 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
 
   release:
+    # after the upload: a release must not announce a version that PyPI
+    # does not have
     name: Create GitHub Release
-    needs: tested
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
