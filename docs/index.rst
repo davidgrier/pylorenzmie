@@ -46,6 +46,7 @@ bacteria.  To see an object of any shape, start with :doc:`reconstruction`.
 
    reconstruction
    celltracker
+   motionblur
    training
 
 .. toctree::

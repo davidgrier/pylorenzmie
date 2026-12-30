@@ -25,6 +25,10 @@ benchmarks.  They are run by the maintainer, not imported.
   `docs/reconstruction.rst`, in `docs/images/`: a recorded cell and a
   simulated aggregate.
 
+- `make_motionblur_figure.py` draws the figure of `docs/motionblur.rst`, in
+  `docs/images/`: a simulated sphere that moves during the exposure, and how
+  well `MotionBlur` measures it.
+
 - `benchmark_cells.py` scores the analysis of rod-like cells on simulated
   cells and microscopes: how many are found, how many fits are right, and how
   many are wrong with a good chi-squared.  Run it before and after a change

@@ -2,7 +2,8 @@ References
 ==========
 
 The literature behind the methods of pylorenzmie.  Work on reconstruction is
-listed at the end of :doc:`reconstruction`.
+listed at the end of :doc:`reconstruction`, and more on blurring at the end of
+:doc:`motionblur`.
 
 Lorenz-Mie analysis of colloidal particles
 ------------------------------------------
@@ -14,6 +15,15 @@ Lorenz-Mie analysis of colloidal particles
 * \C. Martin, L. E. Altman, S. Rawat, A. Wang, D. G. Grier and V. N.
   Manoharan, "In-line holographic microscopy with model-based analysis,"
   *Nature Reviews Methods Primers* **2**, 83 (2022).
+
+Motion blurring
+---------------
+
+* \L. Dixon, F. C. Cheong and D. G. Grier, "Holographic particle-streak
+  velocimetry," *Optics Express* **19**, 4393-4398 (2011).
+  `doi:10.1364/OE.19.004393 <https://doi.org/10.1364/OE.19.004393>`__.
+  Introduces the measurement of velocity from the blurring of a single
+  hologram, the basis of :doc:`motionblur`.
 
 Holography of swimming bacteria
 -------------------------------

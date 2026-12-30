@@ -226,6 +226,26 @@ history: `git show 2d2d0a2:TODO.md`.
 - **pylorenzmie does not train a localizer.**  `Localizer` is an algorithm;
   CATCH has the trained one.
 
+- **`MotionBlur` is one class with one fit, and a prototype** (2026-12-30).
+  Detection, velocity and exposure time all follow from the displacement in one
+  hologram.  It starts from Dixon, Cheong and Grier, *Opt. Express* **19**,
+  4393 (2011), and replaces their empirical scale `v_0` by the contrast of a
+  fringe averaged over a straight path, whose scale is known.  It works with
+  `L^2`, whose errors average to zero.  Fitting the pixels, and not values
+  interpolated onto circles, matters: with noise of 0.033 the scatter of `L^2`
+  is 1.9 and not 8 to 10 pixels^2, and the center is right to 0.016 and not
+  0.5 pixels (64 simulated 1 um spheres of polystyrene, 0.12 um/pixel).  3
+  pixels are detected in 98% of single holograms; above 12 pixels `L^2` is too
+  large (12% at 20).
+- **The part that is not motion is measured, not assumed to be zero**
+  (2026-12-30).  In a recorded flow (151 holograms of 26 particles, from 60 to
+  230 pixels a frame) `L^2` along the flow is about 10 pixels^2 at every speed,
+  so it is not motion, and the exposure time is below 0.35 ms.  Its cause is
+  not known.  Vibration is unlikely, because the microscope is on a floating
+  table, and so is the size of the light source, whose effect would grow with
+  the height.  What would confirm the class: recordings of one flow with two or
+  three known exposure times.
+
 ## What has been measured
 
 The times depend on the hardware and on the versions of the libraries.

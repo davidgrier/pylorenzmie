@@ -29,6 +29,10 @@ estimate, optimize.
 - `Feature.py` bundles one particle, `Frame.py` a whole image, and
   `Trajectory.py` links frames in time.  `pair_grouping.py` groups
   features that overlap, when a `Frame` is asked for pairs.
+- `MotionBlur.py` measures how far a particle moved during the exposure from
+  the blurring of its hologram, and from that its speed or the exposure time.
+  It is a prototype, based on Dixon, Cheong and Grier, *Optics Express*
+  **19**, 4393 (2011).
 - `mlp_estimator.npz` is the trained network of `MLPEstimator`; retrain
   it with `tools/train_mlp_estimator.py`.
 

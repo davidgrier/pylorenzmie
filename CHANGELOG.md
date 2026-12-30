@@ -4,6 +4,17 @@ All notable changes to pylorenzmie are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+* `MotionBlur` (a prototype) measures the displacement of a particle during
+  the exposure from the blurring of its hologram, for one particle or for all
+  those of an image.  It gives the velocity if the exposure time is known,
+  and the exposure time if the velocities are known from tracking.
+  `blurred` simulates the blurring.  It builds on Dixon, Cheong and Grier,
+  *Optics Express* **19**, 4393 (2011), and `docs/motionblur.rst` describes it.
+
 ## [4.1.0] - 2026-12-29
 
 ### Added

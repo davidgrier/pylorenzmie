@@ -133,6 +133,10 @@ every cell in a movie.
 :class:`~pylorenzmie.analysis.CapsuleTracker.CapsuleTracker` do the same with
 the full model, and take much longer.
 
+:class:`~pylorenzmie.analysis.MotionBlur.MotionBlur` is apart from the
+pipeline.  It measures how far a particle moved during the exposure, and needs
+only its position and no model of its scattering (see :doc:`motionblur`).
+
 A :class:`~pylorenzmie.analysis.CATCHAnalyzer.CATCHAnalyzer`, which needs the
 optional package CATCH, does the first two steps at once: it finds the
 particles of a frame and estimates them (see

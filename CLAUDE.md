@@ -463,6 +463,17 @@ cell (`_shape`) and settles the signs of the tilts (`_signs`).  Its work on an
 image is a function of the module (`_find`, `_refit`), because processes run
 it.  `python tools/benchmark_tracks.py` scores it.
 
+**`MotionBlur`** — a prototype: the displacement of a particle during the
+exposure, from the contrast that its rings lose along the motion.  `measure`
+(one hologram) is the only fit; `analyze` and `combine` (an image or several),
+`velocity` (known exposure time) and `exposure` (known velocities) build on
+it.  They work with `blur_c` and `blur_s`, the square of the displacement
+times the cosine and sine of twice its direction, because their errors average
+to zero.  `background` is the part that is not motion.  The idea is that of
+Dixon, Cheong and Grier, *Opt. Express* **19**, 4393 (2011); cite it wherever
+the method is described.  `python tools/make_motionblur_figure.py` draws the
+figure of its guide.
+
 **`Feature`** — bundles a data array, coordinates, `Mask`, `LorenzMie` model,
 `Estimator`, and `Optimizer` for a single particle. Call `estimate()` then
 `optimize()`.
@@ -543,8 +554,8 @@ water (`water.py`), and the example holograms that ship with the package
 Each page has one reader and one purpose; keep a new text where its reader
 looks, and link instead of repeating.  `README.md` persuades and starts;
 `docs/quickstart.rst` teaches fits in Python; `lmtool.rst` and `ecolitool.rst`
-are for people who do not program; `reconstruction.rst`, `celltracker.rst` and
-`training.rst` explain a method each; `architecture.rst` and `extending.rst`
+are for people who do not program; `reconstruction.rst`, `celltracker.rst`,
+`motionblur.rst` and `training.rst` explain a method each; `architecture.rst` and `extending.rst`
 are for people who change the package; `references.rst` has the literature;
 `docs/api/` is reference only.  A guide says what a thing is for before how it
 works, shows a figure, and ends with its limitations.  The pictures of the

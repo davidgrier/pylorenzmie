@@ -118,6 +118,7 @@ not yet been compared with another measurement.  See the
 | Compute and fit holograms in Python | [Quickstart](https://pylorenzmie.readthedocs.io/en/latest/quickstart.html) |
 | See objects without a model of them | [Holographic reconstruction](https://pylorenzmie.readthedocs.io/en/latest/reconstruction.html) |
 | Track bacteria in a movie | [Tracking every cell in a movie](https://pylorenzmie.readthedocs.io/en/latest/celltracker.html) |
+| Measure motion from a blurred hologram | [Measuring motion](https://pylorenzmie.readthedocs.io/en/latest/motionblur.html) |
 | Know the units, signs and definitions | [Conventions](https://pylorenzmie.readthedocs.io/en/latest/conventions.html) |
 | Look up a class | [API reference](https://pylorenzmie.readthedocs.io/en/latest/api/index.html) |
 | Find the papers behind the methods | [References](https://pylorenzmie.readthedocs.io/en/latest/references.html) |

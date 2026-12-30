@@ -158,3 +158,9 @@ Trajectory
 
 .. automodule:: pylorenzmie.analysis.Trajectory
    :members:
+
+MotionBlur
+----------
+
+.. automodule:: pylorenzmie.analysis.MotionBlur
+   :members:
