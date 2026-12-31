@@ -43,7 +43,8 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 import pandas as pd
 
-from pylorenzmie.analysis._fieldlines import field_at, spherical_wave
+from pylorenzmie.analysis._fieldlines import (
+    field_at, sector_sums, spherical_wave)
 from pylorenzmie.lib.lmtypes import Field, Image
 from pylorenzmie.theory import LorenzMie, Sphere
 
@@ -272,20 +273,11 @@ class RadialOptimizer:
         x, y, b = self._pixels
         c, s = self._axes
         dx, dy = x - x_p, y - y_p
-        r = np.hypot(dx, dy)
-        ring = r.astype(int)
-        cosine = (dx * c + dy * s) / np.maximum(r, 1e-9)
-
-        outermost = int(self._reach)
-
-        def total(v: Array | None = None) -> Array:
-            sums = np.bincount(ring, v, outermost)[:outermost]
-            return sums.astype(float)
-
-        count = total()
-        good = np.flatnonzero(count > 3)
-        n = count[good]
-        means = [total(v)[good] / n for v in (r, b, cosine ** 2)]
+        along, across = dx * c + dy * s, dy * c - dx * s
+        sums = sector_sums(along, across, b, 1., int(self._reach))
+        good = np.flatnonzero(sums[0] > 3)
+        n = sums[0, good]
+        means = sums[[3, 4, 6]][:, good] / n
         weight = np.sqrt(n / n.sum())
         self._profiles = []
         for k in (slice(None), slice(1, None, 3)):
@@ -305,27 +297,17 @@ class RadialOptimizer:
     def _average(self, x_p: float, y_p: float) -> None:
         '''Averages the pixels in sectors of narrow rings'''
         x, y, b = self._pixels
-        dx, dy = x - x_p, y - y_p
-        r = np.hypot(dx, dy)
-        ring = (r / _WIDTH).astype(int)
-        turn = (np.arctan2(dy, dx) / np.pi + 1.) / 2.
-        sector = np.minimum((turn * _SECTORS).astype(int), _SECTORS - 1)
-        inside = ring < int(self._reach / _WIDTH)
-        where = (ring * _SECTORS + sector)[inside]
-        b = b[inside]
-        count, sx, sy, sr, sb, sb2 = (
-            np.bincount(where, v)
-            for v in (None, dx[inside], dy[inside], r[inside], b, b ** 2))
-        k = count > 0
-        n = count[k].astype(float)
+        dx, dy, rings = x - x_p, y - y_p, int(self._reach / _WIDTH)
+        sums = sector_sums(dx, dy, b, _WIDTH, rings, _SECTORS)
+        n, sx, sy, sr, sb, sb2, _ = sums[:, sums[0] > 0]
         # The mean position of the pixels of an arc is nearer to the center
         # than they are: only its direction is used, with their mean radius.
-        scale = sr[k] / n / np.maximum(np.hypot(sx[k], sy[k]), 1e-9)
-        self._x, self._y = x_p + sx[k] * scale, y_p + sy[k] * scale
-        self._b = sb[k] / n
+        scale = sr / n / np.maximum(np.hypot(sx, sy), 1e-9)
+        self._x, self._y = x_p + sx * scale, y_p + sy * scale
+        self._b = sb / n
         self._weight = np.sqrt(n)
         self._count = n.sum()
-        self._within = float(np.sum(sb2[k] - sb[k] ** 2 / n))
+        self._within = float(np.sum(sb2 - sb ** 2 / n))
 
     # The model
 
@@ -379,8 +361,22 @@ class RadialOptimizer:
 
     # The fits
 
-    def _linear(self, values: Array) -> tuple[Array, Array]:
-        '''Residuals and derivatives of the hologram'''
+    def linearize(self, values: ArrayLike) -> tuple[Array, Array]:
+        '''What a solution leaves, and how the hologram changes with it.
+
+        Parameters
+        ----------
+        values : array_like
+            ``x_p``, ``y_p``, ``z_p``, ``a_p`` and ``n_p``.
+
+        Returns
+        -------
+        residuals : numpy.ndarray, shape (n,)
+            The averages less the hologram, as in :attr:`data`.
+        derivatives : numpy.ndarray, shape (5, n)
+            Of the hologram, by each of the values.
+        '''
+        values = np.asarray(values, float)
         lines = self._on_lines(values[2:])
         image = self._look_up(lines, *values[:3])
         jac = np.empty((5, len(image)))
@@ -512,7 +508,7 @@ class RadialOptimizer:
                       ) -> tuple[Array, Array | None]:
             if not derivatives:
                 return (self._b - self.hologram(values)) * scale, None
-            e, jac = self._linear(values)
+            e, jac = self.linearize(values)
             return e * scale, jac * scale
 
         size = len(self._b)
@@ -521,6 +517,26 @@ class RadialOptimizer:
                              size,
                              steps,
                              tolerance)
+
+    def refine(self, values: ArrayLike) -> Solution:
+        '''Ends a fit with averages around its own center.
+
+        The averages are the best around the center of the hologram, which
+        the fit knows better than the caller of :meth:`load`.
+
+        Parameters
+        ----------
+        values : array_like
+            A solution of :meth:`fit`.
+
+        Returns
+        -------
+        solution : Solution
+            From a few more steps.
+        '''
+        values = np.asarray(values, float)
+        self._average(values[0], values[1])
+        return self.fit(values, 4)
 
     def _best_of(self, starts: Sequence[ArrayLike], keep: int
                  ) -> list[Solution]:
@@ -643,11 +659,8 @@ class RadialOptimizer:
                                    for s in found])
         if not self.solutions:
             return pd.Series(dict(success=False, signal=self.signal))
-        # the averages do best around the center of the fit
-        x, y = self.solutions[0].values[:2]
-        self._average(x, y)
-        self._measure_profile(x, y)
-        best = self.fit(self.solutions[0].values, 4)
+        best = self.refine(self.solutions[0].values)
+        self._measure_profile(best.values[0], best.values[1])
         self.solutions[0] = best
         found_values = map(float, best.values)
         self.model.properties = dict(
@@ -688,7 +701,23 @@ class RadialOptimizer:
         return (turn * _DIRECTIONS).astype(int) % _DIRECTIONS + (_DIRECTIONS
                                                                  * zone)
 
-    def uncertainty(self, values: Array) -> tuple[Array, float]:
+    def noise(self, values: ArrayLike) -> float:
+        '''Root-mean-square of what a solution leaves in one pixel.
+
+        Parameters
+        ----------
+        values : array_like
+            A solution of :meth:`fit`.
+
+        Returns
+        -------
+        noise : float
+            In units of the background.
+        '''
+        e = (self._b - self.hologram(np.asarray(values, float))) * self._weight
+        return float(np.sqrt((e @ e + self._within) / self._count))
+
+    def uncertainty(self, values: ArrayLike) -> tuple[Array, float]:
         '''Covariance of a solution, and the noise of the pixels.
 
         What a fit leaves is seldom only noise: speckle and the rings of
@@ -707,14 +736,14 @@ class RadialOptimizer:
         noise : float
             Root-mean-square of what the fit leaves in one pixel.
         '''
-        e, jac = self._linear(values)
+        e, jac = self.linearize(values)
         e, jac = e * self._weight, jac * self._weight
         parts = (len(_ZONES) + 1) * _DIRECTIONS
         where = self.patches(values)
         inverse = np.linalg.pinv(jac @ jac.T)
         push = np.array([np.bincount(where, row * e, parts) for row in jac])
         # few parts, and five values that were fitted to them
-        correction = parts / (parts - len(values))
+        correction = parts / (parts - len(jac))
         covariance = inverse @ (push @ push.T) @ inverse * correction
         return covariance, float(np.sqrt((e @ e + self._within)
                                          / self._count))

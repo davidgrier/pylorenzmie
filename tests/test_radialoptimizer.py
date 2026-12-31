@@ -3,6 +3,7 @@ import unittest
 
 import numpy as np
 
+from pylorenzmie.analysis import _fieldlines
 from pylorenzmie.analysis import Hologram, Optimizer, RadialOptimizer
 from pylorenzmie.analysis.RadialOptimizer import (Solution, VARIABLES,
                                                   distinct)
@@ -46,6 +47,25 @@ class TestDistinct(unittest.TestCase):
         bad = Solution(np.array([100., 2., 1.5]), np.inf)
         self.assertEqual([s.cost for s in distinct([a, b, c, bad])],
                          [2., 5.])
+
+
+class TestSums(unittest.TestCase):
+
+    def test_both_sources_agree(self):
+        g = np.random.default_rng(0)
+        x, y, b = g.normal(0., 10., (3, 5000))
+        x[0] = y[0] = 0.                        # a pixel at the center
+        for width, rings, sectors in ((1., 20, 1), (.5, 50, 24)):
+            with self.subTest(sectors=sectors):
+                sums = _fieldlines._sums_by_numpy(
+                    x, y, b, width, rings, sectors)
+                inside = np.hypot(x, y) < width * rings
+                self.assertEqual(sums[0].sum(), inside.sum())
+                self.assertAlmostEqual(sums[4].sum(), b[inside].sum())
+                if _fieldlines.HAVE_NUMBA:
+                    compiled = _fieldlines.sector_sums(
+                        x, y, b, width, rings, sectors)
+                    np.testing.assert_allclose(sums, compiled, atol=1e-9)
 
 
 class TestRadialOptimizer(unittest.TestCase):
@@ -183,6 +203,26 @@ class TestRadialOptimizer(unittest.TestCase):
         image = 1. + .8 * (self.image - 1.)
         result = self.optimize(image, Weak(make_model(), radius=50.))
         self.assert_right(result)
+
+    def test_the_steps_of_a_fit(self):
+        # what optimize does, for a program that fits several views at once
+        optimizer = self.optimizer.load(self.image, 210.8, 199.2)
+        found = optimizer.search(self.start)[0]
+        solution = optimizer.fit([210.8, 199.2, *found.values])
+        solution = optimizer.refine(solution.values)
+        result = self.optimize()
+        np.testing.assert_allclose(solution.values, values(result), rtol=1e-6)
+        noise = optimizer.noise(solution.values)
+        self.assertAlmostEqual(noise, result.noise)
+        self.assertAlmostEqual(optimizer.uncertainty(solution.values)[1],
+                               noise)
+
+    def test_derivatives(self):
+        optimizer = self.optimizer.load(self.image, *TRUTH[:2])
+        residuals, derivatives = optimizer.linearize(TRUTH)
+        moved = TRUTH + [0., 0., .1, 0., 0.]
+        change = optimizer.linearize(moved)[0] - residuals
+        np.testing.assert_allclose(-change, .1 * derivatives[2], atol=1e-4)
 
     def test_data_without_noise(self):
         model = make_model()

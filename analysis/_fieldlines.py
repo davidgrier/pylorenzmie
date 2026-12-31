@@ -14,7 +14,8 @@ polar angle as a cosine and as products of a sine and a cosine.
 which would need a much finer grid.
 
 The function is compiled with Numba when it is installed, and is NumPy, half
-as fast, when it is not: the numbers are the same.
+as fast, when it is not: the numbers are the same.  :func:`sector_sums`, which
+averages the pixels, has a source for each.
 '''
 
 import numpy as np
@@ -23,6 +24,7 @@ from pylorenzmie.lib.lmtypes import Field
 
 try:
     from numba import njit
+    HAVE_NUMBA = True
 except ImportError:                     # Numba is an optional extra
     def njit(*args, **kwargs):
         '''Stand in for :func:`numba.njit` when Numba is not installed.
@@ -33,6 +35,7 @@ except ImportError:                     # Numba is an optional extra
             A decorator that returns the function that it decorates.
         '''
         return lambda function: function
+    HAVE_NUMBA = False
 
 
 @njit(fastmath=True, cache=True)
@@ -113,3 +116,77 @@ def field_at(lines: Field,
     field[1] = (along - across) * c * s
     field[2] = axial * c
     return field
+
+
+def _sums_by_numpy(x: np.ndarray,
+                   y: np.ndarray,
+                   b: np.ndarray,
+                   width: float,
+                   rings: int,
+                   sectors: int) -> np.ndarray:
+    '''As :func:`sector_sums`, without Numba.'''
+    r = np.hypot(x, y)
+    ring = (r / width).astype(int)
+    inside = ring < rings
+    x, y, b, r, ring = (v[inside] for v in (x, y, b, r, ring))
+    turn = (np.arctan2(y, x) / np.pi + 1.) / 2.
+    where = ring * sectors + np.minimum((turn * sectors).astype(int),
+                                        sectors - 1)
+    cosine = x / np.maximum(r, 1e-9)
+    return np.array([np.bincount(where, v, rings * sectors)
+                     for v in (np.ones(len(x)), x, y, r, b, b ** 2,
+                               cosine ** 2)])
+
+
+@njit(cache=True)
+def _sums_by_numba(x, y, b, width, rings, sectors):  # pragma: no cover
+    sums = np.zeros((7, rings * sectors))
+    for i in range(len(x)):
+        r = np.sqrt(x[i] * x[i] + y[i] * y[i])
+        ring = int(r / width)
+        if ring >= rings:
+            continue
+        k = ring * sectors
+        if sectors > 1:
+            turn = (np.arctan2(y[i], x[i]) / np.pi + 1.) / 2.
+            k += min(int(turn * sectors), sectors - 1)
+        sums[0, k] += 1.
+        sums[1, k] += x[i]
+        sums[2, k] += y[i]
+        sums[3, k] += r
+        sums[4, k] += b[i]
+        sums[5, k] += b[i] * b[i]
+        sums[6, k] += (x[i] / max(r, 1e-9)) ** 2
+    return sums
+
+
+def sector_sums(x: np.ndarray,
+                y: np.ndarray,
+                b: np.ndarray,
+                width: float,
+                rings: int,
+                sectors: int = 1) -> np.ndarray:
+    '''Sums over the pixels in the sectors of narrow rings.
+
+    Parameters
+    ----------
+    x, y : numpy.ndarray
+        Positions of the pixels from the center of the rings.
+    b : numpy.ndarray
+        Their values.
+    width : float
+        Of a ring.
+    rings : int
+        Number of rings.
+    sectors : int, optional
+        Number of equal parts of each ring.  Default: 1.
+
+    Returns
+    -------
+    sums : numpy.ndarray, shape (7, rings * sectors)
+        The number of pixels, and the sums of ``x``, ``y``, the distance from
+        the center, ``b``, its square, and the square of the cosine of the
+        direction from the x axis.
+    '''
+    sums = _sums_by_numba if HAVE_NUMBA else _sums_by_numpy
+    return sums(x, y, b, width, rings, sectors)
