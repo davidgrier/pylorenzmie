@@ -142,6 +142,22 @@ class TestRadialOptimizer(unittest.TestCase):
         optimizer = RadialOptimizer(model, radius=50.)
         self.assert_right(self.optimize(make_image(model), optimizer))
 
+    def test_the_field_of_a_sphere(self):
+        for kwargs in ({}, {'spherical': 1.5}):
+            model = make_model(DistortedLorenzMie if kwargs else LorenzMie,
+                               **kwargs)
+            model.instrument.polarization = .4
+            optimizer = RadialOptimizer(model)
+            field = optimizer.field(TRUTH[2:], 90.)
+            y, x = np.mgrid[:SHAPE[0]:7, :SHAPE[1]:7].astype(float)
+            dx, dy = x.ravel() - TRUTH[0], y.ravel() - TRUTH[1]
+            near = np.hypot(dx, dy) < 90.
+            dx, dy = dx[near], dy[near]
+            image = optimizer.record(field(dx, dy), dx, dy, TRUTH[2])
+            model.coordinates = np.vstack([x.ravel(), y.ravel()])[:, near]
+            expected = model.hologram()
+            np.testing.assert_allclose(image, expected, atol=2e-3)
+
     def test_the_aberration_can_be_changed(self):
         image = make_image(make_model(DistortedLorenzMie, spherical=1.5))
         optimizer = RadialOptimizer(make_model(DistortedLorenzMie), radius=50.)

@@ -20,7 +20,8 @@ All notable changes to pylorenzmie are recorded here. The format follows
   spherical aberration and any polarization, and tries the solutions that
   delay the light by one wavelength more or less when the best one leaves
   part of the hologram unexplained.  Its `spherical` can be
-  changed between fits of one hologram.
+  changed between fits of one hologram.  Its `field` gives the field of a
+  sphere anywhere, so that overlapping holograms can be computed together.
 
 ### Changed
 

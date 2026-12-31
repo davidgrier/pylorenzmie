@@ -36,7 +36,7 @@ multi-color imaging," *Optics Express* **26**, 13239-13251 (2018).
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from copy import deepcopy
+from copy import copy, deepcopy
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -370,6 +370,42 @@ class RadialOptimizer:
             One value for each sector, as in :attr:`data`.
         '''
         return self._look_up(self._on_lines(values[2:]), *values[:3])
+
+    def field(self, values: ArrayLike, reach: float
+              ) -> Callable[[Array, Array], Field]:
+        '''The field of a sphere, for points anywhere around it.
+
+        No hologram has to be loaded.  The fields of several spheres add,
+        and :meth:`record` makes the image of the sum.
+
+        Parameters
+        ----------
+        values : array_like
+            ``z_p`` [pixels], ``a_p`` [μm] and ``n_p``.
+        reach : float
+            Largest distance from the center [pixels].
+
+        Returns
+        -------
+        field : callable
+            ``field(dx, dy)`` is the field, of shape (3, n), at n
+            displacements from the center in the axes of the camera [pixels],
+            as :meth:`record` takes it.
+        '''
+        source = copy(self)
+        source._lines = self._line_model()
+        source._r = np.arange(-1, int((reach + 30.) / _SPACING) + 5
+                              ) * _SPACING
+        source._grid = self._cross(source._r)
+        values = np.asarray(values, float)
+        lines = source._on_lines(values)
+        k, z_p = self._k, float(values[0])
+        c, s = self._axes
+
+        def field(dx: Array, dy: Array) -> Field:
+            along, across = dx * c + dy * s, dy * c - dx * s
+            return field_at(lines, _SPACING, k, along, across, z_p)
+        return field
 
     @property
     def data(self) -> tuple[Array, Array, Array, Array]:
