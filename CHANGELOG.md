@@ -19,7 +19,14 @@ All notable changes to pylorenzmie are recorded here. The format follows
   the same precision.  It finds the scale of the noise itself, handles
   spherical aberration and any polarization, and tries the solutions that
   delay the light by one wavelength more or less when the best one leaves
-  part of the hologram unexplained.
+  part of the hologram unexplained.  Its `spherical` can be
+  changed between fits of one hologram.
+
+### Changed
+
+* `CATCHAnalyzer.calibrate` calls the calibrator of CATCH as it is since it uses
+  `RadialOptimizer`: more precise, and several seconds slower for an image of
+  many particles.
 
 ## [4.1.0] - 2026-12-29
 

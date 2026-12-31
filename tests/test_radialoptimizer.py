@@ -142,6 +142,20 @@ class TestRadialOptimizer(unittest.TestCase):
         optimizer = RadialOptimizer(model, radius=50.)
         self.assert_right(self.optimize(make_image(model), optimizer))
 
+    def test_the_aberration_can_be_changed(self):
+        image = make_image(make_model(DistortedLorenzMie, spherical=1.5))
+        optimizer = RadialOptimizer(make_model(DistortedLorenzMie), radius=50.)
+        optimizer.load(image, *TRUTH[:2])
+        costs = []
+        for spherical in (0., 1.5):
+            optimizer.spherical = spherical
+            self.assertEqual(optimizer.spherical, spherical)
+            costs.append(optimizer.fit_profile(TRUTH[2:]).cost)
+        self.assertLess(costs[1], costs[0])
+        self.assertEqual(self.optimizer.spherical, 0.)
+        with self.assertRaises(TypeError):
+            self.optimizer.spherical = 1.
+
     def test_not_radial(self):
         for name in 'coma', 'astigmatism':
             with self.subTest(name), self.assertRaises(ValueError):

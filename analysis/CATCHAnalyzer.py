@@ -340,8 +340,7 @@ class CATCHAnalyzer(BaseEstimator):
         # CATCH is optional, and CI does not install it
         module = importlib.import_module('CATCH.customization.calibrate')
         with _lock:
-            calibrator = module.Calibrator(self._configured(),
-                                           compile=self.compile)
+            calibrator = module.Calibrator(self._configured())
             return calibrator(images, saturation=self.saturated)
 
     def estimate(self, hologram: Hologram) -> pd.Series:

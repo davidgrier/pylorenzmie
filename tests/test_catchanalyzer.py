@@ -121,7 +121,7 @@ class TestAnalyzer(Stubbed):
                                'import_module',
                                return_value=module):
             result = catch.calibrate(images)
-        module.Calibrator.assert_called_once_with(app, compile=False)
+        module.Calibrator.assert_called_once_with(app)
         calibrator = module.Calibrator.return_value
         calibrator.assert_called_once_with(images,
                                            saturation=catch.saturated)

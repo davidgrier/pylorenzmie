@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from copy import deepcopy
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -194,6 +194,24 @@ class RadialOptimizer:
         '''
         return 1. + 2. * field[0].real + (field.real ** 2
                                           + field.imag ** 2).sum(axis=0)
+
+    @property
+    def spherical(self) -> float:
+        '''Spherical aberration of the model [wavelengths in vacuum].
+
+        It can be changed after :meth:`load`, to compare several values for
+        the same hologram.  Setting it raises a `TypeError` if the model is
+        not one that :func:`~pylorenzmie.theory.Distorted` makes.
+        '''
+        return float(getattr(self.model, 'spherical', 0.))
+
+    @spherical.setter
+    def spherical(self, spherical: float) -> None:
+        models: tuple[Any, ...] = self.model, self._lines
+        for model in models:
+            if not hasattr(model, 'spherical'):
+                raise TypeError('the model has no spherical aberration')
+            model.spherical = float(spherical)
 
     # The data
 
