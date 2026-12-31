@@ -123,6 +123,12 @@ Optimizer
 .. automodule:: pylorenzmie.analysis.Optimizer
    :members:
 
+RadialOptimizer
+---------------
+
+.. automodule:: pylorenzmie.analysis.RadialOptimizer
+   :members:
+
 DeviceOptimizer
 ---------------
 

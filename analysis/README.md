@@ -26,6 +26,9 @@ estimate, optimize.
   least-squares solver for a model that is computed on a GPU, which
   `cupyOptimizer.py` and `torchOptimizer.py` (both subclasses of
   `DeviceOptimizer.py`) use with the method `'device'`.
+- `RadialOptimizer.py` makes the same fit for one sphere, with all the
+  pixels and in a fraction of a second, from several starts.
+  `_fieldlines.py` is the part of it that Numba compiles.
 - `Feature.py` bundles one particle, `Frame.py` a whole image, and
   `Trajectory.py` links frames in time.  `pair_grouping.py` groups
   features that overlap, when a `Frame` is asked for pairs.

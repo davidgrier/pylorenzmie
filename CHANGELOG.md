@@ -14,6 +14,12 @@ All notable changes to pylorenzmie are recorded here. The format follows
   and the exposure time if the velocities are known from tracking.
   `blurred` simulates the blurring.  It builds on Dixon, Cheong and Grier,
   *Optics Express* **19**, 4393 (2011), and `docs/motionblur.rst` describes it.
+* `RadialOptimizer` fits a sphere with all the pixels of its hologram, from
+  several starts, in a fraction of the time that `Optimizer` takes and with
+  the same precision.  It finds the scale of the noise itself, handles
+  spherical aberration and any polarization, and tries the solutions that
+  delay the light by one wavelength more or less when the best one leaves
+  part of the hologram unexplained.
 
 ## [4.1.0] - 2026-12-29
 

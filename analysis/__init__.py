@@ -8,6 +8,7 @@ from .PairEstimator import PairEstimator
 from .RadialEstimator import RadialEstimator
 from .CATCHAnalyzer import CATCHAnalyzer, catch_available
 from .Optimizer import Optimizer
+from .RadialOptimizer import RadialOptimizer
 from .Mask import Mask
 from .RadialMask import RadialMask
 from .Feature import Feature
@@ -23,7 +24,7 @@ __all__ = ['Hologram', 'Localizer', 'CellLocalizer',
            'BaseEstimator', 'Estimator',
            'DEEstimator', 'PairEstimator', 'RadialEstimator',
            'CATCHAnalyzer', 'catch_available',
-           'Optimizer', 'Mask', 'RadialMask', 'Feature',
+           'Optimizer', 'RadialOptimizer', 'Mask', 'RadialMask', 'Feature',
            'Frame', 'Trajectory', 'group_overlapping',
            'FastCapsuleEstimator', 'CellTracker', 'MotionBlur']
 

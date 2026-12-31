@@ -474,6 +474,16 @@ Dixon, Cheong and Grier, *Opt. Express* **19**, 4393 (2011); cite it wherever
 the method is described.  `python tools/make_motionblur_figure.py` draws the
 figure of its guide.
 
+**`RadialOptimizer`** — the fast fit of one `Sphere`, for the video pipeline of
+CATCH and wherever many holograms are fitted.  The field is computed on two
+lines and looked up (`_fieldlines.field_at`, one source for Numba and NumPy),
+and the pixels are averaged in 24 sectors of rings of 0.5 pixel.  An average
+belongs at the mean *radius* of its pixels: their center of mass is inside the
+arc, which biased `z_p` by many standard errors.  The search uses the radial
+profile, with derivatives over a wide step (`_WIDE`) because the resonances of
+large spheres mislead a narrow one.  Costs are `N log(chi2)`: the scale of the
+noise is free.  A microscope that is not ideal overrides `record`.
+
 **`Feature`** — bundles a data array, coordinates, `Mask`, `LorenzMie` model,
 `Estimator`, and `Optimizer` for a single particle. Call `estimate()` then
 `optimize()`.
