@@ -1,9 +1,9 @@
 Tracking every cell in a movie
 ==============================
 
-:class:`~pylorenzmie.analysis.CellTracker.CellTracker` measures every rod-like
+:class:`~pylorenzmie.analysis.CellAnalyzer.CellAnalyzer` measures every rod-like
 cell in every image of a holographic movie, and links the measurements into
-tracks.  You describe the microscope.  The tracker finds the cells, and
+tracks.  You describe the microscope.  It finds the cells, and
 measures the position, orientation, size and refractive index of each.
 
 To do this without writing a script, use **Track All Cells** in
@@ -12,15 +12,15 @@ To do this without writing a script, use **Track All Cells** in
 .. code-block:: python
 
    from pathlib import Path
-   from pylorenzmie.analysis import CellTracker
+   from pylorenzmie.analysis import CellAnalyzer
    from pylorenzmie.theory import Instrument
 
    if __name__ == '__main__':
        instrument = Instrument(wavelength=0.640,         # in vacuum [μm]
                                magnification=0.173,      # [μm/pixel]
                                n_m=1.3315)               # water
-       tracker = CellTracker(instrument)
-       tracks = tracker.analyze(sorted(Path('movie').glob('*.png')))
+       analyzer = CellAnalyzer(instrument)
+       tracks = analyzer.analyze(sorted(Path('movie').glob('*.png')))
        tracks.to_csv('tracks.csv')
 
 To try it, download :download:`six recorded images <tutorials/ecoli_movie.zip>` of
@@ -72,7 +72,7 @@ How it works
    separated in this way.
 4. **Link.**  Measurements in successive images are joined into tracks.
 5. **Refine.**  One image often cannot distinguish a short cell from a tilted
-   one.  The tracker combines all of the images of a cell to obtain one shape,
+   one.  The analyzer combines all of the images of a cell to obtain one shape,
    and then fits each pose again with that shape.  It also looks again for
    cells that were missed along the way.
 

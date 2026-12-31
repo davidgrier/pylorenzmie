@@ -225,7 +225,7 @@ The spherical aberration is measured from the cells, unless its box is checked,
 and the result is entered in the panel.  The work is shared among the
 processors of the computer, and the status bar shows how much is done.  Esc
 stops, and keeps nothing.  For very long sequences, or to change the settings
-of the tracker, call it from a script instead: see :doc:`celltracker`.
+of the analyzer, call it from a script instead: see :doc:`celltracker`.
 
 Following one cell
 ------------------

@@ -85,10 +85,10 @@ PairEstimator
 .. automodule:: pylorenzmie.analysis.PairEstimator
    :members:
 
-CellTracker
------------
+CellAnalyzer
+------------
 
-.. automodule:: pylorenzmie.analysis.CellTracker
+.. automodule:: pylorenzmie.analysis.CellAnalyzer
    :members:
    :show-inheritance:
 

@@ -15,7 +15,7 @@ this directory is a package without an `__init__.py`.
   that is poor, one with the full model, in a thread.
 - `tracking.py` follows a cell through a sequence of image files, in a
   thread, for the Track Cell action, and fits its shape to several of them,
-  for Refine Shape.  For Track All Cells it runs `CellTracker`, which finds
+  for Refine Shape.  For Track All Cells it runs `CellAnalyzer`, which finds
   and follows every cell.
 - `launch.py`, `arguments.py` and `__main__.py` start the program, with
   the splash screen and the exception hook of `lmtool`.  Without a file they

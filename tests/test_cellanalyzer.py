@@ -7,8 +7,8 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from pylorenzmie.analysis import CellTracker, FastCapsuleEstimator
-from pylorenzmie.analysis.CellTracker import _shape, _signs
+from pylorenzmie.analysis import CellAnalyzer, FastCapsuleEstimator
+from pylorenzmie.analysis.CellAnalyzer import _shape, _signs
 from pylorenzmie.theory import Instrument
 from pylorenzmie.theory.Spherocylinder import director
 from pylorenzmie.utilities import Normalizer
@@ -47,7 +47,7 @@ def movie(frames=4, cells=(0, 1), missing=()):
     return images, pd.DataFrame(truth)
 
 
-class TestCellTracker(unittest.TestCase):
+class TestCellAnalyzer(unittest.TestCase):
 
     def compare(self, tracks, truth):
         '''Every cell is found where it is, with one number.'''
@@ -70,7 +70,7 @@ class TestCellTracker(unittest.TestCase):
     def test_cells_are_tracked_with_nothing_known_about_them(self):
         images, truth = movie()
         steps = []
-        tracker = CellTracker(instrument(),
+        tracker = CellAnalyzer(instrument(),
                               workers=1,
                               progress=lambda *step: steps.append(step))
         tracks = tracker.analyze(images)
@@ -89,14 +89,14 @@ class TestCellTracker(unittest.TestCase):
                 names.append(Path(folder) / f'{n}.png')
                 raw = np.clip(np.rint(100. * image), 0, 255).astype(np.uint8)
                 Image.fromarray(raw).save(names[-1])
-            tracks = CellTracker(instrument(),
+            tracks = CellAnalyzer(instrument(),
                                  spherical=SPHERICAL,
                                  workers=2).analyze(names)
         self.compare(tracks, truth)
 
     def test_a_cell_that_is_missed_keeps_its_number(self):
         images, truth = movie(5, missing=[(2, 0)])
-        tracks = CellTracker(instrument(),
+        tracks = CellAnalyzer(instrument(),
                              spherical=SPHERICAL,
                              workers=1).analyze(images)
         self.compare(tracks, truth)
@@ -104,7 +104,7 @@ class TestCellTracker(unittest.TestCase):
     def test_dust_is_not_a_cell(self):
         y, x = np.indices(SHAPE)
         r = np.hypot(x - 150., y - 100.)
-        tracker = CellTracker(instrument(), spherical=SPHERICAL, workers=1)
+        tracker = CellAnalyzer(instrument(), spherical=SPHERICAL, workers=1)
         for height, width in ((0.3, 3.), (0.3, 6.), (-0.3, 3.), (-0.3, 6.)):
             with self.subTest(height=height, width=width):
                 images, _ = movie(1, cells=())
@@ -121,12 +121,12 @@ class TestCellTracker(unittest.TestCase):
             raise Stop
 
         for workers in (1, 2):
-            tracker = CellTracker(instrument(), workers=workers, progress=stop)
+            tracker = CellAnalyzer(instrument(), workers=workers, progress=stop)
             with self.subTest(workers=workers), self.assertRaises(Stop):
                 tracker.analyze(movie(3)[0])
 
     def test_what_cannot_be_done_is_refused(self):
-        tracker = CellTracker(instrument(), workers=1)
+        tracker = CellAnalyzer(instrument(), workers=1)
         with self.assertRaisesRegex(ValueError, 'no images'):
             tracker.analyze([])
         with self.assertRaisesRegex(ValueError, 'no cell'):
@@ -137,13 +137,23 @@ class TestCellTracker(unittest.TestCase):
     def test_saturated_pixels_are_left_out(self):
         raw = np.full((20, 20), 100, dtype=np.uint8)
         raw[3, 4] = 255
-        image = CellTracker().read(raw)
+        image = CellAnalyzer().read(raw)
         self.assertTrue(np.isnan(image[3, 4]))
         self.assertEqual(np.nanmax(image), 1.)
         # a level that is given counts for any type of image
-        tracker = CellTracker(normalizer=Normalizer(saturation=200.))
+        tracker = CellAnalyzer(normalizer=Normalizer(saturation=200.))
         image = tracker.read(raw.astype(float))
         self.assertTrue(np.isnan(image[3, 4]))
+
+
+class TestOldName(unittest.TestCase):
+
+    def test_it_imports_with_a_warning(self):
+        with self.assertWarns(DeprecationWarning):
+            from pylorenzmie.analysis import CellTracker
+        self.assertIs(CellTracker, CellAnalyzer)
+        with self.assertRaises(ImportError):
+            from pylorenzmie.analysis import CellCounter
 
 
 class TestPracticeMovie(unittest.TestCase):
@@ -158,7 +168,7 @@ class TestPracticeMovie(unittest.TestCase):
             # the example of ecolitool is its first image
             example = root / 'utilities' / 'data' / 'ecoli.png'
             self.assertEqual(files[0].read_bytes(), example.read_bytes())
-            tracks = CellTracker(instrument(), workers=2).analyze(files)
+            tracks = CellAnalyzer(instrument(), workers=2).analyze(files)
         self.assertEqual(tracks.groupby('particle').size().tolist(), [6] * 5)
         self.assertAlmostEqual(tracks.attrs['spherical'], 1.9, delta=0.2)
         length = tracks['l_p'] + 2. * tracks['a_p']

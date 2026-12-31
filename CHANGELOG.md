@@ -24,6 +24,10 @@ All notable changes to pylorenzmie are recorded here. The format follows
 
 ### Changed
 
+* `CellTracker` is now `CellAnalyzer`: what takes a movie and gives results for
+  each cell is an analyzer, as `FlowAnalyzer` is in CATCH.  `from
+  pylorenzmie.analysis import CellTracker` still works, with a
+  `DeprecationWarning`, and will be removed in a later release.
 * `CATCHAnalyzer.calibrate` calls the calibrator of CATCH as it is since it uses
   `RadialOptimizer`: more precise, and several seconds slower for an image of
   many particles.

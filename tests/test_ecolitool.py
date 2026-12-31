@@ -34,7 +34,7 @@ try:
                                                 in_order, run_capsule_track,
                                                 run_refine_shape)
     from pylorenzmie.lmtool.background import Background
-    from tests.test_celltracker import SPHERICAL, movie
+    from tests.test_cellanalyzer import SPHERICAL, movie
     from pylorenzmie.lmtool.tasks import Cancelled
     from pylorenzmie.theory import Instrument
     from pylorenzmie.theory.TMatrixLorenzMie import TMatrixLorenzMie

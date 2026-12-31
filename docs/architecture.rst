@@ -127,7 +127,7 @@ two spheres) and
 Rod-like cells have a pipeline of their own.
 :class:`~pylorenzmie.analysis.FastCapsuleEstimator.FastCapsuleEstimator` starts
 from a reconstruction and fits a cell that scatters weakly in a fraction of a
-second, and :class:`~pylorenzmie.analysis.CellTracker.CellTracker` uses it for
+second, and :class:`~pylorenzmie.analysis.CellAnalyzer.CellAnalyzer` uses it for
 every cell in a movie.
 :class:`~pylorenzmie.analysis.CapsuleEstimator.CapsuleEstimator` and
 :class:`~pylorenzmie.analysis.CapsuleTracker.CapsuleTracker` do the same with

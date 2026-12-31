@@ -17,7 +17,7 @@ benchmarks.  They are run by the maintainer, not imported.
   in `docs/tutorials/ecoli_*.png` that `ecolitool` opens, with the truth of
   each cell in the script and in `docs/ecolitool.rst`.
 
-- `benchmark_tracks.py` scores `CellTracker` on a simulated movie of swimming
+- `benchmark_tracks.py` scores `CellAnalyzer` on a simulated movie of swimming
   cells: how many are found, false or lose their number, and the errors.
   It takes about a minute.
 

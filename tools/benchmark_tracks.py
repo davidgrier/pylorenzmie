@@ -1,7 +1,7 @@
-'''Score ``CellTracker`` on a simulated movie of swimming cells.
+'''Score ``CellAnalyzer`` on a simulated movie of swimming cells.
 
 Cells of different shapes swim along their axes, turn, and enter and leave the
-field, whose holograms add up as they do in a sample.  The tracker is given
+field, whose holograms add up as they do in a sample.  The analyzer is given
 the wavelength, the pixel size and the index of the medium, and must find the
 rest.  Tracks are compared with the truth.
 
@@ -155,7 +155,7 @@ def score(tracks: pd.DataFrame, truth: pd.DataFrame) -> dict[str, float]:
 
 def main() -> None:
     '''Make a movie, track its cells, and print the score.'''
-    from pylorenzmie.analysis.CellTracker import CellTracker
+    from pylorenzmie.analysis.CellAnalyzer import CellAnalyzer
     from pylorenzmie.theory import Instrument
     parser = ArgumentParser(description='Score the tracking of cells.')
     parser.add_argument('--frames', type=int, default=12)
@@ -165,7 +165,7 @@ def main() -> None:
     args = parser.parse_args()
     logging.disable(logging.WARNING)
     images, truth = make_movie(args.frames, args.cells, args.seed)
-    tracker = CellTracker(Instrument(**OPTICS), workers=args.workers)
+    tracker = CellAnalyzer(Instrument(**OPTICS), workers=args.workers)
     start = time.perf_counter()
     tracks = tracker.analyze(images)
     elapsed = time.perf_counter() - start

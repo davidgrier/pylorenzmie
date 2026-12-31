@@ -124,7 +124,7 @@ history: `git show 2d2d0a2:TODO.md`.
   and light that lands beyond the region is left out of the model.  With 9 um
   for every cell, and light that came back in on the other side, 74 of 100
   were right and radii were 6% too large; with both changes, 98 and 1%.
-- **`CellTracker` finds cells by refocusing.**  `CellLocalizer` missed 4 to 14%
+- **`CellAnalyzer` finds cells by refocusing.**  `CellLocalizer` missed 4 to 14%
   of the cells of three simulated movies (8 cells, 640 x 800 pixels), all with
   a neighbor within 30 um, whose fits were right when they started from the
   true place.  The maximum over heights of the refocused intensity found all

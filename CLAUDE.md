@@ -456,7 +456,7 @@ one thread (fit many cells in processes); `_Model.shape` is the reference in
 NumPy, used without Numba.  Its aberration is that of
 `Aberrated`.  `python tools/benchmark_cells.py --fast` scores it.
 
-**`CellTracker`** — every cell in every image: `RayleighSommerfeld.find` gives
+**`CellAnalyzer`** — every cell in every image: `RayleighSommerfeld.find` gives
 the places, `FastCapsuleEstimator` fits them one after the other to what the
 others leave, trackpy links them, and a second pass holds one shape for each
 cell (`_shape`) and settles the signs of the tilts (`_signs`).  Its work on an
@@ -531,7 +531,7 @@ undetermined sign (`problems`).  Track Cell runs `tracking.run_capsule_track`,
 which follows the cell (`FastCapsuleEstimator.follow`) through files, forward
 and backward from the image that is shown, and Refine Shape runs
 `tracking.run_refine_shape`, a joint fit of the shape to some of them.  Track
-All Cells runs `tracking.run_track_all`, a `CellTracker` that reads files with
+All Cells runs `tracking.run_track_all`, a `CellAnalyzer` that reads files with
 the background of the window (`FileTracker`); its table has a column
 `particle`, which tells it from the track of one cell.  A preview: tested on
 synthetic holograms and a few recorded ones.  Like `lmtool` it is a package

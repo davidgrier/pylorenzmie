@@ -259,9 +259,9 @@ Open work only.  What has been decided, tried or measured is in
         estimate with `CapsuleEstimator` slow: one took more than 110 s at 80
         pixels.
       - Estimate and Track Cell of `ecolitool` do not model a neighbor within
-        the region, up to 15 um away, as `CellTracker` does.  The length and
+        the region, up to 15 um away, as `CellAnalyzer` does.  The length and
         tilt are unreliable for a cell seen nearly end-on in one image.
-      - `CellTracker`: use it on a long recorded movie, and compare its
+      - `CellAnalyzer`: use it on a long recorded movie, and compare its
         orientations with another method.
       - Speed of `CapsuleEstimator` where the spherical aberration is far from 0, where the search
         starts: the fits crawl along a valley in which it trades against the

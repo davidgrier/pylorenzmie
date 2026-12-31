@@ -17,7 +17,7 @@ estimate, optimize.
   `Spherocylinder`) in stages and measures how well the sign of its tilt is
   determined, and `CapsuleTracker.py` follows a cell through a sequence of
   frames.  Both need Numba.  `FastCapsuleEstimator.py` fits a cell that
-  scatters weakly in a fraction of a second, and `CellTracker.py` uses it to
+  scatters weakly in a fraction of a second, and `CellAnalyzer.py` uses it to
   measure every cell in every image of a movie.  `_capsuleform.py` is the
   part of the fast fit that Numba compiles.
 - `Optimizer.py` refines them with the least

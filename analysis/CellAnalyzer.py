@@ -40,7 +40,7 @@ _LARGEST = {'a_p': 0.95, 'l_p': 5.9}
 
 
 @dataclass
-class CellTracker:
+class CellAnalyzer:
     '''Measures every rod-like cell in every image of a sequence.
 
     It needs to know the microscope and nothing about the cells:
@@ -348,7 +348,7 @@ def _numbers(cell: pd.Series) -> dict[str, float]:
     return {str(name): float(value) for name, value in cell.to_dict().items()}
 
 
-def _find(job: tuple[CellTracker, int, Source]) -> list[dict]:
+def _find(job: tuple[CellAnalyzer, int, Source]) -> list[dict]:
     '''The cells of an image.'''
     tracker, frame, source = job
     return [{'frame': frame,
@@ -411,7 +411,7 @@ def _expected(tracks: dict[int, list[dict]],
     return wanted
 
 
-def _refit(job: tuple[CellTracker, int, Source, list[dict]]) -> list[dict]:
+def _refit(job: tuple[CellAnalyzer, int, Source, list[dict]]) -> list[dict]:
     '''The poses of the cells of an image, with their shapes held.'''
     tracker, frame, source, wanted = job
     if not wanted or tracker.spherical is None:

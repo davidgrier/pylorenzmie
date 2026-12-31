@@ -15,7 +15,7 @@ from pylorenzmie.analysis.CapsuleEstimator import POSE, SHAPE, number
 from pylorenzmie.analysis.CapsuleTracker import (CapsuleTracker,
                                                  TrackedFrame,
                                                  region)
-from pylorenzmie.analysis.CellTracker import CellTracker, Source
+from pylorenzmie.analysis.CellAnalyzer import CellAnalyzer, Source
 from pylorenzmie.analysis.FastCapsuleEstimator import FastCapsuleEstimator
 from pylorenzmie.ecolitool.tasks import REDCHI_LIMIT
 from pylorenzmie.lib.lmtypes import Property
@@ -242,15 +242,15 @@ def run_capsule_track(request: TrackRequest,
 
 
 @dataclass
-class FileTracker(CellTracker):
-    '''A tracker of all cells that reads files as the window does.
+class FileTracker(CellAnalyzer):
+    '''An analyzer of all cells that reads files as the window does.
 
     Parameters
     ----------
     background : Background
         What the images are divided by, in place of ``normalizer``.
     **kwargs
-        See :class:`~pylorenzmie.analysis.CellTracker.CellTracker`.
+        See :class:`~pylorenzmie.analysis.CellAnalyzer.CellAnalyzer`.
     '''
 
     background: Background = field(default_factory=Background)
@@ -283,7 +283,7 @@ def run_track_all(request: TrackRequest,
     Returns
     -------
     tracks : pandas.DataFrame
-        The table of the ``analyze`` of a ``CellTracker``, with the name of
+        The table of the ``analyze`` of a ``CellAnalyzer``, with the name of
         the ``file`` of each row.  Its ``attrs`` hold ``metadata``, the optics
         and the aberration.
 
